@@ -55,8 +55,8 @@ class CgProveedoresExternos extends \yii\db\ActiveRecord
             [['creacionCgProveedorExterno'], 'safe'],
             [['nombreCgProveedorExterno'], 'string', 'max' => 50],
             [['tokenCgProveedorExterno'], 'string', 'max' => 255],
-            [['userCgCreadorProveedorExterno'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['userCgCreadorProveedorExterno' => 'id']],
-            [['userCgProveedorExterno'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['userCgProveedorExterno' => 'id']],
+            [['userCgCreadorProveedorExterno'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['userCgCreadorProveedorExterno' => 'id']],
+            [['userCgProveedorExterno'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['userCgProveedorExterno' => 'id']],
         ];
     }
 
@@ -83,7 +83,7 @@ class CgProveedoresExternos extends \yii\db\ActiveRecord
      */
     public function getUserCgCreadorProveedorExterno0()
     {
-        return $this->hasOne(User::className(), ['id' => 'userCgCreadorProveedorExterno']);
+        return $this->hasOne(User::class, ['id' => 'userCgCreadorProveedorExterno']);
     }
 
     /**
@@ -93,6 +93,6 @@ class CgProveedoresExternos extends \yii\db\ActiveRecord
      */
     public function getUserCgProveedorExterno0()
     {
-        return $this->hasOne(User::className(), ['id' => 'userCgProveedorExterno']);
+        return $this->hasOne(User::class, ['id' => 'userCgProveedorExterno']);
     }
 }

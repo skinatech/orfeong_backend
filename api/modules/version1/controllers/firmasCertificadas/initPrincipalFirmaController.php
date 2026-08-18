@@ -36,6 +36,7 @@ use yii\filters\auth\HttpBearerAuth;
 use yii\filters\auth\QueryParamAuth;
 use yii\filters\auth\CompositeAuth;
 
+use api\models\CgEstados;
 
 
 /**
@@ -58,7 +59,7 @@ class InitPrincipalFirmaController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -66,7 +67,7 @@ class InitPrincipalFirmaController extends Controller
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -91,7 +92,7 @@ class InitPrincipalFirmaController extends Controller
     {
 
         $dataEntidades = [];
-        $modelEntidades = InitCgEntidadesFirma::findAll(['estadoInitCgEntidadFirma' => Yii::$app->params['statusTodoText']['Activo']]);
+        $modelEntidades = InitCgEntidadesFirma::findAll(['estadoInitCgEntidadFirma' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
         foreach ($modelEntidades as $row) {
             $dataEntidades[] = array(
@@ -114,7 +115,7 @@ class InitPrincipalFirmaController extends Controller
     {
 
         $modelParams = [];
-        $modelParams = InitCgParamsFirma::findAll(['estadoInitCgParamFirma' => Yii::$app->params['statusTodoText']['Activo']]);
+        $modelParams = InitCgParamsFirma::findAll(['estadoInitCgParamFirma' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
         foreach ($modelParams as $row) {
             $modelParams[] = array(
@@ -246,7 +247,7 @@ class InitPrincipalFirmaController extends Controller
             }
             //*** Fin desencriptación POST ***//
 
-            $modelFirmasCertificadas = InitCgEntidadesFirma::findAll(['estadoInitCgEntidadFirma' => Yii::$app->params['statusTodoText']['Activo']]);
+            $modelFirmasCertificadas = InitCgEntidadesFirma::findAll(['estadoInitCgEntidadFirma' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
             
             foreach($modelFirmasCertificadas as $opcionFirma){
 

@@ -78,7 +78,7 @@ class CgTiposRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiRadicados()
     {
-        return $this->hasMany(RadiRadicados::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasMany(RadiRadicados::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 
     /**
@@ -86,7 +86,7 @@ class CgTiposRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiTiposOperaciones()
     {
-        return $this->hasMany(RadiTiposOperaciones::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasMany(RadiTiposOperaciones::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 
     /**
@@ -94,12 +94,12 @@ class CgTiposRadicados extends \yii\db\ActiveRecord
      */
     public function getRolesTipoRadicados()
     {
-        return $this->hasMany(RolesTipoRadicado::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasMany(RolesTipoRadicado::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 
     public function getCgTiposRadicadosTransacciones()
     {
-        return $this->hasMany(CgTiposRadicadosTransacciones::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasMany(CgTiposRadicadosTransacciones::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 
     /**
@@ -109,6 +109,6 @@ class CgTiposRadicados extends \yii\db\ActiveRecord
      */
     public function getCgTiposRadicadosResoluciones()
     {
-        return $this->hasOne(CgTiposRadicadosResoluciones::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasOne(CgTiposRadicadosResoluciones::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 }

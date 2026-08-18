@@ -27,6 +27,7 @@ use Yii;
  * @property string $nombreCgClasificacionPqrs
  * @property string $creacionCgClasificacionPqrs
  * @property int $estadoCgClasificacionPqrs
+ * @property int $idCgCausaRequerimientoPqrs
  */
 class CgClasificacionPqrs extends \yii\db\ActiveRecord
 {
@@ -44,7 +45,7 @@ class CgClasificacionPqrs extends \yii\db\ActiveRecord
     public function rules()
     {
         return [
-            [['nombreCgClasificacionPqrs'], 'required'],
+            [['nombreCgClasificacionPqrs', 'idCgCausaRequerimientoPqrs'], 'required'],
             [['creacionCgClasificacionPqrs'], 'safe'],
             [['estadoCgClasificacionPqrs'], 'integer'],
             [['nombreCgClasificacionPqrs'], 'string', 'max' => 80],
@@ -58,6 +59,7 @@ class CgClasificacionPqrs extends \yii\db\ActiveRecord
     {
         return [
             'idCgClasificacionPqrs' => '',
+            'idCgCausaRequerimientoPqrs' => '',
             'nombreCgClasificacionPqrs' => '',
             'creacionCgClasificacionPqrs' => '',
             'estadoCgClasificacionPqrs' => '',

@@ -31,6 +31,7 @@ use yii\filters\auth\HttpBearerAuth;
 use yii\filters\auth\CompositeAuth;
 use yii\filters\auth\QueryParamAuth;
 use api\components\HelperValidatePermits;
+use api\models\CgEstados;
 
 class UserTipoController extends Controller
 {
@@ -48,7 +49,7 @@ class UserTipoController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -56,15 +57,15 @@ class UserTipoController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                 ],
@@ -74,27 +75,49 @@ class UserTipoController extends Controller
 
     public function actionIndex()
     {
-        $dataList = [];
-        $tiposIdentificaciones = UserTipo::find()
-            ->where(['<>', 'idUserTipo', Yii::$app->params['tipoUsuario']['Externo']])
-            ->andWhere(['estadoUserTipo' => Yii::$app->params['statusTodoText']['Activo']])
-            ->orderBy(['nombreUserTipo'=>SORT_ASC])->all();
+        try {
 
-        foreach($tiposIdentificaciones as $key => $tipoIdentificacion)
-        {
-            $data[] = array(
-                "id" => $tipoIdentificacion->idUserTipo,
-                "val" => $tipoIdentificacion->nombreUserTipo,
-            );
+            $tiposIdentificaciones = UserTipo::find()
+                ->where(['<>', 'idUserTipo', Yii::$app->params['tipoUsuario']['Externo']])
+                ->andWhere(['estadoUserTipo' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+                ->orderBy(['nombreUserTipo'=>SORT_ASC])->all();
+
+            if (!$tiposIdentificaciones) {
+                $error = Yii::$app->params['errorCodes']['EMPTY_QUERY'];
+                Yii::$app->response->statusCode = $error['code'];
+                return [
+                    'message' => 'No se encontraron configuraciones de tipos de usuarios.',
+                    'data' => [],
+                    'status' => $error['error_code']
+                ];
+            }
+            $data = [];
+            foreach($tiposIdentificaciones as $key => $tipoIdentificacion)
+            {
+                $data[] = array(
+                    "id" => $tipoIdentificacion->idUserTipo,
+                    "val" => $tipoIdentificacion->nombreUserTipo,
+                );
+            }
+
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => 'Ok',
+                'data' => $data,
+                'status' => 200
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+
+        } catch (\Exception $e) {
+            Yii::error("Error en actionIndex: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 404;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
+            ];
         }
-
-        Yii::$app->response->statusCode = 200;
-        $response = [
-            'message' => 'Ok',
-            'data' => $data,
-            'status' => 200
-        ];
-        return HelperEncryptAes::encrypt($response, true);
+       
     }
 
 }

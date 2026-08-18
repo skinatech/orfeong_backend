@@ -48,8 +48,8 @@ class CgTiposGruposUsuarios extends \yii\db\ActiveRecord
         return [
             [['idCgGrupoUsuarios', 'idUser'], 'required'],
             [['idCgGrupoUsuarios', 'idUser'], 'integer'],
-            [['idCgGrupoUsuarios'], 'exist', 'skipOnError' => true, 'targetClass' => CgGruposUsuarios::className(), 'targetAttribute' => ['idCgGrupoUsuarios' => 'idCgGrupoUsuarios']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
+            [['idCgGrupoUsuarios'], 'exist', 'skipOnError' => true, 'targetClass' => CgGruposUsuarios::class, 'targetAttribute' => ['idCgGrupoUsuarios' => 'idCgGrupoUsuarios']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
         ];
     }
 
@@ -72,7 +72,7 @@ class CgTiposGruposUsuarios extends \yii\db\ActiveRecord
      */
     public function getGrupoUsuarios()
     {
-        return $this->hasOne(CgGruposUsuarios::className(), ['idCgGrupoUsuarios' => 'idCgGrupoUsuarios']);
+        return $this->hasOne(CgGruposUsuarios::class, ['idCgGrupoUsuarios' => 'idCgGrupoUsuarios']);
     }
 
     /**
@@ -82,6 +82,6 @@ class CgTiposGruposUsuarios extends \yii\db\ActiveRecord
      */
     public function getUser()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 }

@@ -35,10 +35,8 @@ use api\components\HelperValidatePermits;
 use api\components\HelperLog;
 use api\components\HelperDynamicForms;
 
-use api\models\CgDiasNoLaborados; 
-
-use api\modules\version1\controllers\correo\CorreoController;
-use yii\data\ActiveDataProvider;
+use api\models\CgDiasNoLaborados;
+use api\models\CgEstados;
 
 /**
  * ClientesController implements the CRUD actions for Clientes model.
@@ -58,7 +56,7 @@ class DiasNoLaboradosController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -66,15 +64,15 @@ class DiasNoLaboradosController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index' => ['GET'],
                     'index-one' => ['GET'],                    
@@ -292,14 +290,14 @@ class DiasNoLaboradosController extends Controller
                     } else {
                         $modelDiaNoLaborado = new CgDiasNoLaborados();
                         $modelDiaNoLaborado->fechaCgDiaNoLaborado = $fechaCgDiaNoLaborado;
-                        $modelDiaNoLaborado->estadoCgDiaNoLaborado = Yii::$app->params['statusTodoText']['Activo'];
+                        $modelDiaNoLaborado->estadoCgDiaNoLaborado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                         $modelDiaNoLaborado->creacionCgDiaNoLaborado = Date('Y-m-d H:i:s');
 
                         if($modelDiaNoLaborado->save()){
 
                             $arrayDataProcessed[] = $modelDiaNoLaborado;
 
-                            $modelDiaNoLaborado->estadoCgDiaNoLaborado = Yii::$app->params['statusTodoNumber'][$modelDiaNoLaborado->estadoCgDiaNoLaborado]; // Solo para log
+                            $modelDiaNoLaborado->estadoCgDiaNoLaborado = CgEstados::getTextoEstado('statusTodoText', $modelDiaNoLaborado->estadoCgDiaNoLaborado); // Solo para log
 
                             /***    Log de Auditoria  ***/
                             HelperLog::logAdd(
@@ -511,17 +509,17 @@ class DiasNoLaboradosController extends Controller
 
                     $model = $this->findModel($dataExplode[0]);
                     $estadoOld = $model->estadoCgDiaNoLaborado;
-                    if ($model->estadoCgDiaNoLaborado == yii::$app->params['statusTodoText']['Activo']) {
-                        $model->estadoCgDiaNoLaborado = yii::$app->params['statusTodoText']['Inactivo'];
+                    if ($model->estadoCgDiaNoLaborado == cgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                        $model->estadoCgDiaNoLaborado = cgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                     } else {
-                        $model->estadoCgDiaNoLaborado = yii::$app->params['statusTodoText']['Activo'];
+                        $model->estadoCgDiaNoLaborado = cgEstados::getCodigoEstado('statusTodoText', 'activo');
                     }
 
                     if ($model->save()) {
 
                         $labels = $model->attributeLabels();
-                        $dataOld = $labels['estadoCgDiaNoLaborado'] . ': ' . Yii::$app->params['statusTodoNumber'][$estadoOld];
-                        $dataNew = $labels['estadoCgDiaNoLaborado'] . ': ' . Yii::$app->params['statusTodoNumber'][$model->estadoCgDiaNoLaborado];
+                        $dataOld = $labels['estadoCgDiaNoLaborado'] . ': ' . CgEstados::getTextoEstado('statusTodoNumber', $estadoOld);
+                        $dataNew = $labels['estadoCgDiaNoLaborado'] . ': ' . CgEstados::getTextoEstado('statusTodoNumber', $model->estadoCgDiaNoLaborado);
 
                         /***    Log de Auditoria  ***/
                         HelperLog::logAdd(
@@ -529,14 +527,14 @@ class DiasNoLaboradosController extends Controller
                             Yii::$app->user->identity->id, //Id user
                             Yii::$app->user->identity->username, //username
                             Yii::$app->controller->route, //Modulo
-                            Yii::$app->params['eventosLogText']['ChangeStatus2'] . " del día no laboral " . $model->fechaCgDiaNoLaborado . ', ahora está ' . Yii::$app->params['statusTodoNumber'][$model->estadoCgDiaNoLaborado], //texto para almacenar en el evento
+                            Yii::$app->params['eventosLogText']['ChangeStatus2'] . " del día no laboral " . $model->fechaCgDiaNoLaborado . ', ahora está ' . CgEstados::getTextoEstado('statusTodoNumber', $model->estadoCgDiaNoLaborado), //texto para almacenar en el evento
                             $dataOld,
                             $dataNew, //Data
                             array() //No validar estos campos
                         );                  
                         /***    Fin log Auditoria   ***/
 
-                        $dataResponse[] = array('id' => $model->idCgDiaNoLaborado, 'status' => $model->estadoCgDiaNoLaborado, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgDiaNoLaborado], 'idInitialList' => $dataExplode[1] * 1);
+                        $dataResponse[] = array('id' => $model->idCgDiaNoLaborado, 'status' => $model->estadoCgDiaNoLaborado, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgDiaNoLaborado), 'idInitialList' => $dataExplode[1] * 1);
                     } else {
                         $errors[] = $model->getErrors();
                         $saveDataValid = false;

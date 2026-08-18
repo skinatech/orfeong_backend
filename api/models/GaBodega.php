@@ -53,7 +53,7 @@ class GaBodega extends \yii\db\ActiveRecord
             [['idGaPiso', 'estadoGaBodega'], 'integer'],
             [['creacionGaBodega'], 'safe'],
             [['nombreGaBodega'], 'string', 'max' => 80],
-            [['idGaPiso'], 'exist', 'skipOnError' => true, 'targetClass' => GaPiso::className(), 'targetAttribute' => ['idGaPiso' => 'idGaPiso']],
+            [['idGaPiso'], 'exist', 'skipOnError' => true, 'targetClass' => GaPiso::class, 'targetAttribute' => ['idGaPiso' => 'idGaPiso']],
         ];
     }
 
@@ -78,7 +78,7 @@ class GaBodega extends \yii\db\ActiveRecord
     */ 
     public function getGaArchivos() 
     { 
-        return $this->hasMany(GaArchivo::className(), ['idGaBodega' => 'idGaBodega']); 
+        return $this->hasMany(GaArchivo::class, ['idGaBodega' => 'idGaBodega']); 
     }
 
     /**
@@ -88,7 +88,7 @@ class GaBodega extends \yii\db\ActiveRecord
      */
     public function getIdGaPiso0()
     {
-        return $this->hasOne(GaPiso::className(), ['idGaPiso' => 'idGaPiso']);
+        return $this->hasOne(GaPiso::class, ['idGaPiso' => 'idGaPiso']);
     }
 
     /**
@@ -98,6 +98,6 @@ class GaBodega extends \yii\db\ActiveRecord
      */
     public function getGaBodegaContenidos()
     {
-        return $this->hasMany(GaBodegaContenido::className(), ['idGaBodega' => 'idGaBodega']);
+        return $this->hasMany(GaBodegaContenido::class, ['idGaBodega' => 'idGaBodega']);
     }
 }

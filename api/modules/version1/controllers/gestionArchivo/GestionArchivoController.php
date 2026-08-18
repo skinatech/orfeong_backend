@@ -62,13 +62,10 @@ use api\models\RadiRadicadoAnulado;
 use api\models\RadiRemitentes;
 use api\models\User;
 use api\models\UserDetalles;
+use api\models\ngConfigs;
+use api\models\CgEstados;
 
-use api\modules\version1\controllers\radicacion\RadicadosController;
-use api\modules\version1\controllers\pdf\PdfController;
-use api\modules\version1\controllers\correo\CorreoController;
 use kartik\mpdf\Pdf;
-use PhpOffice\PhpSpreadsheet\Cell\DataType;
-use PhpOffice\PhpWord\TemplateProcessor;
 use Picqer\Barcode\BarcodeGeneratorPNG;
 
 /**
@@ -89,7 +86,7 @@ class GestionArchivoController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -97,15 +94,15 @@ class GestionArchivoController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index' => ['GET'],
                     'get-general-list' => ['GET']
@@ -239,22 +236,23 @@ class GestionArchivoController extends Controller
             $relacionRadicados = HelperQueryDb::getQuery('innerJoin', $relacionRadicados, 'gdExpedientesInclusion', ['gdExpedientesInclusion' => 'idGdExpediente', 'gdExpedientes' => 'idGdExpediente']);
             # relacion expediente: inclusion / radicado
             $relacionRadicados = HelperQueryDb::getQuery('innerJoin', $relacionRadicados, 'radiRadicados', ['radiRadicados' => 'idRadiRadicado', 'gdExpedientesInclusion' => 'idRadiRadicado']);
+            $relacionRadicados = HelperQueryDb::getQuery('innerJoin', $relacionRadicados, 'radiResponsables', ['radiRadicados' => 'idRadiRadicado', 'radiResponsables' => 'idRadiRadicado']);
             # relacion expediente: inclusion / archivo
             $relacionRadicados = HelperQueryDb::getQuery('leftJoin', $relacionRadicados, 'gaArchivo', ['gaArchivo' => 'idGdExpediente', 'gdExpedientesInclusion' => 'idGdExpediente']);
 
         $relacionRadicados = $relacionRadicados->where(['or',
             ['gdExpedientes.estadoGdExpediente' => Yii::$app->params['statusExpedienteText']['Cerrado']],
-            ['radiRadicados.user_idTramitador' => $dSalida->id]
+            ['radiResponsables.idUsersRadiResponsables' => $dSalida->id]
         ]);
 
         # Se visualiza todos los radicados del logueado, cuando no haya ningun filtro.
         if($idNivelBusqueda == Yii::$app->params['searchLevelText']['Basico'] ) {
-            $relacionRadicados->andWhere(['radiRadicados.user_idTramitador' => Yii::$app->user->identity->id]);
+            $relacionRadicados->andWhere(['radiResponsables.idUsersRadiResponsables' => Yii::$app->user->identity->id]);
         }    
 
         # Cuando es nivel intermedio se busca todos los radicados asociados a la dependencia del usuario logueado
         if($idNivelBusqueda == Yii::$app->params['searchLevelText']['Intermedio'] ) {
-            $relacionRadicados->andWhere(['radiRadicados.idTrdDepeUserTramitador' => Yii::$app->user->identity->idGdTrdDependencia]);
+            $relacionRadicados->andWhere(['radiResponsables.idDepeRadiResponsables' => Yii::$app->user->identity->idGdTrdDependencia]);
         } 
 
         //Se reitera $dataWhere para solo obtener los campos con datos
@@ -264,9 +262,7 @@ class GestionArchivoController extends Controller
                     $relacionRadicados->andWhere(['IN', 'radiRemitentes.' . $field, $idUser]);
                 break;
                 case 'user_idTramitador': 
-
-                    // $relacionRadicados->leftJoin('userDetalles', '`userDetalles`.`idUser` = `radiRadicados`.`user_idTramitador`')
-                    $relacionRadicados = HelperQueryDb::getQuery('leftJoin', $relacionRadicados, 'userDetalles', ['userDetalles' => 'idUser', 'radiRadicados' => 'user_idTramitador']);
+                    $relacionRadicados = HelperQueryDb::getQuery('leftJoin', $relacionRadicados, 'userDetalles', ['userDetalles' => 'idUser', 'radiResponsables' => 'idUsersRadiResponsables']);
                     $relacionRadicados = $relacionRadicados->andWhere([ 'or', [ Yii::$app->params['like'],'userDetalles.nombreUserDetalles', $value ], [ Yii::$app->params['like'], 'userDetalles.apellidoUserDetalles', $value ],[ Yii::$app->params['like'], 'userDetalles.documento', $value ] ] );
 
                 break;
@@ -315,6 +311,9 @@ class GestionArchivoController extends Controller
                 break;
                 case 'estadoRadiRadicado':
                     $relacionRadicados->andWhere(['IN', 'radiRadicados.' . $field, intval($value)]);
+                break;
+                case 'estadoGdExpediente':
+                    $relacionRadicados->andWhere(['IN', 'gdExpedientes.' . $field, intval($value)]);
                 break;
                 default:
                     $relacionRadicados->andWhere([Yii::$app->params['like'], 'radiRadicados.' . $field, $value]);
@@ -516,7 +515,7 @@ class GestionArchivoController extends Controller
             $GaEdificio = GaEdificio::find()
                 ->where(['idDepartamentoGaEdificio' =>  ($request['idDepartamentoGaEdificio'] != '' ? $request['idDepartamentoGaEdificio'] : $idDepartment) ])
                 ->andWhere(['idMunicipioGaEdificio' =>  ($request['idMunicipioGaEdificio'] != '' ? $request['idMunicipioGaEdificio'] : $idMunicipality) ])
-                ->andWhere(['estadoGaEdificio' => Yii::$app->params['statusTodoText']['Activo']])
+                ->andWhere(['estadoGaEdificio' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->all();
 
             foreach ($GaEdificio as $row) {
@@ -531,7 +530,7 @@ class GestionArchivoController extends Controller
                 // ->innerJoin('gaEdificio', '`gaEdificio`.`idGaEdificio` = `gaPiso`.`idGaEdificio`')
                 $GaPiso = HelperQueryDb::getQuery('innerJoin', $GaPiso, 'gaEdificio', ['gaEdificio' => 'idGaEdificio', 'gaPiso' => 'idGaEdificio']);
                 $GaPiso = $GaPiso->where(['gaEdificio.idGaEdificio' => ($request['idGaEdificio'] != '' ? $request['idGaEdificio'] : $idBuilding) ])
-                ->andWhere(['estadoGaPiso' => Yii::$app->params['statusTodoText']['Activo']])
+                ->andWhere(['estadoGaPiso' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->all();
 
             foreach ($GaPiso as $row) {
@@ -546,7 +545,7 @@ class GestionArchivoController extends Controller
                 // ->innerJoin('gaPiso', '`gaPiso`.`idGaPiso` = `gaBodega`.`idGaPiso`')
                 $GaBodega = HelperQueryDb::getQuery('innerJoin', $GaBodega, 'gaPiso', ['gaPiso' => 'idGaPiso', 'gaBodega' => 'idGaPiso']);
                 $GaBodega = $GaBodega->where(['gaPiso.idGaPiso' => ($request['idGaPiso'] != '' ? $request['idGaPiso'] : $idFloor) ])
-                ->andWhere(['estadoGaBodega' => Yii::$app->params['statusTodoText']['Activo']])
+                ->andWhere(['estadoGaBodega' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->all();
 
             foreach ($GaBodega as $row) {
@@ -561,7 +560,7 @@ class GestionArchivoController extends Controller
                 // ->innerJoin('gaBodega', '`gaBodega`.`idGaBodega` = `gaBodegaContenido`.`idGaBodega`')
                 $GaBodegaContenido = HelperQueryDb::getQuery('innerJoin', $GaBodegaContenido, 'gaBodega', ['gaBodega' => 'idGaBodega', 'gaBodegaContenido' => 'idGaBodega']);
                 $GaBodegaContenido = $GaBodegaContenido->where(['gaBodega.idGaBodega' => ($request['idGaBodega'] != '' ? $request['idGaBodega'] : $idWarehouse) ])
-                ->andWhere(['estadoGaBodegaContenido' => Yii::$app->params['statusTodoText']['Activo']])
+                ->andWhere(['estadoGaBodegaContenido' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->all();
 
             foreach ($GaBodegaContenido as $row) {
@@ -840,7 +839,7 @@ class GestionArchivoController extends Controller
                 # $transaction = Yii::$app->db->beginTransaction();
 
                 # Datos generales
-                $data['entidad'] = Yii::$app->params['entidad'];
+                $data['entidad'] = ngConfigs::findOne(['name' => 'ConfigEntidadCliente'])->value;
                
                 foreach($request['ButtonSelectedData'] as $key => $expediente){
                     # agrupar expedientes
@@ -864,8 +863,23 @@ class GestionArchivoController extends Controller
                          * Inicio bar code
                          */
                         $pathBarcode = Yii::getAlias('@webroot') .'/' . Yii::$app->params['routeDownloadsBarCodeConsecutivo'] . '/barcode_'. $expedientes->gaArchivo->consecutivoGaArchivo .'.png';
+                        $pathBarcodeCreateDir = Yii::getAlias('@webroot') .'/' . Yii::$app->params['routeDownloadsBarCodeConsecutivo'];
                         $barcode = new BarcodeGeneratorPNG();
                         $barcode = $barcode->getBarcode($expedientes->gaArchivo->consecutivoGaArchivo, $barcode::TYPE_CODE_128, 2, 30, [1,0,0]);
+                        
+                        // Verificar que la carpeta exista y crearla en caso de no exista
+                        if (!file_exists($pathBarcodeCreateDir)) {
+                            if (!FileHelper::createDirectory($pathBarcodeCreateDir, $mode = 0775, $recursive = true)) {
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => $createDirectoryResponse['errors'],
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+                        }
+                        
                         file_put_contents($pathBarcode, $barcode);
                         /**
                          * Fin bar code

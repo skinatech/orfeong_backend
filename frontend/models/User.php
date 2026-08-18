@@ -67,7 +67,7 @@ class User extends ActiveRecord implements IdentityInterface
     public function behaviors()
     {
         return [
-            TimestampBehavior::className(),
+            TimestampBehavior::class,
         ];
     }
 
@@ -90,8 +90,8 @@ class User extends ActiveRecord implements IdentityInterface
             [['username'], 'unique', 'message' => HelperLanguageSelector::getTranslation('userExistente')],
             // [['email'], 'unique', 'message' => HelperLanguageSelector::getTranslation('correoExistente')],
             [['email'], 'checkEmail'],
-            [['idRol'], 'exist', 'skipOnError' => true, 'targetClass' => Roles::className(), 'targetAttribute' => ['idRol' => 'idRol']],
-            [['idUserTipo'], 'exist', 'skipOnError' => true, 'targetClass' => UserTipo::className(), 'targetAttribute' => ['idUserTipo' => 'idUserTipo']],
+            [['idRol'], 'exist', 'skipOnError' => true, 'targetClass' => Roles::class, 'targetAttribute' => ['idRol' => 'idRol']],
+            [['idUserTipo'], 'exist', 'skipOnError' => true, 'targetClass' => UserTipo::class, 'targetAttribute' => ['idUserTipo' => 'idUserTipo']],
         ];
     }
 
@@ -257,7 +257,7 @@ class User extends ActiveRecord implements IdentityInterface
      */
     public function getRol()
     {
-        return $this->hasOne(Roles::className(), ['idRol' => 'idRol']);
+        return $this->hasOne(Roles::class, ['idRol' => 'idRol']);
     }
 
     /**
@@ -265,7 +265,7 @@ class User extends ActiveRecord implements IdentityInterface
      */
     public function getUserTipo()
     {
-        return $this->hasOne(UserTipo::className(), ['idUserTipo' => 'idUserTipo']);
+        return $this->hasOne(UserTipo::class, ['idUserTipo' => 'idUserTipo']);
     }
 
     /**
@@ -273,7 +273,7 @@ class User extends ActiveRecord implements IdentityInterface
      */
     public function getUserDetalles()
     {
-        return $this->hasOne(UserDetalles::className(), ['idUser' => 'id']);
+        return $this->hasOne(UserDetalles::class, ['idUser' => 'id']);
     }
 
     /**
@@ -281,7 +281,7 @@ class User extends ActiveRecord implements IdentityInterface
      */
     public function getRadiLogRadicados()
     {
-        return $this->hasMany(RadiLogRadicados::className(), ['idUser' => 'id']);
+        return $this->hasMany(RadiLogRadicados::class, ['idUser' => 'id']);
     }
 
     /**

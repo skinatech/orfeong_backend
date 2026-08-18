@@ -27,6 +27,7 @@ use Yii;
  * @property int $numeroRadiDocumento Este campo hace referencia a la cantidad de documentos que hay para un radicado.
  * @property string $nombreRadiDocumento Nombre que se le da al documento que se carga al radicado este nombre debe ser el número de radicado + la columna numeroRadiDocumento
  * @property string $rutaRadiDocumento Ruta donde se encuentra el documento que se cargo para el radicado
+ * @property string $diskcgTipoAlmacenamiento Nombre unico del disco de almacenamiento del documento segun el proveedor
  * @property string $extencionRadiDocumento Guarda la extención del documento que se esta cargando
  * @property string $descripcionRadiDocumento Descripción u obsevación de los que es el documento
  * @property int $estadoRadiDocumento Estado que se le aplica al documento
@@ -61,16 +62,17 @@ class RadiDocumentos extends \yii\db\ActiveRecord
     {
         return [
             [['numeroRadiDocumento', 'nombreRadiDocumento', 'rutaRadiDocumento', 'extencionRadiDocumento', 'descripcionRadiDocumento', 'idRadiRadicado', 'idGdTrdTipoDocumental', 'idUser', 'tamanoRadiDocumento'], 'required'],
-            [['numeroRadiDocumento', 'estadoRadiDocumento', 'idRadiRadicado', 'idGdTrdTipoDocumental', 'idUser', 'isPublicoRadiDocumento', 'publicoPagina'], 'integer'],
+            [['numeroRadiDocumento', 'estadoRadiDocumento', 'idRadiRadicado', 'idGdTrdTipoDocumental', 'idUser', 'isPublicoRadiDocumento', 'publicoPagina', 'diskcgTipoAlmacenamiento'], 'integer'],
             [['creacionRadiDocumento'], 'safe'],
             [['nombreRadiDocumento', 'rutaRadiDocumento'], 'string', 'max' => 255],
+            [['diskcgTipoAlmacenamiento'], 'string', 'max' => 100],
             [['extencionRadiDocumento', 'tamanoRadiDocumento'], 'string', 'max' => 20],
             [['descripcionRadiDocumento'], 'string', 'max' => 500],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
-            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::className(), 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
-            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::className(), 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => UserDetalles::className(), 'targetAttribute' => ['idUser' => 'idUser']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::class, 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
+            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::class, 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => UserDetalles::class, 'targetAttribute' => ['idUser' => 'idUser']],
         ];
     }
 
@@ -83,6 +85,28 @@ class RadiDocumentos extends \yii\db\ActiveRecord
             'idRadiDocumento' => 'Id documento',
             'numeroRadiDocumento' => 'Número documento',
             'nombreRadiDocumento' => 'Nombre documento',
+            'diskcgTipoAlmacenamiento' => 'Nombre de disco de almacenamiento',
+            'rutaRadiDocumento' => 'Ruta documento',
+            'extencionRadiDocumento' => 'Extensión documento',
+            'descripcionRadiDocumento' => 'Descripción documento',
+            'estadoRadiDocumento' => 'Estado documento',
+            'creacionRadiDocumento' => 'Fecha creación documento',
+            'idRadiRadicado' => 'Id radicado',
+            'idGdTrdTipoDocumental' => 'Id tipo documental',
+            'idUser' => 'Id usuario',
+            'isPublicoRadiDocumento' => 'Es público el documento',
+            'tamanoRadiDocumento' => 'Tamaño documento',
+            'publicoPagina' => 'Público página',
+        ];
+    }
+
+    public static function attributeLabelsExt()
+    {
+        return [
+            'idRadiDocumento' => 'Id documento',
+            'numeroRadiDocumento' => 'Número documento',
+            'nombreRadiDocumento' => 'Nombre documento',
+            'diskcgTipoAlmacenamiento' => 'Nombre de disco de almacenamiento',
             'rutaRadiDocumento' => 'Ruta documento',
             'extencionRadiDocumento' => 'Extensión documento',
             'descripcionRadiDocumento' => 'Descripción documento',
@@ -104,7 +128,7 @@ class RadiDocumentos extends \yii\db\ActiveRecord
      */
     public function getIdRadiRadicado0()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -114,7 +138,7 @@ class RadiDocumentos extends \yii\db\ActiveRecord
      */
     public function getIdGdTrdTipoDocumental0()
     {
-        return $this->hasOne(GdTrdTiposDocumentales::className(), ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
+        return $this->hasOne(GdTrdTiposDocumentales::class, ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
     }
 
     /**
@@ -124,7 +148,7 @@ class RadiDocumentos extends \yii\db\ActiveRecord
      */
     public function getIdUser1()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 
     /**
@@ -134,7 +158,7 @@ class RadiDocumentos extends \yii\db\ActiveRecord
      */
     public function getIdGdTrdTipoDocumental1()
     {
-        return $this->hasOne(GdTrdTiposDocumentales::className(), ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
+        return $this->hasOne(GdTrdTiposDocumentales::class, ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
     }
 
     /**
@@ -144,6 +168,6 @@ class RadiDocumentos extends \yii\db\ActiveRecord
      */
     public function getIdUser0()
     {
-        return $this->hasOne(UserDetalles::className(), ['idUser' => 'idUser']);
+        return $this->hasOne(UserDetalles::class, ['idUser' => 'idUser']);
     }
 }

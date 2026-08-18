@@ -51,7 +51,7 @@ class RadiAgendaRadicados extends \yii\db\ActiveRecord
             [['idRadiRadicado', 'estadoRadiAgenda'], 'integer'],
             [['fechaProgramadaRadiAgenda'], 'safe'],
             [['descripcionRadiAgenda'], 'string', 'max' => 500],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
         ];
     }
 
@@ -74,6 +74,6 @@ class RadiAgendaRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiRadicado()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 }

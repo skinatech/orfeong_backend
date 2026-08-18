@@ -51,8 +51,8 @@ class RadiInformadoCliente extends \yii\db\ActiveRecord
             [['idCliente', 'idRadiRadicado'], 'required'],
             [['idCliente', 'idRadiRadicado', 'estadoRadiInformadoCliente'], 'integer'],
             [['creacionRadiInformadoCliente'], 'safe'],
-            [['idCliente'], 'exist', 'skipOnError' => true, 'targetClass' => Clientes::className(), 'targetAttribute' => ['idCliente' => 'idCliente']],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idCliente'], 'exist', 'skipOnError' => true, 'targetClass' => Clientes::class, 'targetAttribute' => ['idCliente' => 'idCliente']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
         ];
     }
 
@@ -77,7 +77,7 @@ class RadiInformadoCliente extends \yii\db\ActiveRecord
      */
     public function getIdCliente0()
     {
-        return $this->hasOne(Clientes::className(), ['idCliente' => 'idCliente']);
+        return $this->hasOne(Clientes::class, ['idCliente' => 'idCliente']);
     }
 
     /**
@@ -87,6 +87,6 @@ class RadiInformadoCliente extends \yii\db\ActiveRecord
      */
     public function getIdRadiRadicado0()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 }

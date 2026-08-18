@@ -48,8 +48,8 @@ class RadiRadicadosTipos extends \yii\db\ActiveRecord
         return [
             [['idCgTipoRadicado', 'idRadiRadicado'], 'required'],
             [['idCgTipoRadicado', 'idRadiRadicado'], 'integer'],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
-            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::className(), 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::class, 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
         ];
     }
 
@@ -70,7 +70,7 @@ class RadiRadicadosTipos extends \yii\db\ActiveRecord
      */
     public function getRadiRadicado()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -78,6 +78,6 @@ class RadiRadicadosTipos extends \yii\db\ActiveRecord
      */
     public function getCgTipoRadicado()
     {
-        return $this->hasOne(CgTiposRadicados::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasOne(CgTiposRadicados::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 }

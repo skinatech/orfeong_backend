@@ -50,8 +50,8 @@ class RadiEnviosDevolucion extends \yii\db\ActiveRecord
             [['idCgMotivoDevolucion', 'idRadiEnvio'], 'required'],
             [['idCgMotivoDevolucion', 'idRadiEnvio'], 'integer'],
             [['fechaDevolucion'], 'string', 'max' => 7],
-            [['idCgMotivoDevolucion'], 'exist', 'skipOnError' => true, 'targetClass' => CgMotivosDevolucion::className(), 'targetAttribute' => ['idCgMotivoDevolucion' => 'idCgMotivoDevolucion']],
-            [['idRadiEnvio'], 'exist', 'skipOnError' => true, 'targetClass' => RadiEnvios::className(), 'targetAttribute' => ['idRadiEnvio' => 'idRadiEnvio']],
+            [['idCgMotivoDevolucion'], 'exist', 'skipOnError' => true, 'targetClass' => CgMotivosDevolucion::class, 'targetAttribute' => ['idCgMotivoDevolucion' => 'idCgMotivoDevolucion']],
+            [['idRadiEnvio'], 'exist', 'skipOnError' => true, 'targetClass' => RadiEnvios::class, 'targetAttribute' => ['idRadiEnvio' => 'idRadiEnvio']],
         ];
     }
 
@@ -75,7 +75,7 @@ class RadiEnviosDevolucion extends \yii\db\ActiveRecord
      */
     public function getIdCgMotivoDevolucion0()
     {
-        return $this->hasOne(CgMotivosDevolucion::className(), ['idCgMotivoDevolucion' => 'idCgMotivoDevolucion']);
+        return $this->hasOne(CgMotivosDevolucion::class, ['idCgMotivoDevolucion' => 'idCgMotivoDevolucion']);
     }
 
     /**
@@ -85,6 +85,6 @@ class RadiEnviosDevolucion extends \yii\db\ActiveRecord
      */
     public function getIdRadiEnvio0()
     {
-        return $this->hasOne(RadiEnvios::className(), ['idRadiEnvio' => 'idRadiEnvio']);
+        return $this->hasOne(RadiEnvios::class, ['idRadiEnvio' => 'idRadiEnvio']);
     }
 }

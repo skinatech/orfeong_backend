@@ -52,7 +52,7 @@ class GdFirmasMultiples extends \yii\db\ActiveRecord
             [['idradiDocPrincipal', 'userGdFirmaMultiple', 'estadoGdFirmaMultiple'], 'integer'],
             [['creacionGdFirmaMultiple'], 'safe'],
             [['firmaGdFirmaMultiple'], 'string', 'max' => 80],
-            [['idradiDocPrincipal'], 'exist', 'skipOnError' => true, 'targetClass' => Radidocumentosprincipales::className(), 'targetAttribute' => ['idradiDocPrincipal' => 'idradiDocumentoPrincipal']],
+            [['idradiDocPrincipal'], 'exist', 'skipOnError' => true, 'targetClass' => Radidocumentosprincipales::class, 'targetAttribute' => ['idradiDocPrincipal' => 'idradiDocumentoPrincipal']],
         ];
     }
 
@@ -78,6 +78,6 @@ class GdFirmasMultiples extends \yii\db\ActiveRecord
      */
     public function getIdradiDocPrincipal()
     {
-        return $this->hasOne(Radidocumentosprincipales::className(), ['idradiDocumentoPrincipal' => 'idradiDocPrincipal']);
+        return $this->hasOne(Radidocumentosprincipales::class, ['idradiDocumentoPrincipal' => 'idradiDocPrincipal']);
     }
 }

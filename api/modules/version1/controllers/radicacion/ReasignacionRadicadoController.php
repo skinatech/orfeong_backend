@@ -49,16 +49,12 @@ use api\models\CgProveedores;
 use api\models\CgEnvioServicios;
 use api\models\RadiEnvios;
 use api\models\RadiLogRadicados;
-
-use api\models\CgRegionales;
-use api\models\CgTiposRadicadosTransacciones;
+use api\models\RadiResponsables;
 use api\models\RadiRadicadoAnulado;
-use api\modules\version1\controllers\radicacion\RadicadosController;
-use api\modules\version1\controllers\correo\CorreoController;
 use api\models\User;
-use api\models\RadiInformados;
 use api\models\RadiRemitentes;
 use api\models\Clientes;
+use api\models\CgEstados;
 
 use DateTime;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
@@ -83,7 +79,7 @@ class ReasignacionRadicadoController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -91,15 +87,15 @@ class ReasignacionRadicadoController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'create' => ['POST'],
                     'schedule' => ['POST'],
@@ -145,6 +141,7 @@ class ReasignacionRadicadoController extends Controller
         //Lista de radiRadicados
         $dataList = [];
         $dataBase64Params = "";
+        $nombreRemitente = '';
 
         //Se reitera el $request y obtener la informacion retornada
         $dataWhere = [];
@@ -164,6 +161,8 @@ class ReasignacionRadicadoController extends Controller
                     }
                 }
             }
+        } else {
+            $dataWhere['fechaInicial'] = date('Y-m-d',strtotime("-1 month"));
         }
 
            
@@ -173,13 +172,11 @@ class ReasignacionRadicadoController extends Controller
          */
 
         $relacionRadicados = RadiRadicados::find();
-            /* ->innerJoin('gdTrdTiposDocumentales', '`gdTrdTiposDocumentales`.`idGdTrdTipoDocumental` = `radiRadicados`.`idTrdTipoDocumental`')
-            ->innerJoin('gdTrdDependencias', '`gdTrdDependencias`.`idGdTrdDependencia` = `radiRadicados`.`idTrdDepeUserTramitador`')
-            ->innerJoin('user', 'user.id = `radiRadicados`.`user_idTramitador`') */
+            $relacionRadicados = HelperQueryDb::getQuery('innerJoin', $relacionRadicados, 'radiResponsables', ['radiRadicados' => 'idRadiRadicado', 'radiResponsables' => 'idRadiRadicado']);
             $relacionRadicados = HelperQueryDb::getQuery('innerJoin', $relacionRadicados, 'gdTrdTiposDocumentales', ['radiRadicados' => 'idTrdTipoDocumental', 'gdTrdTiposDocumentales' => 'idGdTrdTipoDocumental']);
-            $relacionRadicados = HelperQueryDb::getQuery('innerJoin', $relacionRadicados, 'gdTrdDependencias', ['gdTrdDependencias' => 'idGdTrdDependencia', 'radiRadicados' => 'idTrdDepeUserTramitador']);
-            $relacionRadicados = HelperQueryDb::getQuery('innerJoin', $relacionRadicados, 'user', ['radiRadicados' => 'user_idTramitador', 'user' => 'id']);            
-            $relacionRadicados = $relacionRadicados->andWhere(['NOT IN', 'radiRadicados.estadoRadiRadicado', Yii::$app->params['statusTodoText']['Finalizado']]);
+            $relacionRadicados = HelperQueryDb::getQuery('innerJoin', $relacionRadicados, 'gdTrdDependencias', ['gdTrdDependencias' => 'idGdTrdDependencia', 'radiResponsables' => 'idDepeRadiResponsables']);
+            $relacionRadicados = HelperQueryDb::getQuery('innerJoin', $relacionRadicados, 'user', ['radiResponsables' => 'idUsersRadiResponsables', 'user' => 'id']);            
+            $relacionRadicados = $relacionRadicados->andWhere(['NOT IN', 'radiRadicados.estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'finalizado')]);
 
 
         /**
@@ -199,7 +196,7 @@ class ReasignacionRadicadoController extends Controller
                     $relacionRadicados->andWhere(['IN', 'gdTrdDependencias.' . $field, $value]);
                 break;
                 case 'id': // Se identifica si llega el usuario
-                    $relacionRadicados->andWhere(['IN', 'radiRadicados.user_idTramitador', $value]);
+                    $relacionRadicados->andWhere(['IN', 'radiResponsables.idUsersRadiResponsables', $value]);
                 break;
                 case 'idGdTrdTipoDocumental':
                     $relacionRadicados->andWhere(['IN', 'gdTrdTiposDocumentales.' . $field, $value]);
@@ -219,18 +216,26 @@ class ReasignacionRadicadoController extends Controller
                 break;
             }
         }
+        $relacionRadicados->andWhere(['radiRadicados.idRadiRadicadoPadre' => null]);
 
-        $relacionRadicados->andWhere(['<>', 'estadoRadiRadicado', Yii::$app->params['statusTodoText']['Inactivo']]);
+        $relacionRadicados->andWhere(['<>', 'estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'inactivo')]);
 
         //Limite de la consulta       
         $relacionRadicados->orderBy(['radiRadicados.idRadiRadicado' => SORT_DESC]); // Orden descendente para ver los últimos registros creados
+        //return $relacionRadicados->createCommand()->getRawSql();
+
         $modelRelation = $relacionRadicados->all();
 
         /** Ordenando array de forma reversa para que el initial-list lo maneje con el mismo estandar actual */
         $modelRelation = array_reverse($modelRelation);
 
         /** Consultar ids de radicados anulados */
-        $radiRadicadoAnulado = RadiRadicadoAnulado::find()->select(['idRadicado'])->groupBy(['idRadicado'])->all();
+        $radiRadicadoAnulado = RadiRadicadoAnulado::find()->select(['idRadicado'])->andWhere([
+                'or',
+                ['idEstado' => CgEstados::getCodigoEstado('statusAnnulationText', 'SolicitudAnulacion')],
+                ['idEstado' => CgEstados::getCodigoEstado('statusAnnulationText', 'AceptacionAnulacion')]
+            ])
+            ->groupBy(['idRadicado'])->all();
         $arrayRadiRadicadoAnulado = [];
         foreach ($radiRadicadoAnulado as $value) {
             $arrayRadiRadicadoAnulado[] = $value['idRadicado'];
@@ -242,7 +247,7 @@ class ReasignacionRadicadoController extends Controller
             if (!in_array($infoRelation->idRadiRadicado, $arrayRadiRadicadoAnulado)) {
 
                 $remitentes = RadiRemitentes::findAll(['idRadiRadicado' => $infoRelation->idRadiRadicado]);  
-            
+                $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $infoRelation->idRadiRadicado]);
                 # Si hay más de un registro mostrará el texto de múltiple sino muestra el nombre del remitente
                 if(count($remitentes) > 1) {
                     $nombreRemitente = 'Múltiples Remitentes/Destinatarios';
@@ -255,7 +260,7 @@ class ReasignacionRadicadoController extends Controller
                             $modelCliente = Clientes::findOne(['idCliente' => $dataRemitente->idRadiPersona]);       
                             
                             if($modelCliente){
-                                $nombreRemitente = $modelCliente->nombreCliente;
+                                $nombreRemitente = $modelCliente->nombreCliente .' '. $modelCliente->segundoNombreCliente .' '. $modelCliente->primerApellidoCliente .' '. $modelCliente->segundoApellidoCliente;
                             }else{
                                 $nombreRemitente = '';
                             }
@@ -290,8 +295,8 @@ class ReasignacionRadicadoController extends Controller
                 $dataList[] = array(
                     'data' => $dataBase64Params,
                     'id' => $infoRelation->idRadiRadicado,
-                    'dependenciaTramitador' => $infoRelation->userIdTramitador->gdTrdDependencia->nombreGdTrdDependencia,
-                    'userTramitador' => $infoRelation->userIdTramitador->username,
+                    'dependenciaTramitador' => $userresponsable->userIdTramitador->gdTrdDependencia->nombreGdTrdDependencia,
+                    'userTramitador' => $userresponsable->userIdTramitador->username,
                     'TipoRadicado' => $infoRelation->cgTipoRadicado->nombreCgTipoRadicado,
                     'numeroRadiRadicado' => HelperConsecutivo::numeroRadicadoXTipoRadicado($infoRelation->numeroRadiRadicado, $infoRelation->idCgTipoRadicado,$infoRelation->isRadicado),
                     'creacionRadiRadicado' => $infoRelation->creacionRadiRadicado,
@@ -299,7 +304,10 @@ class ReasignacionRadicadoController extends Controller
                     'nombreCliente' => $nombreRemitente,
                     'nombreTipoDocumental' => $infoRelation->trdTipoDocumental->nombreTipoDocumental,
                     'fechaVencimientoRadiRadicados' => $expiredDate,
-                    'usuarioTramitador' => $infoRelation->userIdTramitador->userDetalles->nombreUserDetalles.' '.$infoRelation->userIdTramitador->userDetalles->apellidoUserDetalles ,
+                    'usuarioTramitador' => isset($userresponsable->userIdTramitador->userDetalles)
+                        ? $userresponsable->userIdTramitador->userDetalles->nombreUserDetalles . ' ' .
+                        $userresponsable->userIdTramitador->userDetalles->apellidoUserDetalles
+                        : 'Sin usuario',
                     'statusText' => Yii::t('app', $transaccion) . ' - ' .  Yii::t('app', 'statusTodoNumber')[$infoRelation->estadoRadiRadicado],
                     'status' => $infoRelation->estadoRadiRadicado,
                     'rowSelect' => false,

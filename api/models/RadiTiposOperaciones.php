@@ -48,8 +48,8 @@ class RadiTiposOperaciones extends \yii\db\ActiveRecord
         return [
             [['idCgOperacionTipoRadicado', 'idCgTipoRadicado'], 'required'],
             [['idCgOperacionTipoRadicado', 'idCgTipoRadicado'], 'integer'],
-            [['idCgOperacionTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgOperacionesTiposRadicados::className(), 'targetAttribute' => ['idCgOperacionTipoRadicado' => 'idCgOperacionTipoRadicado']],
-            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::className(), 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
+            [['idCgOperacionTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgOperacionesTiposRadicados::class, 'targetAttribute' => ['idCgOperacionTipoRadicado' => 'idCgOperacionTipoRadicado']],
+            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::class, 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
         ];
     }
 
@@ -70,7 +70,7 @@ class RadiTiposOperaciones extends \yii\db\ActiveRecord
      */
     public function getCgOperacionTipoRadicado()
     {
-        return $this->hasOne(CgOperacionesTiposRadicados::className(), ['idCgOperacionTipoRadicado' => 'idCgOperacionTipoRadicado']);
+        return $this->hasOne(CgOperacionesTiposRadicados::class, ['idCgOperacionTipoRadicado' => 'idCgOperacionTipoRadicado']);
     }
 
     /**
@@ -78,6 +78,6 @@ class RadiTiposOperaciones extends \yii\db\ActiveRecord
      */
     public function getCgTipoRadicado()
     {
-        return $this->hasOne(CgTiposRadicados::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasOne(CgTiposRadicados::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 }

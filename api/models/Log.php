@@ -57,7 +57,7 @@ class Log extends \yii\db\ActiveRecord
             [['eventoLog', 'antesLog', 'despuesLog'], 'string'],
             [['userNameLog', 'moduloLog'], 'string', 'max' => 80],
             [['ipLog'], 'string', 'max' => 40],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
         ];
     }
 
@@ -84,7 +84,7 @@ class Log extends \yii\db\ActiveRecord
      */
     public function getUser()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 
 }

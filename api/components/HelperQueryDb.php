@@ -74,7 +74,6 @@ class HelperQueryDb
 
         	break;
         }
-
         return $query;
     }
 
@@ -130,7 +129,7 @@ class HelperQueryDb
     }
 
     /** Función para generar el campo select count para el apartado "SELECT" */
-    public static function getColumnCount($tabla = null, $campo, $alias = null)
+    public static function getColumnCount($tabla, $campo, $alias = null)
     {
         $motorDB = Yii::$app->params['motorDB'];
 

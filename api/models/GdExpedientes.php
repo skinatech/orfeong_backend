@@ -40,6 +40,7 @@ use Yii;
  * @property int $numeracionGdExpediente Número de documentos incluidos en el expediente
  * @property string|null $rutaCerrarGdExpediente Ruta del documento al cerrar expediente
  * @property int $existeFisicamenteGdExpediente Indica si el expediente existe físicamente 0: false, 1: true
+ * @property int $estadoControlAcceso Indica la clasificación del acceso al expediente
  * 
  * @property GdTrdDependencias $idGdTrdDependencia0
  * @property GdTrdSeries $idGdTrdSerie0
@@ -67,19 +68,19 @@ class GdExpedientes extends \yii\db\ActiveRecord
     {
         return [
             [['numeroGdExpediente', 'nombreGdExpediente', 'idUser', 'idGdTrdDependencia', 'idGdTrdSerie', 'idGdTrdSubserie', 'tiempoGestionGdExpedientes', 'tiempoCentralGdExpedientes', 'fechaProcesoGdExpediente', 'descripcionGdExpediente', 'existeFisicamenteGdExpediente'], 'required'],
-            [['idUser', 'idGdTrdDependencia', 'idGdTrdSerie', 'idGdTrdSubserie', 'estadoGdExpediente', 'ubicacionGdExpediente', 'numeracionGdExpediente'], 'integer'],
-            [['creacionGdExpediente', 'tiempoGestionGdExpedientes', 'tiempoCentralGdExpedientes', 'fechaProcesoGdExpediente'], 'safe'],
+            [['idUser', 'idGdTrdDependencia', 'idGdTrdSerie', 'idGdTrdSubserie', 'estadoGdExpediente', 'ubicacionGdExpediente', 'numeracionGdExpediente','estadoControlAcceso'], 'integer'],
+            [['creacionGdExpediente', 'tiempoGestionGdExpedientes', 'tiempoCentralGdExpedientes', 'fechaProcesoGdExpediente', 'fechaCierreGdExpediente'], 'safe'],
             [['descripcionGdExpediente'], 'string'],
             [['numeroGdExpediente'], 'string', 'max' => 20],
             [['nombreGdExpediente'], 'string', 'max' => 250],
             [['rutaCerrarGdExpediente'], 'string', 'max' => 255],
             [['numeroGdExpediente'], 'unique'],
             [['nombreGdExpediente', 'idGdTrdDependencia'], 'unique', 'targetAttribute' => ['nombreGdExpediente', 'idGdTrdDependencia']],
-            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::className(), 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
-            [['idGdTrdSerie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSeries::className(), 'targetAttribute' => ['idGdTrdSerie' => 'idGdTrdSerie']],
-            [['idGdTrdSubserie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSubseries::className(), 'targetAttribute' => ['idGdTrdSubserie' => 'idGdTrdSubserie']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
-            // [['gaArchivo'], 'exist', 'skipOnError' => true, 'targetClass' => GaArchivo::className(), 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
+            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::class, 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
+            [['idGdTrdSerie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSeries::class, 'targetAttribute' => ['idGdTrdSerie' => 'idGdTrdSerie']],
+            [['idGdTrdSubserie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSubseries::class, 'targetAttribute' => ['idGdTrdSubserie' => 'idGdTrdSubserie']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
+            // [['gaArchivo'], 'exist', 'skipOnError' => true, 'targetClass' => GaArchivo::class, 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
         ];
     }
 
@@ -106,6 +107,7 @@ class GdExpedientes extends \yii\db\ActiveRecord
             'numeracionGdExpediente' => 'Numeración expediente',
             'rutaCerrarGdExpediente' => 'Ruta del documento de cierre del expediente',
             'existeFisicamenteGdExpediente' => '¿Existe físicamente?',
+            'estadoControlAcceso' => '',
         ];
     }
 
@@ -213,7 +215,7 @@ class GdExpedientes extends \yii\db\ActiveRecord
      */
     public function getGdTrdDependencia()
     {
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'idGdTrdDependencia']);
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'idGdTrdDependencia']);
     }
 
     /**
@@ -223,7 +225,7 @@ class GdExpedientes extends \yii\db\ActiveRecord
      */
     public function getGdTrdSerie()
     {
-        return $this->hasOne(GdTrdSeries::className(), ['idGdTrdSerie' => 'idGdTrdSerie']);
+        return $this->hasOne(GdTrdSeries::class, ['idGdTrdSerie' => 'idGdTrdSerie']);
     }
 
     /**
@@ -233,7 +235,7 @@ class GdExpedientes extends \yii\db\ActiveRecord
      */
     public function getGdTrdSubserie()
     {
-        return $this->hasOne(GdTrdSubseries::className(), ['idGdTrdSubserie' => 'idGdTrdSubserie']);
+        return $this->hasOne(GdTrdSubseries::class, ['idGdTrdSubserie' => 'idGdTrdSubserie']);
     }
 
     /**
@@ -243,7 +245,7 @@ class GdExpedientes extends \yii\db\ActiveRecord
      */
     public function getUser()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 
     /**
@@ -253,7 +255,7 @@ class GdExpedientes extends \yii\db\ActiveRecord
      */
     public function getGdExpedientesInclusion()
     {
-        return $this->hasMany(GdExpedientesInclusion::className(), ['idGdExpediente' => 'idGdExpediente']);
+        return $this->hasMany(GdExpedientesInclusion::class, ['idGdExpediente' => 'idGdExpediente']);
     }
 
     /**
@@ -263,7 +265,7 @@ class GdExpedientes extends \yii\db\ActiveRecord
      */
     public function getGdExpedienteDocumentos()
     {
-        return $this->hasMany(GdExpedienteDocumentos::className(), ['idGdExpediente' => 'idGdExpediente']);
+        return $this->hasMany(GdExpedienteDocumentos::class, ['idGdExpediente' => 'idGdExpediente']);
     }
 
     /**
@@ -273,7 +275,7 @@ class GdExpedientes extends \yii\db\ActiveRecord
      */
     public function getGaArchivo()
     {
-        return $this->hasOne(GaArchivo::className(), ['idGdExpediente' => 'idGdExpediente']);
+        return $this->hasOne(GaArchivo::class, ['idGdExpediente' => 'idGdExpediente']);
     
     }
 
@@ -283,6 +285,6 @@ class GdExpedientes extends \yii\db\ActiveRecord
      */
     public function getGaPrestamosExpediente()
     {
-        return $this->hasMany(GaPrestamosExpedientes::className(), ['idGdExpediente' => 'idGdExpediente']);
+        return $this->hasMany(GaPrestamosExpedientes::class, ['idGdExpediente' => 'idGdExpediente']);
     }
 }

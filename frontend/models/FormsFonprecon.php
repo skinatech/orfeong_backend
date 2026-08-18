@@ -35,7 +35,7 @@ class FormsFonprecon extends \yii\db\ActiveRecord
     {
         return [
             [['cargo', 'medioRespuesta', 'calidadCausante', 'tipoEmpleador', 'categoriaPrestacion', 'calidadBeneficiario'], 'string'],
-            // [['reCaptcha'], \kekaadrenalin\recaptcha3\ReCaptchaValidator::className(), 'acceptance_score' => 0],
+            // [['reCaptcha'], \kekaadrenalin\recaptcha3\ReCaptchaValidator::class, 'acceptance_score' => 0],
             [['cargo', 'medioRespuesta', 'calidadCausante', 'tipoEmpleador'], 'required'],
         ];
     }

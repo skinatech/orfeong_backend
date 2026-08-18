@@ -44,10 +44,12 @@ use api\models\User;
 use api\models\UserDetalles;
 use api\modules\version1\controllers\configuracionApp\ConfiguracionGeneralController;
 use api\modules\version1\controllers\radicacion\RadicadosController;
-
+use api\models\RadiResponsables;
 use api\models\views\ViewUnsignedDocuments;
+use api\models\CgEstados;
 
 use DateTime;
+use IntlDateFormatter;
 use yii\web\Controller;
 
 use yii\filters\auth\HttpBasicAuth;
@@ -71,7 +73,7 @@ class DashboardController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -79,15 +81,15 @@ class DashboardController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index-file-expired-official'  => ['GET'],          
                     'index-file-informed'  => ['GET'],          
@@ -160,9 +162,10 @@ class DashboardController extends Controller
         $relationFile =  RadiRadicados::find();
             // ->innerJoin('radiLogRadicados', '`radiLogRadicados`.`idRadiRadicado` = `radiRadicados`.`idRadiRadicado`')
             $relationFile = HelperQueryDb::getQuery('innerJoin', $relationFile, 'radiLogRadicados', ['radiLogRadicados' => 'idRadiRadicado', 'radiRadicados' => 'idRadiRadicado']);
+            $relationFile = HelperQueryDb::getQuery('innerJoin', $relationFile, 'radiResponsables', ['radiLogRadicados' => 'idRadiRadicado', 'radiResponsables' => 'idRadiRadicado']);
             $relationFile = $relationFile->where(['<', 'radiRadicados.fechaVencimientoRadiRadicados', $today])
             ->andWhere(['NOT IN', 'radiLogRadicados.idRadiRadicado', $arrayIds]) //Filtra los radicados que no tienen carga plantilla ni correspondencia.           
-            ->andWhere(['radiRadicados.user_idTramitador' => Yii::$app->user->identity->id]);
+            ->andWhere(['radiResponsables.idUsersRadiResponsables' => Yii::$app->user->identity->id]);
 
         # Orden descendente para ver los últimos registros creados
         $relationFile->orderBy(['radiRadicados.idRadiRadicado' => SORT_DESC]); 
@@ -242,13 +245,13 @@ class DashboardController extends Controller
         $relationFile = HelperQueryDb::getQuery('innerJoin', $relationFile, 'radiInformados', ['radiInformados' => 'idRadiRadicado', 'radiRadicados' => 'idRadiRadicado']);
         $relationFile = $relationFile->where(['radiInformados.idUser' => Yii::$app->user->identity->id]);
 
-        $relationFile->andWhere(['<>', 'estadoRadiRadicado', Yii::$app->params['statusTodoText']['Inactivo']]);
+        $relationFile->andWhere(['<>', 'estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'inactivo')]);
 
         # Orden descendente para ver los últimos registros creados
         $relationFile->orderBy(['radiRadicados.idRadiRadicado' => SORT_DESC]); 
 
         # Limite de la consulta
-        $relationFile->limit(Yii::$app->params['limitDashboardRecords']);
+        // $relationFile->limit(Yii::$app->params['limitDashboardRecords']);
         $modelRelation = $relationFile->all();
 
         /** Ordenando array de forma reversa para que el initial-list lo maneje con el mismo estandar actual */
@@ -256,6 +259,9 @@ class DashboardController extends Controller
         $HelperConsecutivo = new HelperConsecutivo();  
 
         foreach($modelRelation as $dataRelation) {  
+
+            # Fecha de vencimiento
+            $createDate = date('Y-m-d', strtotime($dataRelation->creacionRadiRadicado)); 
 
             # Fecha de vencimiento
             $expiredDate = date('Y-m-d', strtotime($dataRelation->fechaVencimientoRadiRadicados)); 
@@ -272,6 +278,7 @@ class DashboardController extends Controller
                 'filingType'        => $dataRelation->cgTipoRadicado->nombreCgTipoRadicado,
                 'filingNumber'      => $HelperConsecutivo->numeroRadicadoXTipoRadicado($dataRelation->numeroRadiRadicado, $dataRelation->idCgTipoRadicado, $dataRelation->isRadicado),
                 'subject'           => $dataRelation->asuntoRadiRadicado,
+                'createDate'       => $createDate,
                 'dateExpired'       => $expiredDate,
                 'rowSelect'         => false,
                 'idInitialList'     => 0
@@ -320,13 +327,13 @@ class DashboardController extends Controller
 
         # Relacionamiento de los radicados devueltos
         $relationFile =  RadiLogRadicados::find();
-        // ->innerJoin('radiRadicados', '`radiLogRadicados`.`idRadiRadicado` = `radiRadicados`.`idRadiRadicado`')
         $relationFile = HelperQueryDb::getQuery('innerJoin', $relationFile, 'radiRadicados', ['radiLogRadicados' => 'idRadiRadicado', 'radiRadicados' => 'idRadiRadicado']);
+        $relationFile = HelperQueryDb::getQuery('innerJoin', $relationFile, 'radiResponsables', ['radiLogRadicados' => 'idRadiRadicado', 'radiResponsables' => 'idRadiRadicado']);
         $relationFile = $relationFile->where(['radiLogRadicados.idTransaccion' => $returnFile->idCgTransaccionRadicado])
-            ->andWhere(['radiRadicados.user_idTramitador' => Yii::$app->user->identity->id]);
+            ->andWhere(['radiResponsables.idUsersRadiResponsables' => Yii::$app->user->identity->id]);
             //->andWhere(['radiLogRadicados.idUser' => Yii::$app->user->identity->id]);
 
-        $relationFile->andWhere(['<>', 'estadoRadiRadicado', Yii::$app->params['statusTodoText']['Inactivo']]);
+        $relationFile->andWhere(['<>', 'estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'inactivo')]);
 
         # Orden descendente para ver los últimos registros creados
         $relationFile->orderBy(['radiRadicados.idRadiRadicado' => SORT_DESC]); 
@@ -418,20 +425,18 @@ class DashboardController extends Controller
 
         # Relacionamiento de los radicados vencidos del jefe
         $relationFile =  RadiRadicados::find();
-            // ->innerJoin('radiLogRadicados', '`radiLogRadicados`.`idRadiRadicado` = `radiRadicados`.`idRadiRadicado`')
             $relationFile = HelperQueryDb::getQuery('innerJoin', $relationFile, 'radiLogRadicados', ['radiLogRadicados' => 'idRadiRadicado', 'radiRadicados' => 'idRadiRadicado']);
-            // ->innerJoin('user', '`user`.`idGdTrdDependencia` = `radiRadicados`.`idTrdDepeUserTramitador`')
-            $relationFile = HelperQueryDb::getQuery('innerJoin', $relationFile, 'user', ['user' => 'idGdTrdDependencia', 'radiRadicados' => 'idTrdDepeUserTramitador']);
-            // ->leftJoin('radiRadicadoAnulado', '`radiRadicadoAnulado`.`idRadicado` = `radiRadicados`.`idRadiRadicado`')
+            $relationFile = HelperQueryDb::getQuery('innerJoin', $relationFile, 'radiResponsables', ['radiResponsables' => 'idRadiRadicado', 'radiRadicados' => 'idRadiRadicado']);
+            $relationFile = HelperQueryDb::getQuery('innerJoin', $relationFile, 'user', ['user' => 'idGdTrdDependencia', 'radiResponsables' => 'idDepeRadiResponsables']);
             $relationFile = HelperQueryDb::getQuery('leftJoin', $relationFile, 'radiRadicadoAnulado', ['radiRadicadoAnulado' => 'idRadicado', 'radiRadicados' => 'idRadiRadicado']);
             $relationFile = $relationFile->where(['<', 'radiRadicados.fechaVencimientoRadiRadicados', $today])
             ->andWhere(['NOT IN', 'radiLogRadicados.idRadiRadicado', $arrayIds]) //Filtra los radicados que no tienen carga plantilla ni correspondencia.       
-            ->andWhere(['<>', 'radiRadicados.estadoRadiRadicado', Yii::$app->params['statusTodoText']['Finalizado']])
+            ->andWhere(['<>', 'radiRadicados.estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'Finalizado')])
             ->andWhere(['user.idUserTipo' => Yii::$app->params['tipoUsuario']['Usuario Jefe']])
-            ->andWhere(['radiRadicados.idTrdDepeUserTramitador' => Yii::$app->user->identity->idGdTrdDependencia])
+            ->andWhere(['radiResponsables.idDepeRadiResponsables' => Yii::$app->user->identity->idGdTrdDependencia])
             ->andWhere(['IS', 'radiRadicadoAnulado.idEstado', null]);  //Y no esta incluido en anulacion
 
-        $relationFile->andWhere(['<>', 'estadoRadiRadicado', Yii::$app->params['statusTodoText']['Inactivo']]);
+        $relationFile->andWhere(['<>', 'estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'inactivo')]);
 
         # Orden descendente para ver los últimos registros creados
         $relationFile->orderBy(['radiRadicados.idRadiRadicado' => SORT_DESC]); 
@@ -447,7 +452,7 @@ class DashboardController extends Controller
         foreach($modelRelation as $dataRelation) {  
 
             $modelRemitente = RadiRemitentes::findAll(['idRadiRadicado' => $dataRelation->idRadiRadicado]);
-
+            $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $modelRemitente->idRadiRadicado, 'idUsersRadiResponsables' => Yii::$app->user->identity->id]);
             # Si hay más de un registro mostrará el texto de múltiple sino muestra el nombre del remitente
             if(count($modelRemitente) > 1) {
 
@@ -484,7 +489,7 @@ class DashboardController extends Controller
                 'expiredDays'       => $expiredDays.' días',
                 'subject'           => $dataRelation->asuntoRadiRadicado,
                 'sender'            => $nombreRemitente,
-                'responsable'       => $dataRelation->userIdTramitador->userDetalles->nombreUserDetalles.' '.$dataRelation->userIdTramitador->userDetalles->apellidoUserDetalles,
+                'responsable'       => $userresponsable->userIdTramitador->userDetalles->nombreUserDetalles.' '.$userresponsable->userIdTramitador->userDetalles->apellidoUserDetalles,
                 'rowSelect'         => false,
                 'rowClass'          => Yii::$app->params['color']['rojo'], //Todos los radicados son de color rojo  
                 'idInitialList'     => 0
@@ -541,20 +546,21 @@ class DashboardController extends Controller
         $tablaRadicado = RadiRadicados::tableName() . ' AS RD';
         $tablaUser = User::tableName() . ' AS U';
         $tablaUserDetalles = UserDetalles::tableName() . ' AS UD';
+        $tablaResponsables = RadiResponsables::tableName() . ' AS TR';
         
         $relationFile = (new \yii\db\Query())
             ->from($tablaRadiLog);
             // ->innerJoin($tablaRadicado, '`rl`.`idRadiRadicado` = `rd`.`idRadiRadicado`')
             $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaRadicado, ['RL' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
-            // ->innerJoin($tablaUser, '`u`.`idGdTrdDependencia` = `rd`.`idTrdDepeUserTramitador`')
-            $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUser, ['U' => 'idGdTrdDependencia', 'RD' => 'idTrdDepeUserTramitador']);
-            // ->innerJoin($tablaUserDetalles, '`ud`.`idUser` = `rd`.`user_idTramitador`')            
-            $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUserDetalles, ['UD' => 'idUser', 'RD' => 'user_idTramitador']);
+            $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaResponsables, ['RL' => 'idRadiRadicado', 'TR' => 'idRadiRadicado']);
+            $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUser, ['U' => 'idGdTrdDependencia', 'TR' => 'idDepeRadiResponsables']);      
+            $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUserDetalles, ['UD' => 'idUser', 'TR' => 'idUsersRadiResponsables']);
             $relationFile = $relationFile->where(['U.idUserTipo' => Yii::$app->params['tipoUsuario']['Usuario Jefe']])
-            ->andWhere(['RD.idTrdDepeUserTramitador' => Yii::$app->user->identity->idGdTrdDependencia])
+            ->andWhere(['TR.idDepeRadiResponsables' => Yii::$app->user->identity->idGdTrdDependencia])
             ->andwhere(['IN', 'RL.idTransaccion', $idTransaccion]);
-
-        $relationFile->andWhere(['<>', 'estadoRadiRadicado', Yii::$app->params['statusTodoText']['Inactivo']]);
+            
+        $relationFile = $relationFile->andWhere(['TR.idUsersRadiResponsables' => Yii::$app->user->identity->id]);
+        $relationFile->andWhere(['<>', 'estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'inactivo')]);
 
         # Orden descendente para ver los últimos registros creados
         $relationFile->orderBy(['RL.idRadiLogRadicado' => SORT_DESC]); 
@@ -684,7 +690,7 @@ class DashboardController extends Controller
         $relationFile = ViewUnsignedDocuments::find()
             ->where(['idTrdDepeUserTramitador' => Yii::$app->user->identity->idGdTrdDependencia]);
 
-        $relationFile->andWhere(['<>', 'estadoRadiRadicado', Yii::$app->params['statusTodoText']['Inactivo']]);
+        $relationFile->andWhere(['<>', 'estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'inactivo')]);
 
         # Limite de la consulta
         $relationFile->limit(Yii::$app->params['limitDashboardRecords']);
@@ -744,8 +750,8 @@ class DashboardController extends Controller
         $dataBase64Params = "";
 
         $idLoanStatus = [
-            Yii::$app->params['statusTodoText']['PrestamoAprobado'],
-            Yii::$app->params['statusTodoText']['PrestamoDevuelto'],
+            CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado'),
+            CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto'),
         ];
 
         # Relacionamiento de los prestamos aprobados y devueltos
@@ -786,12 +792,12 @@ class DashboardController extends Controller
         foreach($modelRelation as $dataRelation) {      
 
             # Proceso para obtener los prestamos aprobados sin devolverlo
-            if($dataRelation['estadoGaHistoricoPrestamo'] == Yii::$app->params['statusTodoText']['PrestamoAprobado']){
+            if($dataRelation['estadoGaHistoricoPrestamo'] == CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado')){
                 if(!in_array($dataRelation['idGaPrestamo'], $validLoan))
                     $validLoan[] = $dataRelation['idGaPrestamo'];
                     $validLoanFull[$dataRelation['idGaPrestamo']] = $dataRelation;
 
-            } elseif($dataRelation['estadoGaHistoricoPrestamo'] == Yii::$app->params['statusTodoText']['PrestamoDevuelto']){
+            } elseif($dataRelation['estadoGaHistoricoPrestamo'] == CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto')){
                 if(!in_array($dataRelation['idGaPrestamo'], $checkedLoan))
                     $checkedLoan[] = $dataRelation['idGaPrestamo'];
             } 
@@ -822,7 +828,7 @@ class DashboardController extends Controller
 
         # Consulta de los días no laborables
         $modelDiasNoLaborados = CgDiasNoLaborados::find()
-            ->where(['estadoCgDiaNoLaborado' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoCgDiaNoLaborado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
         ->all();
 
         # Arreglo de los días no laborables
@@ -846,7 +852,7 @@ class DashboardController extends Controller
 
 
         # Horario laboral activo
-        $horarioValido = CgHorarioLaboral::findOne(['estadoCgHorarioLaboral' => Yii::$app->params['statusTodoText']['Activo']]);
+        $horarioValido = CgHorarioLaboral::findOne(['estadoCgHorarioLaboral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
         if($horarioValido != null) {
             $diaMax = $horarioValido->diaFinCgHorarioLaboral; 
@@ -962,7 +968,7 @@ class DashboardController extends Controller
         $relationLoan =  GaHistoricoPrestamo::find();
         // ->innerJoin('gaPrestamos', '`gaPrestamos`.`idGaPrestamo` = `gaHistoricoPrestamo`.`idGaPrestamo`')
         $relationLoan = HelperQueryDb::getQuery('innerJoin', $relationLoan, 'gaPrestamos', ['gaPrestamos' => 'idGaPrestamo', 'gaHistoricoPrestamo' => 'idGaPrestamo']);
-        $relationLoan = $relationLoan->where(['gaHistoricoPrestamo.estadoGaHistoricoPrestamo' =>Yii::$app->params['statusTodoText']['PrestamoDevuelto']]);
+        $relationLoan = $relationLoan->where(['gaHistoricoPrestamo.estadoGaHistoricoPrestamo' =>CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto')]);
 
         # Orden descendente para ver los últimos registros creados
         $relationLoan->orderBy(['gaPrestamos.idGaPrestamo' => SORT_DESC]); 
@@ -1034,7 +1040,7 @@ class DashboardController extends Controller
         
         # Consulta de transferencias aceptadas
         $relationLoan =  GdExpedientes::find()
-            ->where(['gdExpedientes.estadoGdExpediente' =>Yii::$app->params['statusTodoText']['TransferenciaAceptada']]);
+            ->where(['gdExpedientes.estadoGdExpediente' =>CgEstados::getCodigoEstado('statusTodoText', 'TransferenciaAceptada')]);
 
         # Orden descendente para ver los últimos registros creados
         $relationLoan->orderBy(['gdExpedientes.idGdExpediente' => SORT_DESC]); 
@@ -1104,9 +1110,9 @@ class DashboardController extends Controller
         # Consulta de transferencias aceptadas
         $relationLoan =  GdExpedientes::find()
             ->where(['or',
-                ['gdExpedientes.estadoGdExpediente' =>Yii::$app->params['statusTodoText']['PendienteTransferir']],
-                ['gdExpedientes.estadoGdExpediente' =>Yii::$app->params['statusTodoText']['TransferenciaAceptada']],
-                ['gdExpedientes.estadoGdExpediente' =>Yii::$app->params['statusTodoText']['TransferenciaRechazada']],
+                ['gdExpedientes.estadoGdExpediente' =>CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir')],
+                ['gdExpedientes.estadoGdExpediente' =>CgEstados::getCodigoEstado('statusTodoText', 'TransferenciaAceptada')],
+                ['gdExpedientes.estadoGdExpediente' =>CgEstados::getCodigoEstado('statusTodoText', 'TransferenciaRechazada')],
             ]);
 
         # Orden descendente para ver los últimos registros creados
@@ -1145,7 +1151,7 @@ class DashboardController extends Controller
                 $daysParam = 2;
             }
 
-            if ($dataRelation->estadoGdExpediente == Yii::$app->params['statusTodoText']['PendienteTransferir']) {
+            if ($dataRelation->estadoGdExpediente == CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir')) {
                 if ($dataRelation->ubicacionGdExpediente == Yii::$app->params['ubicacionTransTRDNumber']['gestion']) {
 
                     # Fecha de vencimiento
@@ -1209,7 +1215,7 @@ class DashboardController extends Controller
                 'tiempoCentralGdExpedientes'    => $dataRelation->tiempoCentralGdExpedientes,
                 'tipoArchivo'       => Yii::$app->params['ubicacionTransferenciaTRD'][$dataRelation->ubicacionGdExpediente],
                 'rowClass'          => $rowClass,
-                'statusText'        => Yii::$app->params['statusTodoNumber'][$dataRelation->estadoGdExpediente],
+                'statusText'        => CgEstados::getTextoEstado('statusTodoText', $dataRelation->estadoGdExpediente),
                 'dependency'        => $dataRelation->gdTrdDependencia->nombreGdTrdDependencia,
                 'rowSelect'         => false,
                 'idInitialList'     => 0
@@ -1258,7 +1264,7 @@ class DashboardController extends Controller
         $tablaUserTramitador = User::tableName() . ' AS UT';
         $tablaUserDetallesTramitador = UserDetalles::tableName() . ' AS UDT';
         $tablaDependenciaTramitador = GdTrdDependencias::tableName() . ' AS DT';
-        
+        $tablaResponsables = RadiResponsables::tableName() . ' AS TRR';
         $tablaTiposRadicados = CgTiposRadicados::tableName() . ' AS TR';
 
         $relationFile = (new \yii\db\Query())
@@ -1268,8 +1274,8 @@ class DashboardController extends Controller
                 'UDT.nombreUserDetalles AS nombreTramitador', 'UDT.apellidoUserDetalles AS apellidoTramitador',
                 'TR.nombreCgTipoRadicado',
             ]);
-
-            $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUserTramitador, ['UT' => 'id', 'RD' => 'user_idTramitador']);
+            $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaResponsables, ['TRR' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
+            $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUserTramitador, ['UT' => 'id', 'TRR' => 'idUsersRadiResponsables']);
             $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUserDetallesTramitador, ['UDT' => 'idUser', 'UT' => 'id']);
             $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaTiposRadicados, ['TR' => 'idCgTipoRadicado', 'RD' => 'idCgTipoRadicado']);
 
@@ -1279,13 +1285,13 @@ class DashboardController extends Controller
          */
         if (Yii::$app->user->identity->idUserTipo == Yii::$app->params['tipoUsuario']['Usuario Jefe']) {
             // Radicados donde la columna dependencia tramitadora corresponda a la dependencia del usuario logueado
-            $relationFile->where(['RD.idTrdDepeUserTramitador' => Yii::$app->user->identity->idGdTrdDependencia]);
+            $relationFile->where(['TRR.idDepeRadiResponsables' => Yii::$app->user->identity->idGdTrdDependencia]);
         } else {
             // Radicados donde la columna usuario tramitador corresponda al usuario logueado
-            $relationFile->where(['RD.user_idTramitador' => Yii::$app->user->identity->id]);
+            $relationFile->where(['TRR.idUsersRadiResponsables' => Yii::$app->user->identity->id]);
         }
 
-        $relationFile->andWhere(['<>', 'estadoRadiRadicado', Yii::$app->params['statusTodoText']['Inactivo']]);
+        $relationFile->andWhere(['<>', 'estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'inactivo')]);
 
         # Orden descendente para ver los últimos registros creados
         $relationFile->orderBy(['RD.idRadiRadicado' => SORT_DESC]); 
@@ -1362,7 +1368,7 @@ class DashboardController extends Controller
                 'userTramitador'    => $dataRelation['nombreTramitador'] . ' ' . $dataRelation['apellidoTramitador'],
                 'status'            => $dataRelation['estadoRadiRadicado'],
                 'statusText'        => $dataRelation['estadoRadiRadicado'],
-                'statusText'        => Yii::t('app', $transaccion) . ' - ' .  Yii::t('app', 'statusTodoNumber')[$dataRelation['estadoRadiRadicado']],
+                'statusText'        => Yii::t('app', $transaccion) . ' - ' .  CgEstados::getTextoEstado('statusTodoText', $dataRelation['estadoRadiRadicado']),
                 'rowClass'          => $rowClass,
                 'rowSelect'         => false,
                 'idInitialList'     => 0
@@ -1386,20 +1392,72 @@ class DashboardController extends Controller
     /* Servicio del conteo de usuarios */
     public function actionUserCounter(){
 
+        $indicativos = [];
+
         # Conteo usuarios activos
         $activeUser =  User::find()
-            ->where(['user.status' =>Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['user.status' =>CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+            ->andWhere(['<>', 'user.idUserTipo', Yii::$app->params['tipoUsuario']['Externo']])
             ->count();
 
          # Conteo usuarios inactivos
         $inactiveUser =  User::find()
-            ->where(['user.status' =>Yii::$app->params['statusTodoText']['Inactivo']])
+            ->where(['user.status' =>CgEstados::getCodigoEstado('statusTodoText', 'inactivo')])
+            ->andWhere(['<>', 'user.idUserTipo', Yii::$app->params['tipoUsuario']['Externo']])
             ->count();
-
         
+        # Conteo clientes activos
+        $activeClientes =  Clientes::find()
+            ->where(['clientes.estadoCliente' =>CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+            ->count();
+        
+        # Conteo clientes inactivos
+        $inactiveClientes =  Clientes::find()
+            ->where(['clientes.estadoCliente' =>CgEstados::getCodigoEstado('statusTodoText', 'inactivo')])
+            ->count();
+        
+        //contador de radicados
+        //fechas del ultimo mes
+        $currentDate = new \DateTime();
+        $firstDayOfMonth = $currentDate->modify('first day of this month')->format('Y-m-01 00:00:00');
+        $lastDayOfMonth = $currentDate->modify('last day of this month')->format('Y-m-t 23:59:59');
+
+        # Relacionamiento de los radicados
+        $tablaRadicado = RadiRadicados::tableName() . ' AS RD';
+        $tablaResponsables = RadiResponsables::tableName() . ' AS TR';
+        $relationFile = (new \yii\db\Query())
+            ->from($tablaRadicado);
+        $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaResponsables, ['RD' => 'idRadiRadicado', 'TR' => 'idRadiRadicado']);
+        $relationFile->where(['between', 'RD.creacionRadiRadicado', $firstDayOfMonth, $lastDayOfMonth]);
+
+        $modelTipoRadicados = CgTiposRadicados::findAll(['estadoCgTipoRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+        
+
+        $i = 0;
+        foreach ($modelTipoRadicados as $tipoRadicado) {
+            $indicativos[$i]['nombre'] = 'Radicado ' . $tipoRadicado->nombreCgTipoRadicado;
+            $relacion = clone $relationFile;
+            $relacion->andWhere(['RD.idCgTipoRadicado' => $tipoRadicado->idCgTipoRadicado]);
+                
+                if (Yii::$app->user->identity->idUserTipo == Yii::$app->params['tipoUsuario']['Usuario Jefe'] || Yii::$app->user->identity->idUserTipo == Yii::$app->params['tipoUsuario']['Administrador de Gestión Documental']) {
+                    $relacion->andWhere(['TR.idDepeRadiResponsables' =>  Yii::$app->user->identity->idGdTrdDependencia]);
+                    
+                    // asignacion de filtros para dependencias padre
+                    $modeGdTrdDependencias = GdTrdDependencias::findAll(['codigoGdTrdDepePadre' => Yii::$app->user->identity->idGdTrdDependencia, 'estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+                    foreach ($modeGdTrdDependencias as $dependencias) {
+                        $relacion->andWhere(['TR.idDepeRadiResponsables' => $dependencias->idGdTrdDependencia]);
+                    }
+                }
+            $indicativos[$i]['cantidad'] = $relacion->count();
+            $i++;
+        }
+
         $data = [
             'active' => $activeUser,
             'inactive' => $inactiveUser,
+            'activeClient' => $activeClientes,
+            'inactiveClient' => $inactiveClientes,
+            'indicativos' => $indicativos,
         ];
 
         Yii::$app->response->statusCode = 200;
@@ -1442,7 +1500,7 @@ class DashboardController extends Controller
             ->from('gdTrdDependencias');
             // ->innerJoin('user', '`user`.`idGdTrdDependencia` = `gdTrdDependencias`.`idGdTrdDependencia`')
             $relationCounter = HelperQueryDb::getQuery('innerJoin', $relationCounter, 'user', ['user' => 'idGdTrdDependencia', 'gdTrdDependencias' => 'idGdTrdDependencia']);
-            $relationCounter = $relationCounter->where(['gdTrdDependencias.estadoGdTrdDependencia' =>Yii::$app->params['statusTodoText']['Activo']])
+            $relationCounter = $relationCounter->where(['gdTrdDependencias.estadoGdTrdDependencia' =>CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->groupBy(['gdTrdDependencias.nombreGdTrdDependencia', 'gdTrdDependencias.idGdTrdDependencia']);
 
         # Orden descendente para ver los últimos registros creados
@@ -1518,7 +1576,7 @@ class DashboardController extends Controller
             ->from('roles');
             // ->innerJoin('user', '`user`.`idRol` = `roles`.`idRol`')
             $relationCounter = HelperQueryDb::getQuery('innerJoin', $relationCounter, 'user', ['user' => 'idRol', 'roles' => 'idRol']);
-            $relationCounter = $relationCounter->where(['roles.estadoRol' =>Yii::$app->params['statusTodoText']['Activo']])
+            $relationCounter = $relationCounter->where(['roles.estadoRol' =>CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->groupBy(['roles.nombreRol', 'roles.idRol']);
 
         # Orden descendente para ver los últimos registros creados
@@ -1616,11 +1674,15 @@ class DashboardController extends Controller
                 str_replace(array('/', '+'), array('_', '-'), base64_encode($dataRelation->idLog)),
             );
 
+            $userDetalles = UserDetalles::find()->where(['idUser' => $dataRelation->idUser])->one();
+            $nombreUserDetalles = $userDetalles->nombreUserDetalles ?? '';
+            $apellidoUserDetalles = $userDetalles->apellidoUserDetalles ?? '';
+
             # Listado de informacion
             $dataList[] = array(
                 'data'              => $dataBase64Params,
                 'id'                => $dataRelation->idLog,
-                'userName'          => $dataRelation->user->userDetalles->nombreUserDetalles.' '.$dataRelation->user->userDetalles->apellidoUserDetalles,  
+                'userName'          => $nombreUserDetalles.' '.$apellidoUserDetalles,
                 'dateLog'           => $dataRelation->fechaLog,            
                 'event'             => $dataRelation->eventoLog,            
                 'module'            => $moduleName,            
@@ -1677,7 +1739,7 @@ class DashboardController extends Controller
         $tablaUserTramitador = User::tableName() . ' AS UT';
         $tablaUserDetallesTramitador = UserDetalles::tableName() . ' AS UDT';
         $tablaDependenciaTramitador = GdTrdDependencias::tableName() . ' AS DT';
-        
+        $tablaResponsables = RadiResponsables::tableName() . ' AS TRR';
         $tablaTiposRadicados = CgTiposRadicados::tableName() . ' AS TR';
 
         $relationFile = (new \yii\db\Query())
@@ -1694,8 +1756,8 @@ class DashboardController extends Controller
             $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUserCreador, ['UC' => 'id', 'RD' => 'user_idCreador']);
             $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUserDetallesCreador, ['UDC' => 'idUser', 'UC' => 'id']);
             $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaDependenciaCreador, ['DC' => 'idGdTrdDependencia', 'UC' => 'idGdTrdDependencia']);
-
-            $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUserTramitador, ['UT' => 'id', 'RD' => 'user_idTramitador']);
+            $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaResponsables, ['RD' => 'idRadiRadicado', 'TRR' => 'idRadiRadicado']);
+            $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUserTramitador, ['UT' => 'id', 'TRR' => 'idUsersRadiResponsables']);
             $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaUserDetallesTramitador, ['UDT' => 'idUser', 'UT' => 'id']);
             $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaDependenciaTramitador, ['DT' => 'idGdTrdDependencia', 'UT' => 'idGdTrdDependencia']);
 
@@ -1794,7 +1856,7 @@ class DashboardController extends Controller
                 'depeTramitadora'   => $dataRelation['codDepeTramitadora'] . ' - ' . $dataRelation['nombreDepeTramitadora'],
                 'userTramitador'    => $dataRelation['nombreTramitador'] . ' ' . $dataRelation['apellidoTramitador'],
                 'statusText'        => $dataRelation['estadoRadiRadicado'],
-                'statusText'        => Yii::t('app', $transaccion) . ' - ' . yii::t('app', 'statusTodoNumber')[$dataRelation['estadoRadiRadicado']],
+                'statusText'        => Yii::t('app', $transaccion) . ' - ' . CgEstados::getTextoEstado('statusTodoText', $dataRelation['estadoRadiRadicado']),
                 'rowSelect'         => false,
                 'idInitialList'     => 0
             );
@@ -1814,5 +1876,171 @@ class DashboardController extends Controller
 
     }
 
+    /**
+     * Lists all Radicados para dashboard
+     * @return mixed
+     */
+    public function actionIndexFiling($request){
+        if (!empty($request)) {
+            //*** Inicio desencriptación GET ***//
+            $decrypted = HelperEncryptAes::decryptGET($request, true);
+            if ($decrypted['status'] == true) {
+                $request = $decrypted['request'];
+            } else {
+                $request = '';
+            }
+            //*** Fin desencriptación GET ***//
+        } 
+
+        $graficas = []; $currentDate = new \DateTime(); $arrayDatos = [];
+        // Configurar el formateador de fecha para nombres de meses en español
+        $formatter = new IntlDateFormatter('es_ES', IntlDateFormatter::FULL, IntlDateFormatter::FULL);
+        $formatter->setPattern('MMMM yyyy');
+
+        # Relacionamiento de los radicados
+        $tablaRadicado = RadiRadicados::tableName() . ' AS RD';
+        $tablaResponsables = RadiResponsables::tableName() . ' AS TR';
+        $relationFile = (new \yii\db\Query())
+            ->from($tablaRadicado);
+        $relationFile = HelperQueryDb::getQuery('innerJoinAlias', $relationFile, $tablaResponsables, ['RD' => 'idRadiRadicado', 'TR' => 'idRadiRadicado']);
+        //tipos de radicados
+        $modelTipoRadicados = CgTiposRadicados::findAll(['estadoCgTipoRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+        
+        if (Yii::$app->user->identity->idUserTipo == Yii::$app->params['tipoUsuario']['Usuario Jefe'] || Yii::$app->user->identity->idUserTipo == Yii::$app->params['tipoUsuario']['Administrador de Gestión Documental']) {
+            $relationFile->andWhere(['TR.idDepeRadiResponsables' =>  Yii::$app->user->identity->idGdTrdDependencia]);
+            
+            // asignacion de filtros para dependencias padre
+            $modeGdTrdDependencias = GdTrdDependencias::findAll(['codigoGdTrdDepePadre' => Yii::$app->user->identity->idGdTrdDependencia, 'estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+            foreach ($modeGdTrdDependencias as $dependencias) {
+                $relationFile->andWhere(['TR.idDepeRadiResponsables' => $dependencias->idGdTrdDependencia]);
+            }
+        }
+
+        //configuracion de graficos de porcentaje
+        $graficas[0]['title'] = Yii::t('app', 'Nombregrafica7');
+        $graficas[0]['subtitle'] = Yii::t('app', 'subtituloNameGraficos1');
+        $graficas[0]['tipo'] = 'radar';
+        $graficas[0]['categories'] = ['Activo', 'Respuesta Parcial', 'Entregado', 'Finalizado', 'Devuelto', 'Listo para enviar'];
+
+        $graficas[1]['title'] = Yii::t('app', 'Nombregrafica8');
+        $graficas[1]['subtitle'] = Yii::t('app', 'subtituloNameGraficos2');
+        $graficas[1]['tipo'] = 'pie';
+
+        //configuracion de tablas radicados activos, finalizados y vencidos
+        $graficas[2]['title'] = Yii::t('app', 'Nombregrafica1');
+        $graficas[2]['subtitle'] = Yii::t('app', 'subtituloNameGraficos3');
+        $graficas[2]['tipo'] = 'bar';
+
+        $graficas[3]['title'] = Yii::t('app', 'Nombregrafica2');
+        $graficas[3]['subtitle'] = Yii::t('app', 'subtituloNameGraficos4');
+        $graficas[3]['tipo'] = 'line';
+
+        $graficas[4]['title'] = Yii::t('app', 'Nombregrafica3');
+        $graficas[4]['subtitle'] = Yii::t('app', 'subtituloNameGraficos5');
+        $graficas[4]['tipo'] = 'line';
+
+        $graficas[5]['title'] = Yii::t('app', 'Nombregrafica6');
+        $graficas[5]['subtitle'] = Yii::t('app', 'subtituloNameGraficos6');
+        $graficas[5]['tipo'] = 'bar';
+
+        // Iterar sobre los últimos 6 meses
+        for ($i = 0; $i < 6; $i++) {
+            $clonedDate = (clone $currentDate)->modify("-{$i} month");
+
+            // Obtener el primer y último día del mes
+            $firstDayOfMonth = $clonedDate->modify('first day of this month')->format('Y-m-01 00:00:00');
+            $lastDayOfMonth = $clonedDate->modify('last day of this month')->format('Y-m-t 23:59:59');
+            $j = 0;
+            foreach($modelTipoRadicados as $tiposRadico) {
+                $File1 = clone $relationFile; $File2 = clone $relationFile; $File3 = clone $relationFile;
+                $graficas[2]['categories'][$j] = $tiposRadico->nombreCgTipoRadicado;
+                $graficas[3]['series'][$j]['name'] = $tiposRadico->nombreCgTipoRadicado;
+                $graficas[3]['series'][$j]['color'] = Yii::$app->params['ColorCharts'][$j];
+                $graficas[4]['series'][$j]['name'] = $tiposRadico->nombreCgTipoRadicado;
+                $graficas[4]['series'][$j]['color'] = Yii::$app->params['ColorCharts'][$j];
+                $graficas[5]['series'][$j]['name'] = $tiposRadico->nombreCgTipoRadicado;
+                $graficas[5]['series'][$j]['color'] = Yii::$app->params['ColorCharts'][$j];
+                $count[0][$j][] = $File1->andwhere(['between', 'RD.creacionRadiRadicado', $firstDayOfMonth, $lastDayOfMonth])
+                    ->andWhere(['>', 'RD.fechaVencimientoRadiRadicados', date("Y-m-d H:i:s")])
+                    ->andWhere(['<>', 'RD.estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'Finalizado')])
+                    ->andWhere(['RD.idCgTipoRadicado' => $tiposRadico->idCgTipoRadicado])
+                    ->count();
+                $count[1][$j][] = $File2->andwhere(['between', 'RD.creacionRadiRadicado', $firstDayOfMonth, $lastDayOfMonth])
+                    ->andWhere(['<=', 'RD.fechaVencimientoRadiRadicados', date("Y-m-d H:i:s")])
+                    ->andWhere(['<>', 'RD.estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'Finalizado')])
+                    ->andWhere(['RD.idCgTipoRadicado' => $tiposRadico->idCgTipoRadicado])
+                    ->count();
+                $count[2][$j][] = $File3->andwhere(['between', 'RD.creacionRadiRadicado', $firstDayOfMonth, $lastDayOfMonth])
+                    ->andWhere(['RD.estadoRadiRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'Finalizado')])
+                    ->andWhere(['RD.idCgTipoRadicado' => $tiposRadico->idCgTipoRadicado])
+                    ->count();
+
+                if ($i == 0) {
+                    $File = clone $relationFile; $Files = clone $relationFile;
+                    $graficas[2]['series'][0]['data'][$j] = $File->andwhere(['between', 'RD.creacionRadiRadicado', $firstDayOfMonth, $lastDayOfMonth])
+                        ->andWhere(['RD.estadoRadiRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'Activo')])
+                        ->andWhere(['RD.idCgTipoRadicado' => $tiposRadico->idCgTipoRadicado])
+                        ->andWhere(['RD.user_idTramitadorOld' => null])
+                        ->count();
+
+                    $arrayDatos[] = $count[0][$j][0];
+
+                    //grafico polar
+                    $graficas[0]['series'][$j]['name'] = $tiposRadico->nombreCgTipoRadicado;
+                    $graficas[0]['series'][$j]['color'] = Yii::$app->params['ColorCharts'][$j];
+                    $Files->andwhere(['between', 'RD.creacionRadiRadicado', $firstDayOfMonth, $lastDayOfMonth])
+                        ->andWhere(['>', 'RD.fechaVencimientoRadiRadicados', date("Y-m-d H:i:s")])
+                        ->andWhere(['RD.idCgTipoRadicado' => $tiposRadico->idCgTipoRadicado]);
+
+                    for ($x = 0; $x<count($graficas[0]['categories']); $x++) {
+                        $relationFinal = clone $Files;
+                        if ($graficas[0]['categories'][$x] == "Respuesta Parcial" || $graficas[0]['categories'][$x] == "Listo para enviar"){
+                            $estado = ($graficas[0]['categories'][$x] == "Respuesta Parcial") ? 'RespuestaParcial': 'ListoEnvio';
+                        } else { $estado = $graficas[0]['categories'][$x]; }
+                        
+                        $graficas[0]['series'][$j]['data'][] = $relationFinal->andWhere(['RD.estadoRadiRadicado' => CgEstados::getCodigoEstado('statusTodoText', $estado)])
+                            ->count();
+                    }
+                }
+                $j++;
+            }
+            $NameMounth[] = $formatter->format($clonedDate);
+        }
+        // Calcular porcentajes
+        $sumaTotal = array_sum($arrayDatos);
+        $sumaTotal = ($sumaTotal > 0) ? $sumaTotal : 1;
+        $nombresRadicados = $graficas[2]['categories'];
+
+        $porcentajes = array_map(function($num) use ($sumaTotal) {
+            return ($num / $sumaTotal) * 100;
+        }, $arrayDatos);
+
+        $graficas[1]['series'][0]['name'] = '';
+        $graficas[2]['series'][0]['name'] = '';
+        $graficas[2]['series'][0]['color'] = Yii::$app->params['ColorCharts'][2];
+        $graficas[3]['categories'] = array_reverse($NameMounth);
+        $graficas[4]['categories'] = array_reverse($NameMounth);
+        $graficas[5]['categories'] = array_reverse($NameMounth);
+
+        //ordenar la data
+        for ($i = 0; $i < $j; $i++) {
+            $graficas[3]['series'][$i]['data'] = array_reverse($count[0][$i]);
+            $graficas[4]['series'][$i]['data'] = array_reverse($count[1][$i]);
+            $graficas[5]['series'][$i]['data'] = array_reverse($count[2][$i]);
+
+            $graficas[1]['categories'][] = $nombresRadicados[$i];
+            $graficas[1]['series'][0]['data'][] = round($porcentajes[$i]);
+            $graficas[1]['series'][0]['color'][] = Yii::$app->params['ColorCharts'][$i];
+        }
+
+        Yii::$app->response->statusCode = 200;
+        $response = [
+            'message' => 'Ok',
+            'data' => $graficas,
+            'filtersData' => [],
+            'status' => 200,
+        ];
+        return HelperEncryptAes::encrypt($response, true);
+    }
 
 }

@@ -35,6 +35,7 @@ use Yii;
  * @property int|null $eDisposicionFinalGdTrdSubserie
  * @property int|null $sDisposicionFinalGdTrdSubserie
  * @property int|null $mDisposicionFinalGdTrdSubserie
+ * @property int|null $porcentajeGdTrdSubserie porcentaje de inclusion de expedientes a la subserie
  * @property string $procedimientoGdTrdSubserie Procedimiento correspondiente a la subserie
  * @property int $estadoGdTrdSubserie 0 Inactivo - 10 Activo
  * @property string $creacionGdTrdSubserie Este campo guarda la información respecto al soporte de la subserie (electronico)
@@ -60,7 +61,7 @@ class GdTrdSubseries extends \yii\db\ActiveRecord
     {
         return [
             [['nombreGdTrdSubserie', 'codigoGdTrdSubserie', 'tiempoGestionGdTrdSubserie', 'tiempoCentralGdTrdSubserie', 'procedimientoGdTrdSubserie', 'idGdTrdSerie'], 'required'],
-            [['tiempoGestionGdTrdSubserie', 'tiempoCentralGdTrdSubserie', 'pSoporteGdTrdSubserie', 'eSoporteGdTrdSubserie', 'oSoporteGdTrdSubserie', 'ctDisposicionFinalGdTrdSubserie', 'eDisposicionFinalGdTrdSubserie', 'sDisposicionFinalGdTrdSubserie', 'mDisposicionFinalGdTrdSubserie', 'estadoGdTrdSubserie', 'idGdTrdSerie'], 'integer'],
+            [['tiempoGestionGdTrdSubserie', 'tiempoCentralGdTrdSubserie', 'pSoporteGdTrdSubserie', 'eSoporteGdTrdSubserie', 'oSoporteGdTrdSubserie', 'ctDisposicionFinalGdTrdSubserie', 'eDisposicionFinalGdTrdSubserie', 'sDisposicionFinalGdTrdSubserie', 'mDisposicionFinalGdTrdSubserie', 'estadoGdTrdSubserie', 'idGdTrdSerie', 'porcentajeGdTrdSubserie'], 'integer'],
             [['procedimientoGdTrdSubserie', 'normaGdTrdSubserie'], 'string'],
             [['creacionGdTrdSubserie'], 'safe'],
             [['nombreGdTrdSubserie'], 'string', 'max' => 255],
@@ -86,6 +87,7 @@ class GdTrdSubseries extends \yii\db\ActiveRecord
             'eDisposicionFinalGdTrdSubserie' => 'E. disposición final subserie',
             'sDisposicionFinalGdTrdSubserie' => 'S. disposición final subserie',
             'mDisposicionFinalGdTrdSubserie' => 'M. disposición final subserie',
+            'porcentajeGdTrdSubserie' => 'porcentaje de inclusion de expedientes',
             'procedimientoGdTrdSubserie' => 'Procedimiento subserie',
             'estadoGdTrdSubserie' => 'Estado subserie',
             'creacionGdTrdSubserie' => 'Creación subserie',
@@ -101,7 +103,7 @@ class GdTrdSubseries extends \yii\db\ActiveRecord
      */
     public function getGdTrds()
     {
-        return $this->hasMany(GdTrd::className(), ['idGdTrdSubserie' => 'idGdTrdSubserie']);
+        return $this->hasMany(GdTrd::class, ['idGdTrdSubserie' => 'idGdTrdSubserie']);
     }
 
 }

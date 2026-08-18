@@ -25,6 +25,7 @@ use api\components\HelperLog;
 use api\components\HelperValidatePermits;
 use api\models\CgNumeroRadicado;
 use api\models\RadiRadicados;
+use api\models\CgEstados;
 
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
@@ -51,7 +52,7 @@ class NumeroRadicadoController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -59,15 +60,15 @@ class NumeroRadicadoController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index-list'  => ['GET'],
                     'update'  => ['PUT'],
@@ -204,7 +205,7 @@ class NumeroRadicadoController extends Controller
             $dataList = [];            
 
             $modelNumeroRadicado = CgNumeroRadicado::find()
-                ->where(['estadoCgNumeroRadicado' => Yii::$app->params['statusTodoText']['Activo']])
+                ->where(['estadoCgNumeroRadicado' => CgEstados::getCodigoEstado('statustodoText', 'activo')])
             ->one();
 
             $data = [
@@ -257,9 +258,9 @@ class NumeroRadicadoController extends Controller
         ;
 
         foreach($modelNumeroRadicado as $numeroRadicado){
-            if ($numeroRadicado->estadoCgNumeroRadicado == yii::$app->params['statusTodoText']['Activo'] && $numeroRadicado->idCgNumeroRadicado != $id) {
+            if ($numeroRadicado->estadoCgNumeroRadicado == CgEstados::getCodigoEstado('statustodoText', 'activo') && $numeroRadicado->idCgNumeroRadicado != $id) {
 
-                $numeroRadicado->estadoCgNumeroRadicado = yii::$app->params['statusTodoText']['Inactivo'];
+                $numeroRadicado->estadoCgNumeroRadicado = CgEstados::getCodigoEstado('statustodoText', 'inactivo');
 
                 if($numeroRadicado->save()){
 
@@ -269,7 +270,7 @@ class NumeroRadicadoController extends Controller
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->username, //username
                         Yii::$app->controller->route, //Modulo
-                        Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$numeroRadicado->estadoCgNumeroRadicado] . ', id: '. $numeroRadicado->idCgNumeroRadicado.' con la estructura del número radicado: '.$numeroRadicado->estructuraCgNumeroRadicado.' de la tabla CgNumeroRadicado',
+                        Yii::$app->params['eventosLogText']['ChangeStatus'] . CgEstados::getTextoEstado('statusTodoText', $numeroRadicado->estadoCgNumeroRadicado) . ', id: '. $numeroRadicado->idCgNumeroRadicado.' con la estructura del número radicado: '.$numeroRadicado->estructuraCgNumeroRadicado.' de la tabla CgNumeroRadicado',
                         [],
                         [], //Data
                         array() //No validar estos campos
@@ -277,9 +278,9 @@ class NumeroRadicadoController extends Controller
                     /***    Fin log Auditoria   ***/
 
                 }
-            }else if($numeroRadicado->estadoCgNumeroRadicado == yii::$app->params['statusTodoText']['Inactivo'] && $numeroRadicado->idCgNumeroRadicado == $id){
+            }else if($numeroRadicado->estadoCgNumeroRadicado == CgEstados::getCodigoEstado('statustodoText', 'inactivo') && $numeroRadicado->idCgNumeroRadicado == $id){
 
-                $numeroRadicado->estadoCgNumeroRadicado = yii::$app->params['statusTodoText']['Activo'];
+                $numeroRadicado->estadoCgNumeroRadicado = CgEstados::getCodigoEstado('statustodoText', 'activo');
 
                 if($numeroRadicado->save()){
 
@@ -289,7 +290,7 @@ class NumeroRadicadoController extends Controller
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->username, //username
                         Yii::$app->controller->route, //Modulo
-                        Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$numeroRadicado->estadoCgNumeroRadicado] . ', id: '. $numeroRadicado->idCgNumeroRadicado.' con la estructura del número radicado: '.$numeroRadicado->estructuraCgNumeroRadicado.' de la tabla CgNumeroRadicado',
+                        Yii::$app->params['eventosLogText']['ChangeStatus'] . CgEstados::getTextoEstado('statusTodoText', $numeroRadicado->estadoCgNumeroRadicado) . ', id: '. $numeroRadicado->idCgNumeroRadicado.' con la estructura del número radicado: '.$numeroRadicado->estructuraCgNumeroRadicado.' de la tabla CgNumeroRadicado',
                         [],
                         [], //Data
                         array() //No validar estos campos
@@ -321,7 +322,7 @@ class NumeroRadicadoController extends Controller
                 switch ($key) {
 
                     case 'estadoCgNumeroRadicado':
-                        $dataLog .= $labelModel[$key].': '.Yii::$app->params['statusTodoNumber'][$value].', ';
+                        $dataLog .= $labelModel[$key].': '.CgEstados::getTextoEstado('statusTodoText', $value).', ';
                     break; 
                     default:
                         $dataLog .= $labelModel[$key].': '.$value.', ';

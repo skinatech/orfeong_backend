@@ -55,7 +55,7 @@ class GaBodegaContenido extends \yii\db\ActiveRecord
             [['cantidadRackGaBodegaContenido', 'cantidadEntrepanoGaBodegaContenido', 'cantidadCajaGaBodegaContenido', 'idGaBodega', 'estadoGaBodegaContenido', 'cantidadEstanteGaBodegaContenido'], 'integer'],
             [['creacionGaBodegaContenido'], 'safe'],
             [['cuerpoGaBodegaContenido'], 'string', 'max' => 2], 
-            [['idGaBodega'], 'exist', 'skipOnError' => true, 'targetClass' => GaBodega::className(), 'targetAttribute' => ['idGaBodega' => 'idGaBodega']],
+            [['idGaBodega'], 'exist', 'skipOnError' => true, 'targetClass' => GaBodega::class, 'targetAttribute' => ['idGaBodega' => 'idGaBodega']],
         ];
     }
 
@@ -84,6 +84,6 @@ class GaBodegaContenido extends \yii\db\ActiveRecord
      */
     public function getIdGaBodega0()
     {
-        return $this->hasOne(GaBodega::className(), ['idGaBodega' => 'idGaBodega']);
+        return $this->hasOne(GaBodega::class, ['idGaBodega' => 'idGaBodega']);
     }
 }

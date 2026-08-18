@@ -71,6 +71,6 @@ class RadiPrioridades extends \yii\db\ActiveRecord
      */
     public function getRadiRadicados()
     {
-        return $this->hasMany(RadiRadicados::className(), ['idPrioridadRadiRadicados' => 'idRadiPrioridad']);
+        return $this->hasMany(RadiRadicados::class, ['idPrioridadRadiRadicados' => 'idRadiPrioridad']);
     }
 }

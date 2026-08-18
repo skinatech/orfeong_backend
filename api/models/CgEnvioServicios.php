@@ -72,6 +72,6 @@ class CgEnvioServicios extends \yii\db\ActiveRecord
      */
     public function getCgProveedoresServicios()
     {
-        return $this->hasMany(CgProveedoresServicios::className(), ['idCgEnvioServicios' => 'idCgEnvioServicio']);
+        return $this->hasMany(CgProveedoresServicios::class, ['idCgEnvioServicios' => 'idCgEnvioServicio']);
     }
 }

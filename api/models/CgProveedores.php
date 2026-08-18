@@ -74,7 +74,7 @@ class CgProveedores extends \yii\db\ActiveRecord
      */
     public function getCgProveedoresRegionals()
     {
-        return $this->hasMany(CgProveedoresRegional::className(), ['idCgProveedor' => 'idCgProveedor']);
+        return $this->hasMany(CgProveedoresRegional::class, ['idCgProveedor' => 'idCgProveedor']);
     }
 
     /**
@@ -84,6 +84,6 @@ class CgProveedores extends \yii\db\ActiveRecord
      */
     public function getCgProveedoresServicios()
     {
-        return $this->hasMany(CgProveedoresServicios::className(), ['idCgProveedor' => 'idCgProveedor']);
+        return $this->hasMany(CgProveedoresServicios::class, ['idCgProveedor' => 'idCgProveedor']);
     }
 }

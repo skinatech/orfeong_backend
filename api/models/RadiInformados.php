@@ -50,8 +50,8 @@ class RadiInformados extends \yii\db\ActiveRecord
         return [
             [['idUser', 'idRadiRadicado', 'estadoRadiInformado'], 'integer'],
             [['creacionRadiInformado'], 'safe'],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
         ];
     }
 
@@ -74,7 +74,7 @@ class RadiInformados extends \yii\db\ActiveRecord
      */
     public function getUser()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 
     /**
@@ -82,6 +82,6 @@ class RadiInformados extends \yii\db\ActiveRecord
      */
     public function getRadiRadicado()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 }

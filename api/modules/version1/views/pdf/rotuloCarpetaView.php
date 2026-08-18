@@ -20,7 +20,7 @@
     <!-- section1 -->
     <tr style="text-align: center; font-size: 13px;">
         <td rowspan="3" style="text-align: center;"> 
-            <img style="margin-top:0px;" height="120" width="270" src="<?=  Yii::getAlias('@api/web/img/logo.png') ?>">
+            <img style="margin-top:0px;" height="120" width="270" src="<?=  Yii::getAlias('@api/web/img/logoEntidad.png') ?>">
         </td>
         <td colspan="2" style="text-align: center;"> <?=  $data['entidad']  ?></td>
     </tr>

@@ -56,7 +56,7 @@ class CgPlantillas extends \yii\db\ActiveRecord
             [['extencionCgPlantilla'], 'string', 'max' => 20],
             [['nombreCgPlantilla'], 'unique'],
             [['rutaCgPlantilla'], 'string', 'max' => 255],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
         ];
     }
 
@@ -83,6 +83,6 @@ class CgPlantillas extends \yii\db\ActiveRecord
      */
     public function getIdUser()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 }

@@ -56,9 +56,9 @@ class GaHistoricoPrestamo extends \yii\db\ActiveRecord
             [['idGaPrestamo', 'idUser', 'idGdTrdDependencia', 'estadoGaHistoricoPrestamo'], 'integer'],
             [['fechaGaHistoricoPrestamo', 'creacionGaHistoricoPrestamo'], 'safe'],
             [['observacionGaHistoricoPrestamo'], 'string', 'max' => 500],
-            [['idGaPrestamo'], 'exist', 'skipOnError' => true, 'targetClass' => GaPrestamos::className(), 'targetAttribute' => ['idGaPrestamo' => 'idGaPrestamo']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
-            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::className(), 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
+            [['idGaPrestamo'], 'exist', 'skipOnError' => true, 'targetClass' => GaPrestamos::class, 'targetAttribute' => ['idGaPrestamo' => 'idGaPrestamo']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
+            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::class, 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
         ];
     }
 
@@ -86,7 +86,7 @@ class GaHistoricoPrestamo extends \yii\db\ActiveRecord
      */
     public function getIdGaPrestamo0()
     {
-        return $this->hasOne(GaPrestamos::className(), ['idGaPrestamo' => 'idGaPrestamo']);
+        return $this->hasOne(GaPrestamos::class, ['idGaPrestamo' => 'idGaPrestamo']);
     }
 
     /**
@@ -96,7 +96,7 @@ class GaHistoricoPrestamo extends \yii\db\ActiveRecord
      */
     public function getIdUser0()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 
     /**
@@ -106,6 +106,6 @@ class GaHistoricoPrestamo extends \yii\db\ActiveRecord
      */
     public function getIdGdTrdDependencia0()
     {
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'idGdTrdDependencia']);
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'idGdTrdDependencia']);
     }
 }

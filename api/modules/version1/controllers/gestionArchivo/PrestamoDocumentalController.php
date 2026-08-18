@@ -18,6 +18,7 @@
 
 namespace api\modules\version1\controllers\gestionArchivo;
 
+use api\components\correo\HelperCorreoAsync;
 use Yii;
 use api\components\HelperLanguageSelector;
 use api\components\HelperEncryptAes;
@@ -38,8 +39,9 @@ use api\models\GdExpedientes;
 use api\models\GaPrestamosExpedientes;
 use api\models\GaHistoricoPrestamoExpediente;
 use api\models\User;
+use api\models\CgEstados;
+
 use common\models\User as UserValidate;  // Validación password
-use api\modules\version1\controllers\correo\CorreoController;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 
@@ -68,7 +70,7 @@ class PrestamoDocumentalController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -76,15 +78,15 @@ class PrestamoDocumentalController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -178,10 +180,10 @@ class PrestamoDocumentalController extends Controller
 
             # Ids de estados de prestamos
             $statusLoan = [
-                Yii::$app->params['statusTodoText']['SolicitudPrestamo'],
-                Yii::$app->params['statusTodoText']['PrestamoAprobado'],
-                Yii::$app->params['statusTodoText']['PrestamoCancelado'],
-                Yii::$app->params['statusTodoText']['PrestamoDevuelto']
+                CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo'),
+                CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado'),
+                CgEstados::getCodigoEstado('statusTodoText', 'PrestamoCancelado'),
+                CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto')
             ];
 
             # Consulta para obtener los ids incluidos en expedientes que ya tienen un estado de prestamo.
@@ -214,7 +216,7 @@ class PrestamoDocumentalController extends Controller
                 // ->innerJoin('gdTrdTiposDocumentales', 'gdTrdTiposDocumentales.idGdTrdTipoDocumental = radiRadicados.idTrdTipoDocumental')
                 $relationArchive = HelperQueryDb::getQuery('leftJoin', $relationArchive, 'gdTrdTiposDocumentales', ['gdTrdTiposDocumentales' => 'idGdTrdTipoDocumental', 'radiRadicados' => 'idTrdTipoDocumental']);
 
-                $relationArchive = $relationArchive->where(['radiRadicados.estadoRadiRadicado' => Yii::$app->params['statusTodoText']['Archivado']])
+                $relationArchive = $relationArchive->where(['radiRadicados.estadoRadiRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'Archivado')])
                 //sguarin para mostrar todos los radicados archivados en solicitud de prestamos documental
                 ->andWhere(['radiLogRadicados.idTransaccion' => $idTransacion]);
 
@@ -386,7 +388,7 @@ class PrestamoDocumentalController extends Controller
                     $validLoan = GaPrestamosExpedientes::find()
                         ->select(['idGaPrestamoExpediente', 'estadoGaPrestamoExpediente'])
                         ->where(['idGdExpediente' => $idExpediente])
-                        ->andWhere(['or', ['estadoGaPrestamoExpediente' => Yii::$app->params['statusTodoText']['SolicitudPrestamo']], ['estadoGaPrestamoExpediente' => Yii::$app->params['statusTodoText']['PrestamoAprobado']], ['estadoGaPrestamoExpediente' => Yii::$app->params['statusTodoText']['PrestamoPorAutorizar']]])
+                        ->andWhere(['or', ['estadoGaPrestamoExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo')], ['estadoGaPrestamoExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado')], ['estadoGaPrestamoExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoPorAutorizar')]])
                         ->limit(1)
                         ->one();
 
@@ -427,13 +429,13 @@ class PrestamoDocumentalController extends Controller
                     $modelGdExpedientes = GdExpedientes::find()->where(['idGdExpediente' => $idExpediente])->one();
                     if(($modelGdExpedientes->ubicacionGdExpediente === Yii::$app->params['ubicacionTransTRDNumber']['central']) && ($modelGdExpedientes->idGdTrdDependencia !== Yii::$app->user->identity->idGdTrdDependencia)) {
                         // Ajustando el estado
-                        $modelLoan->estadoGaPrestamoExpediente = Yii::$app->params['statusTodoText']['PrestamoPorAutorizar'];
+                        $modelLoan->estadoGaPrestamoExpediente = CgEstados::getCodigoEstado('statusTodoText', 'PrestamoPorAutorizar');
                         // Validando el mail y id del usuario dueño del expediente
                         $modelUserCreadorExpediente = User::find()->where(['id' => $modelGdExpedientes->idUser])->one();
                         $emails[] = $modelUserCreadorExpediente->email;
                         $idsUser[] = $modelUserCreadorExpediente->id;
                     } else {
-                        $modelLoan->estadoGaPrestamoExpediente = Yii::$app->params['statusTodoText']['SolicitudPrestamo'];
+                        $modelLoan->estadoGaPrestamoExpediente = CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo');
                     }
 
                     if (!$modelLoan->save()) {
@@ -520,15 +522,14 @@ class PrestamoDocumentalController extends Controller
                         'dependencia'    => $dependencia,
                     ]);
                 }
-              
+
                 $bodyMail = 'radicacion-html';
                 $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexAdminLoanFile'];
                 $subject = 'subjectDocumentaryLoanFile';
                 $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida
 
-                $envioCorreo = [];
-                foreach($emails as $email){
-                    $envioCorreo[] = CorreoController::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                foreach ($emails as $email) {
+                    HelperCorreoAsync::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
                 }
                 # Fin de envio de correos masivamente 
 
@@ -641,7 +642,7 @@ class PrestamoDocumentalController extends Controller
                     $validLoan = GaPrestamos::find()
                         ->select(['idGaPrestamo', 'estadoGaPrestamo'])
                         ->where(['idGdExpedienteInclusion' => $idExpediente])
-                        ->andWhere(['or', ['estadoGaPrestamo' => Yii::$app->params['statusTodoText']['SolicitudPrestamo']], ['estadoGaPrestamo' => Yii::$app->params['statusTodoText']['PrestamoAprobado']], ['estadoGaPrestamo' => Yii::$app->params['statusTodoText']['PrestamoPorAutorizar']]])
+                        ->andWhere(['or', ['estadoGaPrestamo' => CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo')], ['estadoGaPrestamo' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado')], ['estadoGaPrestamo' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoPorAutorizar')]])
                         ->limit(1)
                     ->one();
 
@@ -682,7 +683,7 @@ class PrestamoDocumentalController extends Controller
                     $modelGdExpedientes = GdExpedientes::find()->where(['idGdExpediente' => $idGdExpediente])->one();
                     if(($modelGdExpedientes->ubicacionGdExpediente === Yii::$app->params['ubicacionTransTRDNumber']['central']) && ($modelGdExpedientes->idGdTrdDependencia !== Yii::$app->user->identity->idGdTrdDependencia)) {
                         // Ajustando el estado
-                        $modelLoan->estadoGaPrestamo = Yii::$app->params['statusTodoText']['PrestamoPorAutorizar'];
+                        $modelLoan->estadoGaPrestamo = CgEstados::getCodigoEstado('statusTodoText', 'PrestamoPorAutorizar');
                         // Validando el mail y id del usuario dueño del expediente
                         $modelUserCreadorExpediente = User::find()->where(['id' => $modelGdExpedientes->idUser])->one();
                         $emails[] = $modelUserCreadorExpediente->email;
@@ -784,17 +785,16 @@ class PrestamoDocumentalController extends Controller
                         'dependencia'    => $dependencia,
                     ]);
                 }
-              
-                $bodyMail = 'radicacion-html'; 
-                $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoan']; 
+
+                $bodyMail = 'radicacion-html';
+                $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoan'];
                 $subject = 'subjectDocumentaryLoan';
                 $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida
 
-                $envioCorreo = [];
-                foreach($emails as $email){
-                    $envioCorreo[] = CorreoController::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                foreach ($emails as $email) {
+                    HelperCorreoAsync::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
                 }
-                # Fin de envio de correos masivamente 
+                # Fin de envio de correos masivamente
 
                 # Evaluar respuesta de datos guardados #
                 if ($saveDataValid == true) {
@@ -930,7 +930,7 @@ class PrestamoDocumentalController extends Controller
             }
 
             if(count($dataWhere) === 0) {
-                $relationPrestamos = $relationPrestamos->andWhere(['or', ['gaPrestamosExpedientes.estadoGaPrestamoExpediente' => Yii::$app->params['statusTodoText']['SolicitudPrestamo']], ['gaPrestamosExpedientes.estadoGaPrestamoExpediente' => Yii::$app->params['statusTodoText']['PrestamoPorAutorizar']]]);
+                $relationPrestamos = $relationPrestamos->andWhere(['or', ['gaPrestamosExpedientes.estadoGaPrestamoExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo')], ['gaPrestamosExpedientes.estadoGaPrestamoExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoPorAutorizar')]]);
             }
 
             # Orden descendente para ver los últimos registros creados
@@ -978,7 +978,7 @@ class PrestamoDocumentalController extends Controller
                     'status'                 => $dataRelation->estadoGaPrestamoExpediente,
                     'rowSelect'              => false,
                     'idInitialList'          => 0,
-                    'isPrestamoFisico'       => ($dataRelation->idTipoPrestamoGaPrestamoExpediente === Yii::$app->params['statusLoanTypeText']['PrestamoFisico']) ? true : false,
+                    'isPrestamoFisico'       => ($dataRelation->idTipoPrestamoGaPrestamoExpediente === CgEstados::getCodigoEstado('statusLoanTypeText', 'PrestamoFisico')) ? true : false,
                     'permisoArchivoCentral'  => $userPermisoArchivoCentral
                 );
             }
@@ -1111,7 +1111,7 @@ class PrestamoDocumentalController extends Controller
                     'shelf'            => $dataRelation->gaArchivo->entrepanoGaArchivo,
                     'box'              => $dataRelation->gaArchivo->cajaGaArchivo,
                     'idStatusPrestamo' => $statusLoan,
-                    'statusText'       => Yii::t('app', 'statusTodoNumber')[Yii::$app->params['statusTodoText']['Archivado']] ." - ". Yii::t('app', 'statusTodoNumber')[$statusLoan],
+                    'statusText'       => Yii::t('app', 'statusTodoNumber')[CgEstados::getCodigoEstado('statusTodoText', 'Archivado')] ." - ". Yii::t('app', 'statusTodoNumber')[$statusLoan],
                     'status'           => $dataRelation->estadoGdExpediente,
                     'rowSelect'        => false,
                     'idInitialList'    => 0,
@@ -1269,7 +1269,7 @@ class PrestamoDocumentalController extends Controller
 
             # Condición para que en el index solo muestre los de solicitar prestamo cuando no haya filtros.
             if( count($dataWhere) == 0) {
-                $relationLoan = $relationLoan->where(['gaPrestamos.estadoGaPrestamo' => Yii::$app->params['statusTodoText']['SolicitudPrestamo']]);
+                $relationLoan = $relationLoan->where(['gaPrestamos.estadoGaPrestamo' => CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo')]);
             }            
 
             # Orden descendente para ver los últimos registros creados
@@ -1339,7 +1339,7 @@ class PrestamoDocumentalController extends Controller
                     'status'                => $dataRelation->estadoGaPrestamo,
                     'rowSelect'             => false,
                     'idInitialList'         => 0,
-                    'isPrestamoFisico'      => ($dataRelation->idTipoPrestamoGaPrestamo == Yii::$app->params['statusLoanTypeText']['PrestamoFisico']) ? true : false,
+                    'isPrestamoFisico'      => ($dataRelation->idTipoPrestamoGaPrestamo == CgEstados::getCodigoEstado('statusLoanTypeText', 'PrestamoFisico')) ? true : false,
                     'permisoArchivoCentral' => $userPermisoArchivoCentral
                 );
             }
@@ -1408,7 +1408,7 @@ class PrestamoDocumentalController extends Controller
                     $observacion = $request['data']['observacion'];
 
                     # Si el tipo prestamo es 'Prestamo Fisico o consulta sala' se  valida la contraseña del usuario solicitante
-                    if($dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['PrestamoFisico'] || $dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['ConsultaSala']){
+                    if($dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'PrestamoFisico') || $dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'ConsultaSala')){
                         
                         $modelUser = UserValidate::findOne(['id' => $dataLoan['idUser']]);
 
@@ -1433,7 +1433,7 @@ class PrestamoDocumentalController extends Controller
                     } 
 
                     # Si el tipo prestamo es 'Prestamo Fisico' se obtiene la fecha diligenciada por el usuario
-                    if($dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['PrestamoFisico']){
+                    if($dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'PrestamoFisico')){
                         $date =  date("Y-m-d", strtotime($request['data']['fecha']));
                         $observacion .= ' - Fecha máxima de devolución: ' . $date;
                     } else {
@@ -1442,7 +1442,7 @@ class PrestamoDocumentalController extends Controller
 
                     # Se actualiza el estado en gaPrestamos
                     $modelLoan = $this->findModel($id);
-                    $modelLoan->estadoGaPrestamo = Yii::$app->params['statusTodoText']['PrestamoAprobado'];
+                    $modelLoan->estadoGaPrestamo = CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado');
 
                     if (!$modelLoan->save()) {
                         $saveDataValid = false;
@@ -1535,16 +1535,16 @@ class PrestamoDocumentalController extends Controller
                     'observacion'    => $observacion,
                     'fecha'          => $date,
                 ]);
-               
-                $bodyMail = 'radicacion-html'; 
-                $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoan']; 
-                $subject = 'subjectApproveLoan';   
+
+                $bodyMail = 'radicacion-html';
+                $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoan'];
+                $subject = 'subjectApproveLoan';
                 $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida 
 
-                $envioCorreo = CorreoController::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-                # Fin de envio de correos masivamente 
+                HelperCorreoAsync::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                # Fin de envio de correos masivamente
 
-                
+
                 # Evaluar respuesta de datos guardados #
                 if ($saveDataValid == true) {
 
@@ -1634,7 +1634,7 @@ class PrestamoDocumentalController extends Controller
                     $observacion = $request['data']['observacion'];
 
                     # Si el tipo prestamo es 'Prestamo Fisico' se obtiene la fecha diligenciada por el usuario
-                    if($dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['PrestamoFisico']){
+                    if($dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'PrestamoFisico')){
                         $date =  date("Y-m-d", strtotime($request['data']['fecha']));
                         $observacion .= ' - Fecha máxima de devolución: ' . $date;
                     } else {
@@ -1643,7 +1643,7 @@ class PrestamoDocumentalController extends Controller
 
                     # Se actualiza el estado en gaPrestamos
                     $modelLoan = $this->findModel($id);
-                    $modelLoan->estadoGaPrestamo = Yii::$app->params['statusTodoText']['PrestamoAutorizado'];
+                    $modelLoan->estadoGaPrestamo = CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAutorizado');
 
                     if (!$modelLoan->save()) {
                         $saveDataValid = false;
@@ -1736,16 +1736,15 @@ class PrestamoDocumentalController extends Controller
                     'observacion'    => $observacion,
                     'fecha'          => $date,
                 ]);
-               
-                $bodyMail = 'radicacion-html'; 
-                $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoan']; 
+
+                $bodyMail = 'radicacion-html';
+                $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoan'];
                 $subject = 'subjectAuthorizeLoan';
-                $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida 
+                $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida
 
-                $envioCorreo = CorreoController::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-                # Fin de envio de correos masivamente 
+                HelperCorreoAsync::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                # Fin de envio de correos masivamente
 
-                
                 # Evaluar respuesta de datos guardados #
                 if ($saveDataValid == true) {
 
@@ -1837,7 +1836,7 @@ class PrestamoDocumentalController extends Controller
                     $date =  date("Y-m-d");
 
                     # Si el tipo prestamo es 'Prestamo Fisico o consulta sala' se  valida la contraseña del usuario solicitante
-                    if($dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['PrestamoFisico'] || $dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['ConsultaSala']){
+                    if($dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'PrestamoFisico') || $dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'ConsultaSala')){
                         
                         $modelUser = UserValidate::findOne(['id' => $dataLoan['idUser']]);
 
@@ -1864,7 +1863,7 @@ class PrestamoDocumentalController extends Controller
 
                     # Se actualiza el estado en gaPrestamos
                     $modelLoan = $this->findModel($id);
-                    $modelLoan->estadoGaPrestamo = Yii::$app->params['statusTodoText']['PrestamoDevuelto'];
+                    $modelLoan->estadoGaPrestamo = CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto');
                                        
                     if (!$modelLoan->save()) {
                         $saveDataValid = false;
@@ -2008,7 +2007,7 @@ class PrestamoDocumentalController extends Controller
 
                     # Se actualiza el estado en gaPrestamos
                     $modelLoan = $this->findModel($id);
-                    $modelLoan->estadoGaPrestamo = Yii::$app->params['statusTodoText']['PrestamoCancelado'];
+                    $modelLoan->estadoGaPrestamo = CgEstados::getCodigoEstado('statusTodoText', 'PrestamoCancelado');
                                        
                     if (!$modelLoan->save()) {
                         $saveDataValid = false;
@@ -2095,16 +2094,15 @@ class PrestamoDocumentalController extends Controller
                     'numRadicado'    => $numRadicado,
                     'observacion'    => $observacion,
                 ]);
-               
-                $bodyMail = 'radicacion-html'; 
+
+                $bodyMail = 'radicacion-html';
                 $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoan'];
-                $subject = 'subjectCancelLoan';   
-                $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida 
+                $subject = 'subjectCancelLoan';
+                $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida
 
-                $envioCorreo = CorreoController::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-                # Fin de envio de correos masivamente 
+                HelperCorreoAsync::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                # Fin de envio de correos masivamente
 
-                
                 # Evaluar respuesta de datos guardados #
                 if ($saveDataValid == true) {
 
@@ -2192,7 +2190,7 @@ class PrestamoDocumentalController extends Controller
                     $observacion = $request['data']['observacion'];
 
                     # Si el tipo prestamo es 'Prestamo Fisico o consulta sala' se  valida la contraseña del usuario solicitante
-                    if($dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['PrestamoFisico'] || $dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['ConsultaSala']) {
+                    if($dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'PrestamoFisico') || $dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'ConsultaSala')) {
                         $modelUser = UserValidate::findOne(['id' => $dataLoan['idUser']]);
 
                         if(!is_null($modelUser)) {
@@ -2216,7 +2214,7 @@ class PrestamoDocumentalController extends Controller
                     } 
 
                     # Si el tipo prestamo es 'Prestamo Fisico' se obtiene la fecha diligenciada por el usuario
-                    if($dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['PrestamoFisico']){
+                    if($dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'PrestamoFisico')){
                         $date = date("Y-m-d", strtotime($request['data']['fecha']));
                         $observacion .= ' - Fecha máxima de devolución: ' . $date;
                     } else {
@@ -2225,7 +2223,7 @@ class PrestamoDocumentalController extends Controller
 
                     # Se actualiza el estado en gaPrestamos
                     $modelLoan = GaPrestamosExpedientes::findOne($id);
-                    $modelLoan->estadoGaPrestamoExpediente = Yii::$app->params['statusTodoText']['PrestamoAprobado'];
+                    $modelLoan->estadoGaPrestamoExpediente = CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado');
 
                     if (!$modelLoan->save()) {
                         $saveDataValid = false;
@@ -2302,16 +2300,15 @@ class PrestamoDocumentalController extends Controller
                     'observacion'   => $observacion,
                     'fecha'         => $date,
                 ]);
-               
-                $bodyMail = 'radicacion-html'; 
-                $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoanFiles']; 
+
+                $bodyMail = 'radicacion-html';
+                $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoanFiles'];
                 $subject = 'subjectApproveLoan';
-                $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida 
+                $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida
 
-                $envioCorreo = CorreoController::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-                # Fin de envio de correos masivamente 
+                HelperCorreoAsync::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                # Fin de envio de correos masivamente
 
-                
                 # Evaluar respuesta de datos guardados #
                 if ($saveDataValid == true) {
 
@@ -2397,7 +2394,7 @@ class PrestamoDocumentalController extends Controller
                     $observacion = $request['data']['observacion'];
 
                     # Si el tipo prestamo es 'Prestamo Fisico' se obtiene la fecha diligenciada por el usuario
-                    if($dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['PrestamoFisico']){
+                    if($dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'PrestamoFisico')){
                         $date = date("Y-m-d", strtotime($request['data']['fecha']));
                         $observacion .= ' - Fecha máxima de devolución: ' . $date;
                     } else {
@@ -2406,7 +2403,7 @@ class PrestamoDocumentalController extends Controller
 
                     # Se actualiza el estado en gaPrestamos
                     $modelLoan = GaPrestamosExpedientes::findOne($id);
-                    $modelLoan->estadoGaPrestamoExpediente = Yii::$app->params['statusTodoText']['PrestamoAutorizado'];
+                    $modelLoan->estadoGaPrestamoExpediente = CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAutorizado');
 
                     if (!$modelLoan->save()) {
                         $saveDataValid = false;
@@ -2483,16 +2480,15 @@ class PrestamoDocumentalController extends Controller
                     'observacion'   => $observacion,
                     'fecha'         => $date,
                 ]);
-               
-                $bodyMail = 'radicacion-html'; 
-                $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoanFiles']; 
+
+                $bodyMail = 'radicacion-html';
+                $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoanFiles'];
                 $subject = 'subjectAuthorizeLoan';
-                $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida 
+                $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida
 
-                $envioCorreo = CorreoController::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-                # Fin de envio de correos masivamente 
+                HelperCorreoAsync::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                # Fin de envio de correos masivamente
 
-                
                 # Evaluar respuesta de datos guardados #
                 if ($saveDataValid == true) {
 
@@ -2582,7 +2578,7 @@ class PrestamoDocumentalController extends Controller
 
                     # Se actualiza el estado en gaPrestamos
                     $modelLoan = GaPrestamosExpedientes::findOne($id);
-                    $modelLoan->estadoGaPrestamoExpediente = Yii::$app->params['statusTodoText']['PrestamoCancelado'];
+                    $modelLoan->estadoGaPrestamoExpediente = CgEstados::getCodigoEstado('statusTodoText', 'PrestamoCancelado');
 
                     if (!$modelLoan->save()) {
                         $saveDataValid = false;
@@ -2655,16 +2651,15 @@ class PrestamoDocumentalController extends Controller
                     'expediente'    => $nombreExpediente,
                     'observacion'   => $observacion,
                 ]);
-               
-                $bodyMail = 'radicacion-html'; 
+
+                $bodyMail = 'radicacion-html';
                 $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexLoanFiles'];
                 $subject = 'subjectCancelLoan';
-                $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida 
+                $nameButtonLink = 'buttonLinkLoan'; // Esta variable sera traducida
 
-                $envioCorreo = CorreoController::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-                # Fin de envio de correos masivamente 
+                HelperCorreoAsync::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                # Fin de envio de correos masivamente
 
-                
                 # Evaluar respuesta de datos guardados #
                 if ($saveDataValid == true) {
 
@@ -2753,7 +2748,7 @@ class PrestamoDocumentalController extends Controller
                     $date =  date("Y-m-d");
 
                     # Si el tipo prestamo es 'Prestamo Fisico o consulta sala' se  valida la contraseña del usuario solicitante
-                    if($dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['PrestamoFisico'] || $dataLoan['idLoanType'] == Yii::$app->params['statusLoanTypeText']['ConsultaSala']){
+                    if($dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'PrestamoFisico') || $dataLoan['idLoanType'] == CgEstados::getCodigoEstado('statusLoanTypeText', 'ConsultaSala')){
                         
                         $modelUser = UserValidate::findOne(['id' => $dataLoan['idUser']]);
 
@@ -2780,7 +2775,7 @@ class PrestamoDocumentalController extends Controller
 
                     # Se actualiza el estado en gaPrestamos
                     $modelLoan = GaPrestamosExpedientes::findOne($id);
-                    $modelLoan->estadoGaPrestamoExpediente = Yii::$app->params['statusTodoText']['PrestamoDevuelto'];
+                    $modelLoan->estadoGaPrestamoExpediente = CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto');
 
                     if (!$modelLoan->save()) {
                         $saveDataValid = false;

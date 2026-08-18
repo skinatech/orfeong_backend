@@ -62,9 +62,9 @@ class GdReferenciasCruzadas extends \yii\db\ActiveRecord
             [['creacionGdReferenciaCruzada'], 'safe'],
             [['nombreGdReferenciaCruzada', 'tipoAnexoGdReferenciaCruzada', 'nombreArchivoGdReferenciasCruzada'], 'string', 'max' => 80],
             [['ubicacionGdReferenciaCruzada', 'rutaGdReferenciasCruzada'], 'string', 'max' => 255],
-            [['idUserGdReferenciaCruzada'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUserGdReferenciaCruzada' => 'id']],
-            [['idGdExpediente'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientes::className(), 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
-            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::className(), 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
+            [['idUserGdReferenciaCruzada'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUserGdReferenciaCruzada' => 'id']],
+            [['idGdExpediente'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientes::class, 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
+            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::class, 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
         ];
     }
 
@@ -96,7 +96,7 @@ class GdReferenciasCruzadas extends \yii\db\ActiveRecord
      */
     public function getGdReferenciaTiposAnexos()
     {
-        return $this->hasMany(GdReferenciaTiposAnexos::className(), ['idGdReferenciaCruzada' => 'idGdReferenciaCruzada']);
+        return $this->hasMany(GdReferenciaTiposAnexos::class, ['idGdReferenciaCruzada' => 'idGdReferenciaCruzada']);
     }
 
     /**
@@ -106,7 +106,7 @@ class GdReferenciasCruzadas extends \yii\db\ActiveRecord
      */
     public function getIdUserGdReferenciaCruzada0()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUserGdReferenciaCruzada']);
+        return $this->hasOne(User::class, ['id' => 'idUserGdReferenciaCruzada']);
     }
 
     /**
@@ -116,7 +116,7 @@ class GdReferenciasCruzadas extends \yii\db\ActiveRecord
      */
     public function getIdGdExpediente0()
     {
-        return $this->hasOne(GdExpedientes::className(), ['idGdExpediente' => 'idGdExpediente']);
+        return $this->hasOne(GdExpedientes::class, ['idGdExpediente' => 'idGdExpediente']);
     }
 
     /**
@@ -126,6 +126,6 @@ class GdReferenciasCruzadas extends \yii\db\ActiveRecord
      */
     public function getIdGdTrdTipoDocumental0()
     {
-        return $this->hasOne(GdTrdTiposDocumentales::className(), ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
+        return $this->hasOne(GdTrdTiposDocumentales::class, ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
     }
 }

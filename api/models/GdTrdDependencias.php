@@ -59,9 +59,9 @@ class GdTrdDependencias extends \yii\db\ActiveRecord
             [['estadoGdTrdDependencia', 'idCgRegional', 'codigoGdTrdDepePadre', 'consecExpedienteGdTrdDependencia'], 'integer'],
             [['creacionGdTrdDependencia'], 'safe'],
             [['nombreGdTrdDependencia'], 'string', 'max' => 255],
-            [['codigoGdTrdDependencia'], 'string', 'max' => 6],
+            [['codigoGdTrdDependencia'], 'string', 'max' => 10],
             [['observacionGdTrdDependencia'], 'string', 'max' => 500],
-            [['idCgRegional'], 'exist', 'skipOnError' => true, 'targetClass' => CgRegionales::className(), 'targetAttribute' => ['idCgRegional' => 'idCgRegional']],
+            [['idCgRegional'], 'exist', 'skipOnError' => true, 'targetClass' => CgRegionales::class, 'targetAttribute' => ['idCgRegional' => 'idCgRegional']],
         ];
     }
 
@@ -80,6 +80,7 @@ class GdTrdDependencias extends \yii\db\ActiveRecord
             'idCgRegional' => 'Id regional',
             'observacionGdTrdDependencia' => 'Observación dependencia',
             'consecExpedienteGdTrdDependencia' => 'Consecutivo para el expediente',
+            'isCorrespondencia' => '',
         ];
     }
 
@@ -88,7 +89,7 @@ class GdTrdDependencias extends \yii\db\ActiveRecord
      */
     public function getGdTrds()
     {
-        return $this->hasMany(GdTrd::className(), ['idGdTrdDependencia' => 'idGdTrdDependencia']);
+        return $this->hasMany(GdTrd::class, ['idGdTrdDependencia' => 'idGdTrdDependencia']);
     }
 
     /**
@@ -103,7 +104,7 @@ class GdTrdDependencias extends \yii\db\ActiveRecord
      */
     public function getCgRegional()
     {
-        return $this->hasOne(CgRegionales::className(), ['idCgRegional' => 'idCgRegional']);
+        return $this->hasOne(CgRegionales::class, ['idCgRegional' => 'idCgRegional']);
     }
 
     /**
@@ -111,7 +112,7 @@ class GdTrdDependencias extends \yii\db\ActiveRecord
      */
     public function getRadiLogRadicados()
     {
-        return $this->hasMany(RadiLogRadicados::className(), ['idDependencia' => 'idGdTrdDependencia']);
+        return $this->hasMany(RadiLogRadicados::class, ['idDependencia' => 'idGdTrdDependencia']);
     }
 
     /**
@@ -119,7 +120,7 @@ class GdTrdDependencias extends \yii\db\ActiveRecord
      */
     public function getUsers()
     {
-        return $this->hasMany(User::className(), ['idGdTrdDependencia' => 'idGdTrdDependencia']);
+        return $this->hasMany(User::class, ['idGdTrdDependencia' => 'idGdTrdDependencia']);
     }
 
     /**
@@ -129,7 +130,7 @@ class GdTrdDependencias extends \yii\db\ActiveRecord
     */ 
     public function getGaPrestamos() 
     { 
-        return $this->hasMany(GaPrestamos::className(), ['idGdTrdDependencia' => 'idGdTrdDependencia']); 
+        return $this->hasMany(GaPrestamos::class, ['idGdTrdDependencia' => 'idGdTrdDependencia']); 
     }
     
      /**
@@ -140,6 +141,6 @@ class GdTrdDependencias extends \yii\db\ActiveRecord
 
     public function getGdTrdDependenciaPadre()
     {
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'codigoGdTrdDepePadre']);
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'codigoGdTrdDepePadre']);
     }
 }

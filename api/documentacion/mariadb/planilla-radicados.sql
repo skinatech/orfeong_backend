@@ -1,0 +1,3 @@
+--- nueva transaccion
+INSERT INTO `rolesOperaciones` (`idRolOperacion`, `nombreRolOperacion`, `aliasRolOperacion`, `moduloRolOperacion`, `estadoRolOperacion`, `creacionRolOperacion`, `idRolModuloOperacion`) VALUES (NULL, 'version1%radicacion%planilla-radicados%index', 'Planilla de Radicados', 'Gestión correspondencia', '10', current_timestamp(), '6');
+INSERT INTO `rolesOperaciones` (`idRolOperacion`, `nombreRolOperacion`, `aliasRolOperacion`, `moduloRolOperacion`, `estadoRolOperacion`, `creacionRolOperacion`, `idRolModuloOperacion`) VALUES (NULL, 'version1%radicacion%planilla-radicados%print-pdf', 'Imprimir PDF planilla radicados', 'Gestión correspondencia', '10', current_timestamp(), '6');

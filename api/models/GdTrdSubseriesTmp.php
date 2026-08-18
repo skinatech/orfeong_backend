@@ -101,7 +101,7 @@ class GdTrdSubseriesTmp extends \yii\db\ActiveRecord
      */
     public function getGdTrdTmps()
     {
-        return $this->hasMany(GdTrdTmp::className(), ['idGdTrdSubserieTmp' => 'idGdTrdSubserieTmp']);
+        return $this->hasMany(GdTrdTmp::class, ['idGdTrdSubserieTmp' => 'idGdTrdSubserieTmp']);
     }
 
 }

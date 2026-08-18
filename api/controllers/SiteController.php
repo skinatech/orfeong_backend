@@ -27,7 +27,7 @@ class SiteController extends Controller
     {
         return [
             'access' => [
-                'class' => AccessControl::className(),
+                'class' => AccessControl::class,
                 'only' => ['logout', 'signup'],
                 'rules' => [
                     [
@@ -43,7 +43,7 @@ class SiteController extends Controller
                 ],
             ],
             'verbs' => [
-                'class' => VerbFilter::className(),
+                'class' => VerbFilter::class,
                 'actions' => [
                     'logout' => ['post'],
                 ],
@@ -258,5 +258,16 @@ class SiteController extends Controller
         return $this->render('resendVerificationEmail', [
             'model' => $model
         ]);
+    }
+    
+    public function actionTestEmail()
+    {
+        return Yii::$app->mailer->compose()
+            ->setFrom('ingenieria@cienagamovilidadsegura.com')
+            ->setTo(['soporte@skinatech.com'])
+            ->setCc(['krcasas@skinatech.com' => 'desarrollo'])
+            ->setSubject('esto es una prueba')
+            ->setTextBody('esto es una pruebas desde yii pruebas con swiftmailer mailer')
+            ->send();
     }
 }

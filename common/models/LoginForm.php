@@ -3,6 +3,7 @@ namespace common\models;
 
 use Yii;
 use yii\base\Model;
+use api\models\CgEstados;
 
 /**
  * Login form
@@ -49,7 +50,7 @@ class LoginForm extends Model
                     $this->addError($attribute, Yii::t('app', 'Incorrect username or password'));
                 }
 
-                else if ($user->status == Yii::$app->params['statusTodoText']['Inactivo']) {
+                else if ($user->status == CgEstados::getCodigoEstado('statusTodoText', 'inactivo')) {
                     $this->addError($attribute, Yii::t('app', 'Inactive User'));
                 }
 

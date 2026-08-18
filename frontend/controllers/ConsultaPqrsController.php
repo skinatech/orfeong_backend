@@ -18,6 +18,8 @@
 
 namespace frontend\controllers;
 
+use api\components\correo\HelperCorreoAsync;
+use api\components\HelperBodega;
 use api\components\HelperLog;
 use api\components\HelperQueryDb; 
 use api\components\HelperExtraerTexto;
@@ -33,6 +35,7 @@ use api\models\RadiDocumentosPrincipales;
 use api\models\RadiLogRadicados;
 use api\models\RadiRadicadoAnulado;
 
+use api\models\CgEstados;
 use api\models\RadiRadicados;
 use frontend\models\RadiRadicadosForm;
 use api\models\RadiRemitentes;
@@ -40,7 +43,6 @@ use api\models\User;
 use api\models\UserDetalles;
 use api\models\CgGeneral;
 use api\modules\version1\controllers\configuracionApp\ConfiguracionGeneralController;
-use api\modules\version1\controllers\correo\CorreoController;
 use Yii;
 use yii\web\Controller;
 use yii\web\UploadedFile;
@@ -61,6 +63,7 @@ use kartik\mpdf\Pdf;
 use PHPUnit\Util\Json;
 use yii\helpers\FileHelper;
 use yii\helpers\Json as HelpersJson;
+use api\models\RadiResponsables;
 
 class ConsultaPqrsController extends \yii\web\Controller {
 
@@ -192,8 +195,8 @@ class ConsultaPqrsController extends \yii\web\Controller {
                     $radiRadicadoAnulado = RadiRadicadoAnulado::find()->select(['idRadiRadicadoAnulado'])
                         ->where(['idRadicado' => $infoRelation->idRadiRadicado])
                         ->andWhere(['or',
-                        ['idEstado' => Yii::$app->params['statusAnnulationText']['SolicitudAnulacion']],
-                        ['idEstado' => Yii::$app->params['statusAnnulationText']['AceptacionAnulacion']]
+                        ['idEstado' => CgEstados::getCodigoEstado('statusAnnulationText', 'SolicitudAnulacion')],
+                        ['idEstado' => CgEstados::getCodigoEstado('statusAnnulationText', 'AceptacionAnulacion')]
                         ])->limit(1)
                     ->one();
 
@@ -220,7 +223,32 @@ class ConsultaPqrsController extends \yii\web\Controller {
                         $senderName = $modelRemitente->userDetalles->nombreUserDetalles.' '.$modelRemitente->userDetalles->apellidoUserDetalles;
                         $senderAddress = $getDependency->nombreGdTrdDependencia;
                         $senderDocument = $modelRemitente->userDetalles->documento;                
-                    }            
+                    }   
+
+                    //Acceso a la información general
+                    $configGeneral = ConfiguracionGeneralController::generalConfiguration();
+
+                    # Si la configuración esta activa devuelve el campo solicitado, sino emite un error
+                    if($configGeneral['status']){
+                        $idDependenciaUserPqrs = $configGeneral['data']['idDependenciaPqrsCgGeneral'];
+                        $correoUserPqrs = $configGeneral['data']['correoNotificadorPqrsCgGeneral'];
+                        $modelusuario = User::findOne(['email' => $correoUserPqrs]);
+                        $idUserPqrs =  $modelusuario->id;
+                        $relacionUser = $modelusuario->userDetalles->nombreUserDetalles.' '.$modelusuario->userDetalles->apellidoUserDetalles;
+                        $modelDependencia = GdTrdDependencias::findOne(['idGdTrdDependencia' =>  $idDependenciaUserPqrs]);
+                        $relacionDependecia = $modelDependencia->nombreGdTrdDependencia;
+
+                    }
+                    
+                    // Se busca el usuario responsable para pasarlo a la data
+                    $radiresponsables = RadiResponsables::findOne(['idRadiRadicado' => $infoRelation->idRadiRadicado]);  
+                    if($radiresponsables){
+                        $nombreuserResponsable = $radiresponsables->userIdTramitador->userDetalles->nombreUserDetalles.' '.$radiresponsables->userIdTramitador->userDetalles->apellidoUserDetalles;
+                        $nombreDependenciaResponsable = $radiresponsables->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
+                    }else{
+                        $nombreuserResponsable = $relacionUser;
+                        $nombreDependenciaResponsable = $relacionDependecia;
+                    }
 
                     //Se obtiene la traza del estado actual del radicado
                     $modelLogRadicados = RadiLogRadicados::find()
@@ -256,10 +284,9 @@ class ConsultaPqrsController extends \yii\web\Controller {
                         'direccionCliente'      => $senderAddress,
                         'identificacionCliente' => $senderDocument,
                         'nombreTipoDocumental'  => $infoRelation->trdTipoDocumental->nombreTipoDocumental,
-                        
                         'fechaVencimientoRadiRadicados' => $infoRelation->fechaVencimientoRadiRadicados,
-                        'usuarioTramitador'     => $infoRelation->userIdTramitador->userDetalles->nombreUserDetalles.' '.$infoRelation->userIdTramitador->userDetalles->apellidoUserDetalles,
-                        'dependenciaTramitador' => $infoRelation->idTrdDepeUserTramitador0->nombreGdTrdDependencia,
+                        'usuarioTramitador'     => $nombreuserResponsable,
+                        'dependenciaTramitador' => $nombreDependenciaResponsable,
                         'statusText'            => Yii::t('app', 'statusTodoNumber')[$infoRelation->estadoRadiRadicado],   // Yii::t('app', $transaccion) . ' - ' .               
                         'status'                => $infoRelation->estadoRadiRadicado,
                     );
@@ -288,9 +315,9 @@ class ConsultaPqrsController extends \yii\web\Controller {
                                 'extensionRadiDocumentoPrincipal' => 'pdf'
                         ])
                         ->andWhere(['or',
-                                ['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['Firmado']],
-                                ['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['FirmadoFisicamente']],
-                                ['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['firmadoDigitalmente']]
+                                ['estadoRadiDocumentoPrincipal' => CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado')],
+                                ['estadoRadiDocumentoPrincipal' => CgEstados::getCodigoEstado('statusDocsPrincipales', 'FirmadoFisicamente')],
+                                ['estadoRadiDocumentoPrincipal' => CgEstados::getCodigoEstado('statusDocsPrincipales', 'firmadoDigitalmente')]
                         ])
                         ->orderBy(['creacionRadiDocumentoPrincipal' => SORT_DESC])
                     ->all();
@@ -350,14 +377,14 @@ class ConsultaPqrsController extends \yii\web\Controller {
             $gdTrdTiposDocumentales = HelperQueryDb::getQuery('innerJoin', $gdTrdTiposDocumentales, 'cgTipoRadicadoDocumental', ['cgTipoRadicadoDocumental' => 'idGdTrdTipoDocumental', 'gdTrdTiposDocumentales' => 'idGdTrdTipoDocumental']);
             
         $gdTrdTiposDocumentales = $gdTrdTiposDocumentales->where(['cgTipoRadicadoDocumental.idCgTipoRadicado' => Yii::$app->params['idCgTipoRadicado']['radiPqrs']])
-        ->where(['estadoTipoDocumental' => Yii::$app->params['statusTodoText']['Activo']])->all();
+        ->where(['estadoTipoDocumental' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
 
         # Listado gdTrdTiposDocumentales
         $list_tipos_documentales = ArrayHelper::map( $gdTrdTiposDocumentales, 'idGdTrdTipoDocumental', 'nombreTipoDocumental');
     
         # Listado cgClasificacionPqrs
         $list_tipos_clasificacion = ArrayHelper::map(
-            CgClasificacionPqrs::find()->where(['estadoCgClasificacionPqrs' => Yii::$app->params['statusTodoText']['Activo']])->all(), 'idCgClasificacionPqrs', 'nombreCgClasificacionPqrs'
+            CgClasificacionPqrs::find()->where(['estadoCgClasificacionPqrs' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all(), 'idCgClasificacionPqrs', 'nombreCgClasificacionPqrs'
         );
 
         # List Respuesta para la Pqrs
@@ -398,7 +425,7 @@ class ConsultaPqrsController extends \yii\web\Controller {
 
             #Usuario gestor expedientes PQRS
             $modelCgGeneral = CgGeneral::find()->select(['correoNotificadorPqrsCgGeneral'])
-                ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])->one();                                    
+                ->where(['estadoCgGeneral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->one();                                    
             $user_log = User::find()->where(["email" => $modelCgGeneral->correoNotificadorPqrsCgGeneral])->one();
             $user_detalles_log = UserDetalles::find()->where(["idUser" => $user_log->id])->one();
 
@@ -443,71 +470,69 @@ class ConsultaPqrsController extends \yii\web\Controller {
                 $radiRadicados = RadiRadicados::findOne(['idRadiRadicado' => $idRadiRadicado]);
 
                 # ya esta en estado finalizado 
-                if($radiRadicados->estadoRadiRadicado == Yii::$app->params['statusTodoText']['Finalizado']){
+                if($radiRadicados->estadoRadiRadicado == CgEstados::getCodigoEstado('statusTodoText', 'finalizado')){
                     return HelpersJson::encode([
                         'type' => 'error',
                         'class' => 'alert alert-danger',
                         'class-msj' => 'color-danger',
                         'msj' =>  'El radicado: ' . $radiRadicados->numeroRadiRadicado. '<br> Se encuentra en estado finalizado.'
                     ]);
-                }                
+                }
 
                 # Gestion de Documentos/Anexos 
                 $GdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $idDependenciaUserPqrs]);
-                $anio = date("Y"); 
+                $anio = date("Y");
                 $pdfFiles = [];
 
-                $pathUploadFile = Yii::getAlias('@webroot')                   
-                    . "/" . Yii::$app->params['bodegaRadicados'] 
-                    . "/" . $anio                            
-                    . "/" . $GdTrdDependencias['codigoGdTrdDependencia']
-                    . "/"
-                ;
-
-                $pathUploadFile = str_replace('frontend/','api/',$pathUploadFile);
-
+                $pathUploadFile = $anio . "/" . $GdTrdDependencias['codigoGdTrdDependencia'];
 
                 if ($model_anexos->load(Yii::$app->request->post())) {
 
                     $files = UploadedFile::getInstances($model_anexos, 'anexo');
-              
-                    if(isset($files) && !empty($files)){
-                    
-                        // Verificar que la carpeta exista y crearla en caso de que no exista
-                        if (!file_exists($pathUploadFile)) {
-                            if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
-                                $transaction->rollBack();    
-                                Yii::$app->session->setFlash('error', 'El directorio no existe'); 
-                                break;
-                            }
-                        }   
 
-                        foreach($files as $key => $fileUpload){
-        
-                            $numeroDocumento = $key+1;
+                    if (isset($files) && !empty($files)) {
+
+                        // Verificar que la carpeta exista y crearla en caso de que no exista
+                        $createDirectoryResponse = HelperBodega::createDirectory($pathUploadFile);
+                        if (!$createDirectoryResponse['status']) {
+                            $transaction->rollBack();
+                            Yii::$app->session->setFlash('error', 'El directorio no existe');
+                            break;
+                        }
+
+                        foreach ($files as $key => $fileUpload) {
+                            $modelDocumento = RadiDocumentos::find()
+                                ->where(['idRadiRadicado' => $radiRadicados->idRadiRadicado])
+                                ->orderBy(['numeroRadiDocumento' => SORT_DESC])
+                                ->one();
+
+                            $numeroDocumento = 1;
+                            if (!empty($modelDocumento)) {
+                                $numeroDocumento = (int) $modelDocumento->numeroRadiDocumento + 1;
+                            }
 
                             $modelDoc = new RadiDocumentos;
-                            $modelDoc->nombreRadiDocumento       = $radiRadicados->numeroRadiRadicado.'-'.$numeroDocumento.'.'.$fileUpload->extension;                       
-                            $modelDoc->rutaRadiDocumento         = $pathUploadFile;                   
-                            $modelDoc->extencionRadiDocumento    = $fileUpload->extension;
-                            $modelDoc->idRadiRadicado            = $radiRadicados->idRadiRadicado;
-                            $modelDoc->idGdTrdTipoDocumental     = Yii::$app->params['idGdTrdTipoDocumentalPqrs']; 
-                            $modelDoc->descripcionRadiDocumento  = Yii::$app->params['anexosPaginaPublica']; 
-                            $modelDoc->idUser                    = Yii::$app->params['idUserTramitadorPqrs'];
-                            $modelDoc->numeroRadiDocumento       = $numeroDocumento;
-                            $modelDoc->estadoRadiDocumento       = Yii::$app->params['statusTodoText']['Activo'];
-                            $modelDoc->creacionRadiDocumento     = date('Y-m-d H:i:s');
-                            $modelDoc->isPublicoRadiDocumento    = Yii::$app->params['statusTodoText']['Inactivo'];
-                            $modelDoc->publicoPagina             = Yii::$app->params['statusTodoText']['Inactivo'];
-                            $modelDoc->tamanoRadiDocumento       = '' . $fileUpload->size / 1000 . ' KB';
-        
-                                if (!$modelDoc->save()) { 
+                            $modelDoc->nombreRadiDocumento = $radiRadicados->numeroRadiRadicado . '-' . $numeroDocumento . '.' . $fileUpload->extension;
+                            $modelDoc->rutaRadiDocumento = $pathUploadFile;
+                            $modelDoc->extencionRadiDocumento = $fileUpload->extension;
+                            $modelDoc->idRadiRadicado = $radiRadicados->idRadiRadicado;
+                            $modelDoc->idGdTrdTipoDocumental = Yii::$app->params['idGdTrdTipoDocumentalPqrs'];
+                            $modelDoc->descripcionRadiDocumento = Yii::$app->params['anexosPaginaPublica'];
+                            $modelDoc->idUser = Yii::$app->params['idUserTramitadorPqrs'];
+                            $modelDoc->numeroRadiDocumento = $numeroDocumento;
+                            $modelDoc->estadoRadiDocumento = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                            $modelDoc->creacionRadiDocumento = date('Y-m-d H:i:s');
+                            $modelDoc->isPublicoRadiDocumento = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+                            $modelDoc->publicoPagina = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+                            $modelDoc->tamanoRadiDocumento = '' . $fileUpload->size / 1000 . ' KB';
+
+                            if (!$modelDoc->save()) { 
                                     $transaction->rollBack();    
                                     $errors[] = $modelDoc->getErrors(); 
                                     break;
                                 }else{
                                     $gdTrdTiposDocumentales = GdTrdTiposDocumentales::find()->select(['nombreTipoDocumental'])->where(['idGdTrdTipoDocumental' => $modelDoc->idGdTrdTipoDocumental])->one();
-                                    $attributeLabels = RadiDocumentos::attributeLabels();
+                                    $attributeLabels = RadiDocumentos::attributeLabelsExt();
                                     
                                     #Array de radiDocumento para insertar en el log de auditoria
                                     $dataOld = '';
@@ -533,32 +558,32 @@ class ConsultaPqrsController extends \yii\web\Controller {
                                     # Observacion
                                     HelperLog::logAddFiling(
                                         Yii::$app->params['idUserTramitadorPqrs'],
-                                        Yii::$app->params['idGdTrdTipoDocumentalPqrs'],
-                                        $radiRadicados->idRadiRadicado, //Id radicado
-                                        $idTransaccion,  // Id transaccion
-                                        "Se cargó anexos a la pqrsd por parte del ciudadano ".$clientesDetalles->cliente->nombreCliente, //observación 
-                                        [],
-                                        array() //No validar estos campos
-                                    );
-                                }
+                                    Yii::$app->params['idGdTrdTipoDocumentalPqrs'],
+                                    $radiRadicados->idRadiRadicado, //Id radicado
+                                    $idTransaccion,  // Id transaccion
+                                    "Se cargó anexos a la pqrsd por parte del ciudadano " . $clientesDetalles->cliente->nombreCliente, //observación 
+                                    [],
+                                    array() //No validar estos campos
+                                );
+                            }
 
                             # Nombre del archivo que se esta cargando al cual se le establece un nombre estandar + id sin eliminar el tempFile
-                            $uploadExecute = $fileUpload->saveAs($modelDoc->rutaRadiDocumento.'/'.$modelDoc->nombreRadiDocumento);
-                                
-                            ///////////////////////// EXTRAER TEXTO  ////////////////////////
-                                $helperExtraerTexto = new HelperExtraerTexto($modelDoc->rutaRadiDocumento.$modelDoc->nombreRadiDocumento);
+                            HelperBodega::saveUploadedFile($modelDoc->rutaRadiDocumento, $modelDoc->nombreRadiDocumento, $fileUpload);
 
-                                $helperOcrDatos = $helperExtraerTexto->helperOcrDatos(
-                                    $modelDoc->idRadiDocumento, 
-                                    Yii::$app->params['tablaOcrDatos']['radiDocPrincipales']  
-                                );
-                                
-                                if($helperOcrDatos['status'] != true){
-                                    Yii::$app->session->setFlash('error', $helperOcrDatos['message']);
-                                }
+                            ///////////////////////// EXTRAER TEXTO  ////////////////////////
+                            $helperExtraerTexto = new HelperExtraerTexto($fileUpload->tempName, $fileUpload->extension);
+
+                            $helperOcrDatos = $helperExtraerTexto->helperOcrDatos(
+                                $modelDoc->idRadiDocumento,
+                                Yii::$app->params['tablaOcrDatos']['radiDocPrincipales']
+                            );
+
+                            if ($helperOcrDatos['status'] != true) {
+                                Yii::$app->session->setFlash('error', $helperOcrDatos['message']);
+                            }
                             ///////////////////////// EXTRAER TEXTO  ////////////////////////
 
-                            $pdfFiles[]  = [
+                            $pdfFiles[] = [
                                 'nombreRadiDocumento' => $modelDoc->nombreRadiDocumento,
                             ];
                         }
@@ -602,7 +627,7 @@ class ConsultaPqrsController extends \yii\web\Controller {
                     $bodyMail = 'radicacion-html'; 
                     $subject = 'subjectCommentPqrs';    
         
-                    $envioCorreo = CorreoController::radicacion($modelUser->email, $headMailText, $textBody, $bodyMail, $dataBase64Params, $subject);
+                    // $envioCorreo = CorreoController::radicacion($modelUser->email, $headMailText, $textBody, $bodyMail, $dataBase64Params, $subject);
                     # Fin de envio de correo al usuario tramitador Pqrs
 
                 /* ========================== NOTIFICACIONES CORREO ========================== */
@@ -661,7 +686,7 @@ class ConsultaPqrsController extends \yii\web\Controller {
 
             #Usuario gestor expedientes PQRS
             $modelCgGeneral = CgGeneral::find()->select(['correoNotificadorPqrsCgGeneral'])
-                ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])->one();                                    
+                ->where(['estadoCgGeneral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->one();                                    
             $user_log = User::find()->where(["email" => $modelCgGeneral->correoNotificadorPqrsCgGeneral])->one();
             $user_detalles_log = UserDetalles::find()->where(["idUser" => $user_log->id])->one();
 
@@ -683,7 +708,7 @@ class ConsultaPqrsController extends \yii\web\Controller {
                 $modelRadiRadicados = RadiRadicados::findOne(['idRadiRadicado' => $idRadiRadicado]);
 
                 # ya esta en estado finalizado 
-                if($modelRadiRadicados->estadoRadiRadicado == Yii::$app->params['statusTodoText']['Finalizado']){
+                if($modelRadiRadicados->estadoRadiRadicado == CgEstados::getCodigoEstado('statusTodoText', 'finalizado')){
                     return HelpersJson::encode([
                         'type' => 'error',
                         'class' => 'alert alert-danger',
@@ -699,7 +724,7 @@ class ConsultaPqrsController extends \yii\web\Controller {
                     $dsalida = User::findOne(['username' => Yii::$app->params['userNameDeSalida']]);
 
                     # actualizar estado | tramitadorOld | tramitador
-                    $modelRadiRadicados->estadoRadiRadicado = Yii::$app->params['statusTodoText']['Finalizado'];
+                    $modelRadiRadicados->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'finalizado');
                     $modelRadiRadicados->user_idTramitadorOld =  $modelRadiRadicados->user_idTramitador;
                     $modelRadiRadicados->user_idTramitador = $dsalida->id;
                     $modelRadiRadicados->idTrdDepeUserTramitador = $dsalida->idGdTrdDependencia;
@@ -707,6 +732,16 @@ class ConsultaPqrsController extends \yii\web\Controller {
                     if(!$modelRadiRadicados->save()){
                         $transaction->rollBack();    
                         $errors[] = $modelRadiRadicados->getErrors(); 
+                        break;   
+                    }
+
+                    $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $idRadiRadicado]);
+                    $userresponsable->idUsersRadiResponsables    = $dsalida->id;
+                    $userresponsable->idDepeRadiResponsables    = $dsalida->idGdTrdDependencia;
+                    if(!$userresponsable->save()){
+                        $transaction->rollBack();    
+                        $errors[] = $userresponsable->getErrors();
+                        
                         break;   
                     }
                 }               
@@ -748,15 +783,15 @@ class ConsultaPqrsController extends \yii\web\Controller {
 
                     $textBody  = Yii::t('app', 'textBodyDisPqrs',[
                         'nomCiu' => $clientesDetalles->cliente->nombreCliente
-                    ]); 
+                    ]);
 
-                    $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($modelRadiRadicados->idRadiRadicado));
-                    $bodyMail = 'radicacion-html'; 
-                    $subject = 'subjectDisPqrs';    
-        
-                    $envioCorreo = CorreoController::radicacion($modelUser->email, $headMailText, $textBody, $bodyMail, $dataBase64Params, $subject);
-                    # Fin de envio de correo al usuario tramitador Pqrs
-                    
+                $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($modelRadiRadicados->idRadiRadicado));
+                $bodyMail = 'radicacion-html';
+                $subject = 'subjectDisPqrs';
+
+                HelperCorreoAsync::radicacion($modelUser->email, $headMailText, $textBody, $bodyMail, $dataBase64Params, $subject);
+                # Fin de envio de correo al usuario tramitador Pqrs
+
                 /* ========================== NOTIFICACIONES CORREO ========================== */
 
                 break;
@@ -845,7 +880,7 @@ class ConsultaPqrsController extends \yii\web\Controller {
 
             # Respuestas / Documentos principales
             $radiDocPrincipales = RadiDocumentosPrincipales::find()
-              ->where(['idRadiRadicado' => $infoRelation->idRadiRadicado, 'extensionRadiDocumentoPrincipal' => 'pdf','estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['Firmado']])
+              ->where(['idRadiRadicado' => $infoRelation->idRadiRadicado, 'extensionRadiDocumentoPrincipal' => 'pdf','estadoRadiDocumentoPrincipal' => CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado')])
               ->orderBy(['creacionRadiDocumentoPrincipal' => SORT_DESC])
             ->all();
 
@@ -918,57 +953,58 @@ class ConsultaPqrsController extends \yii\web\Controller {
 
     }
 
-    public function actionDownloadFile(){
-        
-        $request = Yii::$app->request->post(); $file = null;
+    public function actionDownloadFile()
+    {
+        $request = Yii::$app->request->post();
 
-        if(isset($request) && !empty($request)){
+        if (isset($request) && !empty($request)) {
 
             #consultar tabla para buscar documento a descargar
-            switch($request['downloadType']){ 
+            switch ($request['downloadType']) {
                 case Yii::$app->params['downloadType']['principal']:
                     $documento = RadiDocumentosPrincipales::findOne(['idradiDocumentoPrincipal' => $request['id']]);
-                    # validar 
-                    if(isset($documento)){
-                        $fileName = $documento['nombreRadiDocumentoPrincipal'].'.'.$documento['extensionRadiDocumentoPrincipal'];
-                        $file = $documento['rutaRadiDocumentoPrincipal'];
+                    # validar
+                    if (isset($documento)) {
+                        $fileName = $documento['nombreRadiDocumentoPrincipal'] . '.' . $documento['extensionRadiDocumentoPrincipal'];
+                        $rutaFile = $documento['rutaRadiDocumentoPrincipal'];
+                        $filePath = dirname($rutaFile);
+                        $fileNameInPath = basename($rutaFile);
                         $numeroRadiRadicado = $documento->idRadiRadicado0['numeroRadiRadicado'];
                     }
-                break;
+                    break;
                 case Yii::$app->params['downloadType']['anexo']:
                     $documento = RadiDocumentos::findOne(['idRadiDocumento' => $request['id']]);
-                    # validar 
-                    if(isset($documento)){
+                    # validar
+                    if (isset($documento)) {
                         $fileName = $documento['nombreRadiDocumento'];
-                        $file = $documento['rutaRadiDocumento'].''.$documento['nombreRadiDocumento'];
+                        $filePath = $documento['rutaRadiDocumento'];
+                        $fileNameInPath = $documento['nombreRadiDocumento'];
                         $numeroRadiRadicado = $documento->idRadiRadicado0['numeroRadiRadicado'];
                     }
-                break;
+                    break;
 
-                default: 
+                default:
                     return HelpersJson::encode([
                         'status' => false,
                         'msj' => 'tipo de descarga no permitida'
                     ]);
-                break;
             }
 
+            $downloadResult = HelperBodega::download($filePath, $fileNameInPath);
             /* Enviar archivo en base 64 como respuesta de la petición **/
-            if(file_exists($file))
-            {
+            if ($downloadResult !== false) {
                 //Lee el archivo dentro de una cadena en base 64
-                $dataFile = array( 
-                    'datafile' => base64_encode(file_get_contents($file)),
+                $dataFile = array(
+                    'datafile' => base64_encode($downloadResult),
                     'fileName' => $fileName
                 );
-                     
+
                 return HelpersJson::encode([
                     'status' => true,
                     'file' => $dataFile,
                     'numeroRadiRadicado' => $numeroRadiRadicado
                 ]);
-              
-            } 
+            }
         }
 
         return HelpersJson::encode([

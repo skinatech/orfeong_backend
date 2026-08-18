@@ -73,7 +73,7 @@ class GdTiposAnexosFisicos extends \yii\db\ActiveRecord
      */
     public function getGdReferenciaTiposAnexos()
     {
-        return $this->hasMany(GdReferenciaTiposAnexos::className(), ['idGdTipoAnexoFisico' => 'idGdTipoAnexoFisico']);
+        return $this->hasMany(GdReferenciaTiposAnexos::class, ['idGdTipoAnexoFisico' => 'idGdTipoAnexoFisico']);
     }
 }
 

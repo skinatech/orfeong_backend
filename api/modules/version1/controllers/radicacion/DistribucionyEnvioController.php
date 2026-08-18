@@ -51,20 +51,13 @@ use api\models\RadiEnvios;
 
 use api\models\UserDetalles;
 use api\models\GdTrdDependencias;
+use api\models\CgEstados;
 
 
 use api\models\User;
 use api\models\CgMotivosDevolucion;
 use api\models\RadiRemitentes;
 use api\models\Clientes;
-
-use api\models\RadiLogRadicados;
-
-use DateTime;
-use PhpOffice\PhpSpreadsheet\Shared\Date;
-
-use api\modules\version1\controllers\pdf\PdfController;
-use api\modules\version1\controllers\correo\CorreoController;
 
 use api\components\HelperQueryDb;
 
@@ -87,7 +80,7 @@ class DistribucionyEnvioController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -95,15 +88,15 @@ class DistribucionyEnvioController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index' => ['GET'],
                     'motivo-devolucion' => ['GET']
@@ -124,6 +117,7 @@ class DistribucionyEnvioController extends Controller
      */
     public function actionIndex($request)
     {
+
         /** Validar permisos del módulo */
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
         } else {
@@ -179,7 +173,7 @@ class DistribucionyEnvioController extends Controller
             }
         }
 
-        $radiEnvios = RadiEnvios::find()->where(['<>','estadoRadiEnvio',Yii::$app->params['statusTodoText']['ListoEnvio']])->all();
+        $radiEnvios = RadiEnvios::find()->where(['<>','estadoRadiEnvio',CgEstados::getCodigoEstado('statusTodoText', 'ListoEnvio')])->all();
         $arrayRadiEnvios = [];
         foreach($radiEnvios as $value){
             $arrayRadiEnvios[] = $value['idRadiRadicado'];
@@ -229,9 +223,9 @@ class DistribucionyEnvioController extends Controller
                     $relacionRadicados->andWhere(['IN', 'radiRadicados.' . $field, $value]);
                 break;
                 case 'estadoRadiEnvio':
-                    if($value == Yii::$app->params['statusTodoText']['ListoEnvio']){
+                    if($value == CgEstados::getCodigoEstado('statusTodoText', 'ListoEnvio')){
 
-                        $relacionRadicados->andWhere(['radiRadicados.estadoRadiRadicado' => Yii::$app->params['statusTodoText']['ListoEnvio']])
+                        $relacionRadicados->andWhere(['radiRadicados.estadoRadiRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'ListoEnvio')])
                         ->andWhere(['NOT IN', 'radiRadicados.idRadiRadicado' , $arrayRadiEnvios]);
                         
                     }else{
@@ -244,7 +238,7 @@ class DistribucionyEnvioController extends Controller
             }
 
         }
-        $relacionRadicados->andWhere(['radiRadicados.estadoRadiRadicado' => Yii::$app->params['statusTodoText']['ListoEnvio']]);
+        $relacionRadicados->andWhere(['radiRadicados.estadoRadiRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'ListoEnvio')]);
         $relacionRadicados->orderBy(['radiRadicados.idRadiRadicado' => SORT_DESC]); // Orden descendente para ver los últimos registros creados
         
         //Limite de la consulta
@@ -256,7 +250,7 @@ class DistribucionyEnvioController extends Controller
         
         foreach ($modelRelation as $infoRelation) {
 
-            $remitentes = RadiRemitentes::findAll(['idRadiRadicado' => $infoRelation->idRadiRadicado]);  
+            $remitentes = RadiRemitentes::findAll(['idRadiRadicado' => $infoRelation->idRadiRadicado]); 
             
             # Si hay más de un registro mostrará el texto de múltiple sino muestra el nombre del remitente
             if(count($remitentes) > 1) {
@@ -310,7 +304,6 @@ class DistribucionyEnvioController extends Controller
                 'rowSelect' => false,
                 'idInitialList' => 0,
             );
-
         }
 
         // Validar que el formulario exista
@@ -358,10 +351,10 @@ class DistribucionyEnvioController extends Controller
                 $dataExplode = explode('|', $value);
 
                 $model = $this->findModel($dataExplode[0]);
-                if ($model->status == yii::$app->params['statusTodoText']['Activo']) {
-                    $model->status = yii::$app->params['statusTodoText']['Inactivo'];
+                if ($model->status == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                    $model->status = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                 } else {
-                    $model->status = yii::$app->params['statusTodoText']['Activo'];
+                    $model->status = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 }
 
                 if($model->save()) {
@@ -430,7 +423,7 @@ class DistribucionyEnvioController extends Controller
 
         $dataCgMotivosDevolucion = [];
 
-        $modelCgMotivosDevolucion = CgMotivosDevolucion::find()->where(['estadoCgMotivoDevolucion' => Yii::$app->params['statusTodoText']['Activo']])->all();
+        $modelCgMotivosDevolucion = CgMotivosDevolucion::find()->where(['estadoCgMotivoDevolucion' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
 
         foreach ($modelCgMotivosDevolucion as $row) {
 
@@ -485,22 +478,28 @@ class DistribucionyEnvioController extends Controller
                 if(isset($RadiEnvios)){ 
 
                     // si esta en estado [Devuelto] unset(devolucion y entregado)
-                    if($RadiEnvios['estadoRadiEnvio'] == Yii::$app->params['statusTodoText']['Devuelto']){ 
+                    if($RadiEnvios['estadoRadiEnvio'] == CgEstados::getCodigoEstado('statusTodoText', 'Devuelto')){ 
                         unset($transacciones[1],$transacciones[3],$transacciones[4], $transacciones[5]); 
                     }
 
                     // si esta en estado [listo envio] unset(devolucion y entregado)
-                    if($RadiEnvios['estadoRadiEnvio'] == Yii::$app->params['statusTodoText']['ListoEnvio']){ 
+                    if($RadiEnvios['estadoRadiEnvio'] == CgEstados::getCodigoEstado('statusTodoText', 'ListoEnvio')){ 
                         unset($transacciones[1],$transacciones[3],$transacciones[4], $transacciones[5]); 
                     }
 
                     // si esta en estado [pendiente entrega] unset(envio)
-                    if($RadiEnvios['estadoRadiEnvio'] == Yii::$app->params['statusTodoText']['PendienteEntrega']){ 
-                        unset($transacciones[2]); 
+                    if($RadiEnvios['estadoRadiEnvio'] == CgEstados::getCodigoEstado('statusTodoText', 'PendienteEntrega')){
+                        
+                        if(count($request['dataIdRadicados']) > 1){
+                            unset($transacciones[2]); 
+                        }else{
+                            $dataRadiEnvio = RadiEnvios::find()->where(['idRadiRadicado' => $idRadiRadicado])->orderBy(['idRadiEnvio' => SORT_DESC])->asArray()->one();
+                        }
+                        
                     }
 
                     // si esta en estado [entregado] unset(envio - entregado - devolucion)
-                    if($RadiEnvios['estadoRadiEnvio'] == Yii::$app->params['statusTodoText']['Entregado']){ 
+                    if($RadiEnvios['estadoRadiEnvio'] == CgEstados::getCodigoEstado('statusTodoText', 'Entregado')){ 
                         unset($transacciones[1],$transacciones[2],$transacciones[3],$transacciones[4], $transacciones[5]);
                     }
                 
@@ -511,7 +510,7 @@ class DistribucionyEnvioController extends Controller
 
                 /** Validar si el radicado está finalizado solo se puede ver */
                 $modelRadiRadicados = RadiRadicados::find()->select(['estadoRadiRadicado'])->where(['idRadiRadicado' => $idRadiRadicado])->one();
-                if ($modelRadiRadicados->estadoRadiRadicado == Yii::$app->params['statusTodoText']['Finalizado']) {
+                if ($modelRadiRadicados->estadoRadiRadicado == CgEstados::getCodigoEstado('statusTodoText', 'finalizado')) {
                     $transacciones = ['view'];
                 }
             }
@@ -543,6 +542,7 @@ class DistribucionyEnvioController extends Controller
                 $response = [
                     'message' => 'OK',
                     'dataTransacciones' => $transaccionMostrar ?? [],
+                    'dataRadiEnvio' => $dataRadiEnvio ?? [],
                     'status' => 200,
                 ];
                 return HelperEncryptAes::encrypt($response, true);
@@ -560,7 +560,50 @@ class DistribucionyEnvioController extends Controller
     
     }
    
+    public function actionIndexOne(){
+        $jsonSend = Yii::$app->request->get('request');
+        //return $jsonSend;
+        if (!empty($jsonSend)) {
 
+            //*** Inicio desencriptación POST ***//
+            $decrypted = HelperEncryptAes::decryptGET($jsonSend, true);
+            if ($decrypted['status'] == true) {
+                $request = $decrypted['request'];
+            } else {
+                Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                $response = [
+                    'message' => Yii::t('app', 'errorDesencriptacion'),
+                    'data' => Yii::t('app', 'errorDesencriptacion'),
+                    'status' => Yii::$app->params['statusErrorEncrypt'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+            //*** Fin desencriptación POST ***//
+            
+            //return $request;
+            $idRadiRadicado = $request['dataIdRadicados'][0];
+            $radiEnvio = RadiEnvios::find()->where(['idRadiRadicado' => $idRadiRadicado, 'estadoRadiEnvio' => CgEstados::getCodigoEstado('statusTodoText', 'PendienteEntrega')])->orderBy(['idRadiEnvio' => SORT_DESC])->asArray()->one();
+            
+
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => 'OK',
+                'dataRadiEnvio' => $radiEnvio ?? [],
+                'status' => 200,
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+
+        } else {
+
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
 
 
 }

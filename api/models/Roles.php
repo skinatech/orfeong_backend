@@ -56,7 +56,7 @@ class Roles extends \yii\db\ActiveRecord
             [['estadoRol', 'idRolNivelBusqueda'], 'integer'],
             [['creacionRol'], 'safe'],
             [['nombreRol'], 'string', 'max' => 50],
-            [['idRolNivelBusqueda'], 'exist', 'skipOnError' => true, 'targetClass' => RolesNivelesBusqueda::className(), 'targetAttribute' => ['idRolNivelBusqueda' => 'idRolNivelBusqueda']],
+            [['idRolNivelBusqueda'], 'exist', 'skipOnError' => true, 'targetClass' => RolesNivelesBusqueda::class, 'targetAttribute' => ['idRolNivelBusqueda' => 'idRolNivelBusqueda']],
         ];
     }
 
@@ -71,6 +71,7 @@ class Roles extends \yii\db\ActiveRecord
             'estadoRol' => 'Estado Rol',
             'creacionRol' => 'Fecha creación Rol',
             'idRolNivelBusqueda' => 'Id del nivel de búsqueda',
+            'homologacionRoles' => 'Homologación del codigo del rol de envio del orfeo anterior',
         ];
     }
 
@@ -79,7 +80,7 @@ class Roles extends \yii\db\ActiveRecord
      */
     public function getRolesTiposOperaciones()
     {
-        return $this->hasMany(RolesTiposOperaciones::className(), ['idRol' => 'idRol']);
+        return $this->hasMany(RolesTiposOperaciones::class, ['idRol' => 'idRol']);
     }
 
     /**
@@ -87,7 +88,7 @@ class Roles extends \yii\db\ActiveRecord
      */
     public function getUsers()
     {
-        return $this->hasMany(User::className(), ['idRol' => 'idRol']);
+        return $this->hasMany(User::class, ['idRol' => 'idRol']);
     }
 
     /**
@@ -97,7 +98,7 @@ class Roles extends \yii\db\ActiveRecord
      */
     public function getRolesTipoDocumentals()
     {
-        return $this->hasMany(RolesTipoDocumental::className(), ['idRol' => 'idRol']);
+        return $this->hasMany(RolesTipoDocumental::class, ['idRol' => 'idRol']);
     }
     
 
@@ -108,6 +109,6 @@ class Roles extends \yii\db\ActiveRecord
     */
     public function getIdRolNivelBusqueda0()
     {
-        return $this->hasOne(RolesNivelesBusqueda::className(), ['idRolNivelBusqueda' => 'idRolNivelBusqueda']);
+        return $this->hasOne(RolesNivelesBusqueda::class, ['idRolNivelBusqueda' => 'idRolNivelBusqueda']);
    }
 }

@@ -31,17 +31,20 @@
             <p> <?= Yii::t('app', 'MsjRadiEmailPdf')['numberfiled']; ?> <?php echo $pdf_data['numeroRadicado']; ?> - <?=  Yii::t('app', 'MsjRadiEmailPdf')['fechaRadicado']; ?> <?php echo $pdf_data['fechaRadicado']; ?></p> 
             <p style="font-size:8px;"> <?=  Yii::t('app', 'MsjRadiEmailPdf')['usuaRadicado']; ?> <?php echo $pdf_data['usuaRadicado']; ?> - <?=  Yii::t('app', 'MsjRadiEmailPdf')['depeRadicado']; ?> <?php echo $pdf_data['depeRadicado']; ?></p>
             <p> <?= Yii::t('app', 'MsjRadiEmailPdf')['descAnexos']; ?> <?php echo $pdf_data['descAnexos']; ?> - <?=  Yii::t('app', 'MsjRadiEmailPdf')['folioRadicado']; ?> <?php echo $pdf_data['folioRadicado']; ?></p>
-            <p> <?= Yii::$app->params['cliente'] ?> </p>
+            <p> <?= $configNombreCliente; ?> </p>
             <br><br>
         </div>
     </div><br><br>
     <p> <b> <?=  Yii::t('app', 'MsjRadiEmailPdf')['from']; ?> </b> <?php  echo $pdf_data['From']; ?> &lt;<?php  echo $pdf_data['fromAddress']; ?>&gt;</p>
 
     <p> <b> <?=  Yii::t('app', 'MsjRadiEmailPdf')['to']; ?>  </b> <?php
-         for ($i = 0; $i < sizeof($pdf_data['to']); $i++) {
+        if(isset($pdf_data['to'])){
+            for ($i = 0; $i < sizeof($pdf_data['to']); $i++) {
                 if($i>0){  echo "<br> RE:"; }   
                 echo $pdf_data['to'][$i];    
          }
+        }
+         
     ?> </p>
 
     <p> <b> <?=  Yii::t('app', 'MsjRadiEmailPdf')['affair']; ?>  </b> <?php  echo $pdf_data['subject']; ?>  </p>

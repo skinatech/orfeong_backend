@@ -31,7 +31,7 @@
             <tr>
                 <td><?= $item ?></td>
                 <?php foreach($pdf_data['titles'] as $key2 => $value2) { ?>
-                    <td><?= $pdf_data['data'][$key][$pdf_data['titles'][$key2]['data']] ?></td>
+                    <td><?= $pdf_data['data'][$key][$pdf_data['titles'][$key2]['data']] ?? '' ?></td>
                 <?php } ?>
             </tr>
         <?php } ?>

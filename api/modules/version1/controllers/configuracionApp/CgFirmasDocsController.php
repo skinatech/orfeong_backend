@@ -25,6 +25,7 @@ use api\components\HelperLog;
 use api\components\HelperValidatePermits;
 use api\components\HelperDynamicForms;
 use api\models\CgFirmasDocs;
+use api\models\cgEstados;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 
@@ -54,7 +55,7 @@ class CgFirmasDocsController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -62,15 +63,15 @@ class CgFirmasDocsController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index-one'  => ['GET'],
                     'update'  => ['PUT'],
@@ -129,7 +130,7 @@ class CgFirmasDocsController extends Controller
                 ->where(['idCgFirmaDoc' => $id])->one();
                 $labelModel = $model->attributeLabels();
 
-                if ($model->estadoCgFirmaDoc == Yii::$app->params['statusTodoText']['Activo']) {
+                if ($model->estadoCgFirmaDoc == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
                     Yii::$app->response->statusCode = 200;
                     $response = [
                         'message' => Yii::t('app','errorValidacion'),
@@ -140,7 +141,7 @@ class CgFirmasDocsController extends Controller
                 }
 
                 $modelUpdate = CgFirmasDocs::find()
-                ->where(['estadoCgFirmaDoc' => Yii::$app->params['statusTodoText']['Activo'] ])->all();
+                ->where(['estadoCgFirmaDoc' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])->all();
 
 
                 if(!is_null($model)){
@@ -150,20 +151,20 @@ class CgFirmasDocsController extends Controller
                             foreach ($modelUp as $key => $value) {
                                 switch ($key) {
                                     case 'estadoCgFirmaDoc':
-                                        $dataOld .= $labelModel[$key].': '.Yii::$app->params['statusTodoNumber'][$value].'; ';
+                                        $dataOld .= $labelModel[$key].': '.cgEstados::getTextoEstado('statusTodoText', $value ) .'; ';
                                     break;
                                     case 'nombreCgFirmaDoc':
                                         $dataOld .= $labelModel[$key].': '.$value.', ';
                                     break;
                                 }
                             }
-                            $modelUp->estadoCgFirmaDoc = Yii::$app->params['statusTodoText']['Inactivo'];
+                            $modelUp->estadoCgFirmaDoc = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                             if($modelUp->save()){
                                 foreach ($modelUp as $key => $value) {
                             
                                     switch ($key) {
                                         case 'estadoCgFirmaDoc':
-                                            $dataLog .= $labelModel[$key].': '.Yii::$app->params['statusTodoNumber'][$value].'; ';
+                                            $dataLog .= $labelModel[$key].': '.CgEstados::getTextoEstado('statusTodoText', $value).'; ';
                                         break;
                                         case 'nombreCgFirmaDoc':
                                             $dataLog .= $labelModel[$key].': '.$value.', ';
@@ -191,7 +192,7 @@ class CgFirmasDocsController extends Controller
 
                         switch ($key) {
                             case 'estadoCgFirmaDoc':
-                                $dataOld .= $labelModel[$key].': '.Yii::$app->params['statusTodoNumber'][$value].'; ';
+                                $dataOld .= $labelModel[$key].': '.CgEstados::getTextoEstado('statusTodoText', $value).'; ';
                             break;
                             case 'nombreCgFirmaDoc':
                                 $dataOld .= $labelModel[$key].': '.$value.', ';
@@ -199,7 +200,7 @@ class CgFirmasDocsController extends Controller
                         }
                     }
 
-                    $model->estadoCgFirmaDoc = Yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoCgFirmaDoc = CgEstados::getCodigoEstado('statusTodoText', 'activo');
 
                     if ($model->save()) {
 
@@ -209,7 +210,7 @@ class CgFirmasDocsController extends Controller
                         
                             switch ($key) {
                                 case 'estadoCgFirmaDoc':
-                                    $dataLog .= $labelModel[$key].': '.Yii::$app->params['statusTodoNumber'][$value].'; ';
+                                    $dataLog .= $labelModel[$key].': '.CgEstados::getTextoEstado('statusTodoText', $value).'; ';
                                 break;
                                 case 'nombreCgFirmaDoc':
                                     $dataLog .= $labelModel[$key].': '.$value.', ';
@@ -315,7 +316,7 @@ class CgFirmasDocsController extends Controller
                     "id" => intval($firma->idCgFirmaDoc),
                     "val" => $firma->nombreCgFirmaDoc,
                 );
-                if( $firma->estadoCgFirmaDoc == Yii::$app->params['statusTodoText']['Activo'] ){
+                if( $firma->estadoCgFirmaDoc == CgEstados::getCodigoEstado('statusTodoText', 'activo') ){
                     $dataOne['idCgFirmaDoc'] = $firma->idCgFirmaDoc;
                 }
             }

@@ -26,7 +26,8 @@ use Yii;
  * @property int $idRadiRadicadoDetallePqrs Identificador de la tabla
  * @property int $idRadiRadicado Este campo referencia el id del radicado que se esta creando y asociando a una persona (cliente o usuario)
  * @property int $idCgClasificacionPqrs Este campo referencia el id del cliente o del usuarios segun sea el caso cuando se radica.
- *
+ * @property string $espRadiRadicadosDetallePqrs Nombre de la eps a la que pertenece el peticionario
+ * 
  * @property RadiRadicados $idRadiRadicado0
  * @property CgClasificacionPqrs $idCgClasificacionPqrs0
  */
@@ -46,9 +47,12 @@ class RadiRadicadosDetallePqrs extends \yii\db\ActiveRecord
     public function rules()
     {
         return [
-            [['idRadiRadicado', 'idCgClasificacionPqrs'], 'integer'],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
-            [['idCgClasificacionPqrs'], 'exist', 'skipOnError' => true, 'targetClass' => CgClasificacionPqrs::className(), 'targetAttribute' => ['idCgClasificacionPqrs' => 'idCgClasificacionPqrs']],
+            [['idRadiRadicado', 'idCgClasificacionPqrs', 'UserCode'], 'integer'],
+            [['fechaEvento'], 'safe'],
+            // [['espRadiRadicadosDetallePqrs'], 'string', 'max' => 80],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idCgClasificacionPqrs'], 'exist', 'skipOnError' => true, 'targetClass' => CgClasificacionPqrs::class, 'targetAttribute' => ['idCgClasificacionPqrs' => 'idCgClasificacionPqrs']],
+            // [['idCgEpsPqrs'], 'exist', 'skipOnError' => true, 'targetClass' => CgEpsPqrs::class, 'targetAttribute' => ['idCgEpsPqrs' => 'idCgEpsPqrs']],
         ];
     }
 
@@ -61,6 +65,9 @@ class RadiRadicadosDetallePqrs extends \yii\db\ActiveRecord
             'idRadiRadicadoDetallePqrs' => 'Id Radi Remitente',
             'idRadiRadicado' => 'Id Radi Radicado',
             'idCgClasificacionPqrs' => 'Id Clasificación',
+            'fechaEvento' => 'fecha de evento',
+            'UserCode' =>'codigo del usuario',
+            // 'espRadiRadicadosDetallePqrs' => ''
         ];
     }
 
@@ -71,7 +78,7 @@ class RadiRadicadosDetallePqrs extends \yii\db\ActiveRecord
      */
     public function getIdRadiRadicado0()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -81,6 +88,7 @@ class RadiRadicadosDetallePqrs extends \yii\db\ActiveRecord
      */
     public function getIdCgClasificacionPqrs0()
     {
-        return $this->hasOne(CgClasificacionPqrs::className(), ['idCgClasificacionPqrs' => 'idCgClasificacionPqrs']);
+        return $this->hasOne(CgClasificacionPqrs::class, ['idCgClasificacionPqrs' => 'idCgClasificacionPqrs']);
     }
+
 }

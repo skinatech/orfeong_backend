@@ -18,11 +18,14 @@
 
 namespace api\modules\version1\controllers\radicacion;
 
-use api\components\HelperEncrypt;
+use api\components\correo\HelperCorreo;
+use api\components\correo\HelperCorreoAsync;
 use api\components\HelperLdap;
+use api\components\HelperBodega;
+use api\components\HelperCompilaAdjuntos;
+use api\components\HelperTempDocs;
+use DateInterval;
 use Yii;
-use yii\data\ActiveDataProvider;
-use Imagine\Gd;
 
 use yii\web\Controller;
 use yii\web\UploadedFile;
@@ -49,6 +52,8 @@ use api\components\HelperExpedient;
 use api\components\HelperLoads;
 use api\components\HelperGenerateExcel;
 use api\components\HelperConsecutivo;
+use api\components\HelperWorkflow;
+use api\components\HelperGenerarOficio;
 use api\models\CgEncuestas;
 use api\models\RadiRadicados;
 use api\models\CgNumeroRadicado;
@@ -69,6 +74,12 @@ use api\models\User;
 use api\models\RadiInformados;
 use api\models\UserDetalles;
 use api\models\CgGeneral;
+use api\models\CgEstados;
+use api\models\GdIndices;
+use api\models\CgTiposRadicados;
+use api\models\CgCausaRequerimientoPqrs;
+use api\models\CgClasificacionPqrs;
+
 use DateTime;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use api\models\Clientes;
@@ -78,14 +89,17 @@ use api\models\RolesTiposOperaciones;
 use api\models\GdExpedientes;
 use api\models\GdExpedienteDocumentos;
 use api\models\GdExpedientesInclusion;
-
+use api\models\GdSubExpedientes;
 use api\models\ClientesCiudadanosDetalles;
 use api\models\GaArchivo;
 use api\models\GdFirmasQr;
 use api\models\RadiDocumentosPrincipales;
+use api\models\RadiDestinatarios;
 use api\models\GdHistoricoExpedientes;
-
+use api\models\RadiResponsables;
 use api\models\CgEtiquetaRadicacion;
+use api\models\GdTrdTiposDocumentales;
+USE api\models\RadiRadicadosDetallePqrs;
 
 use Da\QrCode\QrCode;
 use Da\QrCode\Format\MeCardFormat;
@@ -93,19 +107,28 @@ use Picqer\Barcode\BarcodeGeneratorSVG;
 use Picqer\Barcode\BarcodeGeneratorPNG;
 
 use api\modules\version1\controllers\radicacion\RadicadosController;
-use api\modules\version1\controllers\correo\CorreoController;
 use api\modules\version1\controllers\pdf\PdfController;
 use api\modules\version1\controllers\radicacion\InformadosController;
 use api\modules\version1\controllers\gestionDocumental\ExpedientesController;
 use api\modules\version1\controllers\configuracionApp\ConfiguracionGeneralController;
+use api\modules\version1\controllers\configuracionApp\ClientesController;
 use yii\helpers\Url;
 use api\models\ClienteEncuestas;
 use api\models\GdFirmasMultiples;
+use api\models\GdFirmasMultiplesAnexos;
 use api\models\InfoFirmaDigitalDocPrincipales;
 use common\models\User as UserValidate;  // Validación password
 use api\models\PDFInfo;
 use api\models\RadiDetallePqrsAnonimo;
 use api\models\CgFirmasCertificadas;
+use api\models\ngConfigs;
+use api\models\CgEntidadesTrasladoRadicado;
+use api\models\workflow\WfWorkflowRadicado;
+use api\models\CgTrasladoCompetencia;
+use api\models\RadiRadicadosAsociados;
+use api\models\RadiDocumentosPrincipalesDatos;
+
+use api\models\CgTipoAlmacenamiento;
 
 /**
  * TransaccionesController.
@@ -125,7 +148,7 @@ class TransaccionesController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -133,15 +156,15 @@ class TransaccionesController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index' => ['GET'],
                     'view' => ['GET'],
@@ -150,6 +173,9 @@ class TransaccionesController extends Controller
                     'delete' => ['PUT'],
                     'change-status' => ['PUT'],
                     'send-reply-mail' => ['PUT'],
+                    'prorroga' => ['PUT'],
+                    'proyeccion-documento' => ['POST'],
+                    'editar-documento' => ['POST'],
                     'descartar-consecutivo' => ['POST'],
                     'schedule' => ['POST'],
                     'upload-file' => ['POST'],
@@ -168,6 +194,13 @@ class TransaccionesController extends Controller
                     'archive-expedient' => ['POST'],
                     'upload-document-to-expedient' => ['POST'],
                     'print-external-sticker' => ['POST'],
+                    'traslado-competencia' => ['POST'],
+                    'index-traslado-competencia-lists' => ['GET'],
+                    'delete-document' => ['POST'],
+                    'reactivar-radicado' => ['POST'],
+                    'carga-anexos-masivo' => ['POST'],
+                    'load-format-pdf' => ['POST'],
+                    'generate-definitive-pdf' => ['GET'],
                 ],
             ],
         ];
@@ -179,11 +212,9 @@ class TransaccionesController extends Controller
         HelperLanguageSelector::getPreferredLanguage();
     }
 
-   /**
+    /**
      *  Transaccion Programacion de Agenda
-     * 
      * @param string $fecha / Observacion
-     * 
      * @return string notificacion  
      */
     public function actionSchedule()
@@ -222,6 +253,20 @@ class TransaccionesController extends Controller
 
                 $arrayRadiOrConsecutive = [];
 
+                foreach($request['ButtonSelectedData'] as $key => $radicado){
+                    $workflowValidation = HelperWorkflow::validarPasoNodoByDescripcionTransaccion($radicado['id'], 'Agendar Radicado');
+                    if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowValidation['workflow']['message'],                                   
+                            'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                    
+                }
+
                 foreach ($request['ButtonSelectedData'] as $key => $radicados) {
 
                     # Se agrupa todos los radicados seleccionados
@@ -240,7 +285,7 @@ class TransaccionesController extends Controller
                     $model->idRadiRadicado = $radicados['id'];
                     $model->fechaProgramadaRadiAgenda = $formatFecha['formatoBaseDatosFin'];
                     $model->descripcionRadiAgenda = $request['data']['observacion'];
-                    $model->estadoRadiAgenda = Yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoRadiAgenda = CgEstados::getCodigoEstado('statusTodoText', 'activo');
 
 
                     /** Procesar el errores de la fila */
@@ -259,7 +304,7 @@ class TransaccionesController extends Controller
 
                 
                     /***    Log de Radicados  ***/
-                    HelperLog::logAddFiling(
+                    $workflowResponse = HelperLog::logAddFiling(
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $model->idRadiRadicado, //Id radicado
@@ -268,6 +313,18 @@ class TransaccionesController extends Controller
                         $model,
                         array() //No validar estos campos
                     );
+                    if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     /***  Fin  Log de Radicados  ***/
 
                     if ((boolean) $modelRadiRadicado['isRadicado'] == true) {
@@ -317,12 +374,13 @@ class TransaccionesController extends Controller
                 # Consulta de datos del radicado
                 $tablaRadicado = RadiRadicados::tableName() . ' AS RD';
                 $tablaUser = User::tableName() . ' AS US';
+                $tablaResponsables = RadiResponsables::tableName() . ' AS TR';
         
                 $modelRadicado = (new \yii\db\Query())
-                    ->select(['RD.numeroRadiRadicado','RD.user_idTramitador', 'US.email', 'US.username','RD.idRadiRadicado','RD.isRadicado'])
+                    ->select(['RD.numeroRadiRadicado', 'US.email', 'US.username','RD.idRadiRadicado','RD.isRadicado'])
                     ->from($tablaRadicado);
-                    // ->innerJoin($tablaUser, '`us`.`id` = `rd`.`user_idTramitador`')
-                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'RD' => 'user_idTramitador']);
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaResponsables, ['TR' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'TR' => 'idUsersRadiResponsables']);
                     $modelRadicado = $modelRadicado->where(['RD.idRadiRadicado' => $idRadicados])
                 ->all();
 
@@ -331,18 +389,19 @@ class TransaccionesController extends Controller
 
                     # Iteración de la información agrupada del radicado
                     foreach($modelRadicado as $infoRadicado){
-
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]])){
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['idRadicado'][$infoRadicado['idRadiRadicado']] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
+                        $userres = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado["idRadiRadicado"]]);
+                        $userres = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado["idRadiRadicado"]]);
+                        if(isset($arrayDatos[$userres->idUsersRadiResponsables])){
+                            $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['idRadicado'][$infoRadicado['idRadiRadicado']] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
 
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['email'] = $infoRadicado['email'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['tramitador'] = $infoRadicado['user_idTramitador'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['idRadicado'][$infoRadicado['idRadiRadicado']] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
+                            $arrayDatos[$userres->idUsersRadiResponsables]['email'] = $infoRadicado['email'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['tramitador'] = $userres->idUsersRadiResponsables;
+                            $arrayDatos[$userres->idUsersRadiResponsables]['idRadicado'][$infoRadicado['idRadiRadicado']] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
           
                         }
                     }
@@ -360,15 +419,16 @@ class TransaccionesController extends Controller
                             $notificacion = self::notificacionSchedule($radicadosUsuario['tramitador'], $fechaEvento, $radicadosUsuario['email'], $radicadosUsuario['radicados'], $radicadosUsuario['typesRadiOrTmp']);
 
                             /***  Notificacion  ***/
-                            foreach($radicadosUsuario['idRadicado'] as $id => $numRadi){                                
+                            foreach($radicadosUsuario['idRadicado'] as $id => $numRadi){
                                 HelperNotification::addNotification(
                                     Yii::$app->user->identity->id, //Id user creador
                                     $radicadosUsuario['tramitador'], // Id user notificado
                                     Yii::t('app','messageNotification')['scheduling'].$numRadi, //Notificacion
                                     Yii::$app->params['routesFront']['viewRadicado'], // url
                                     $id // id radicado
-                                );                                
+                                );
                             }
+
                             /***  Fin Notificacion  ***/
                             
 
@@ -415,6 +475,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -427,12 +488,12 @@ class TransaccionesController extends Controller
     }
 
     /**
-     *  Transaccion Programacion de Agenda 
+     *  Transaccion Programacion de Agenda
      * @param integer user_idTramitador
-     * @param string fecha evento 
-     * @param $emailTramitador [String] [Correo del tramitado] 
-     * @param $numRadicados [Array] [Radicados seleccionados en el form] 
-     * @return string notificacion  
+     * @param string fecha evento
+     * @param $emailTramitador [String] [Correo del tramitado]
+     * @param $numRadicados [Array] [Radicados seleccionados en el form]
+     * @return string notificacion
      */
     public static function notificacionSchedule($user_idTramitador = false, $fechaEventoParam = null, $emailTramitador = null, $numRadicados = null, $typesRadiOrTmp = [])
     {
@@ -457,16 +518,18 @@ class TransaccionesController extends Controller
         # Consulta de datos del radicado agendado
         $tablaAgenda = RadiAgendaRadicados::tableName() . ' AS A';
         $tablaRadicado = RadiRadicados::tableName() . ' AS RD';
+        $tablaResponsables = RadiResponsables::tableName() . ' AS TR';
 
         $RadiAgendaRadicados = (new \yii\db\Query())
-            ->select(['RD.numeroRadiRadicado','RD.idRadiRadicado','RD.user_idTramitador','A.fechaProgramadaRadiAgenda', 'A.descripcionRadiAgenda', 'A.estadoRadiAgenda', 'A.idRadiAgendaRadicados','RD.isRadicado'])
+            ->select(['RD.numeroRadiRadicado','RD.idRadiRadicado','A.fechaProgramadaRadiAgenda', 'A.descripcionRadiAgenda', 'A.estadoRadiAgenda', 'A.idRadiAgendaRadicados','RD.isRadicado'])
             ->from($tablaAgenda);
             // ->innerJoin($tablaRadicado, '`a`.`idRadiRadicado` = `rd`.`idRadiRadicado`');
             $RadiAgendaRadicados = HelperQueryDb::getQuery('innerJoinAlias', $RadiAgendaRadicados, $tablaRadicado, ['A' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
-            $RadiAgendaRadicados = $RadiAgendaRadicados->where(['fechaProgramadaRadiAgenda' => $fechaEvento, 'estadoRadiAgenda' => Yii::$app->params['statusTodoText']['Activo']]);
+            $RadiAgendaRadicados = HelperQueryDb::getQuery('innerJoinAlias', $RadiAgendaRadicados, $tablaResponsables, ['RD' => 'idRadiRadicado', 'TR' => 'idRadiRadicado']);
+            $RadiAgendaRadicados = $RadiAgendaRadicados->where(['fechaProgramadaRadiAgenda' => $fechaEvento, 'estadoRadiAgenda' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
             if ($user_idTramitador != false) {
-                $RadiAgendaRadicados = $RadiAgendaRadicados->andWhere(['RD.user_idTramitador' => $user_idTramitador]);
+                $RadiAgendaRadicados = $RadiAgendaRadicados->andWhere(['TR.idUsersRadiResponsables' => $user_idTramitador]);
             }       
      
         $countQuery = $RadiAgendaRadicados->count();
@@ -477,14 +540,15 @@ class TransaccionesController extends Controller
             $fechaEvento = date("Y-m-d");
 
             $RadiAgendaRadicados = (new \yii\db\Query())
-                ->select(['RD.numeroRadiRadicado','RD.idRadiRadicado', 'RD.user_idTramitador','A.fechaProgramadaRadiAgenda', 'A.descripcionRadiAgenda', 'A.estadoRadiAgenda', 'A.idRadiAgendaRadicados','RD.isRadicado'])
+                ->select(['RD.numeroRadiRadicado','RD.idRadiRadicado','A.fechaProgramadaRadiAgenda', 'A.descripcionRadiAgenda', 'A.estadoRadiAgenda', 'A.idRadiAgendaRadicados','RD.isRadicado'])
                 ->from($tablaAgenda);
                 // ->innerJoin($tablaRadicado, '`a`.`idRadiRadicado` = `rd`.`idRadiRadicado`')
                 $RadiAgendaRadicados = HelperQueryDb::getQuery('innerJoinAlias', $RadiAgendaRadicados, $tablaRadicado, ['A' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
-                $RadiAgendaRadicados = $RadiAgendaRadicados->where(['fechaProgramadaRadiAgenda' => $fechaEvento, 'estadoRadiAgenda' => Yii::$app->params['statusTodoText']['Activo']]);                
+                $RadiAgendaRadicados = HelperQueryDb::getQuery('innerJoinAlias', $RadiAgendaRadicados, $tablaResponsables, ['RD' => 'idRadiRadicado', 'TR' => 'idRadiRadicado']);
+                $RadiAgendaRadicados = $RadiAgendaRadicados->where(['fechaProgramadaRadiAgenda' => $fechaEvento, 'estadoRadiAgenda' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);                
 
                 if ($user_idTramitador != false) {
-                    $RadiAgendaRadicados = $RadiAgendaRadicados->andWhere(['RD.user_idTramitador' => $user_idTramitador]);
+                    $RadiAgendaRadicados = $RadiAgendaRadicados->andWhere(['TR.idUsersRadiResponsables' => $user_idTramitador]);
                 }
 
             $countQuery = $RadiAgendaRadicados->count();
@@ -500,22 +564,23 @@ class TransaccionesController extends Controller
             # Se construye el arrayDatos con la nueva informacion de la tabla radiAgenda
             $arrayDatos = [];
             foreach ($RadiAgendaRadicados as $radicadoEvent) {
-
+                //return json_encode($infoRadicado);die(); esta arroajando un error
+                $userres = RadiResponsables::findOne(['idRadiRadicado'=> $radicadoEvent["idRadiRadicado"]]);
                 if($obtenerNumRadis){
                     $numRadicados[] = $radicadoEvent['numeroRadiRadicado'];
-                    $typesRadiOrTmp[] = ((boolean) $radicadoEvent->isRadicado == true) ? 'radicado' : 'temporal';
+                    $typesRadiOrTmp[] = !empty($radicadoEvent['isRadicado']) && ((boolean) $radicadoEvent['isRadicado'] == true) ? 'radicado' : 'temporal';
                 }
 
-                if(isset($arrayDatos[$radicadoEvent["user_idTramitador"]])){
-                    $arrayDatos[$radicadoEvent["user_idTramitador"]]['radicados'][] = $radicadoEvent['numeroRadiRadicado'];
-                    $arrayDatos[$radicadoEvent["user_idTramitador"]]['idAgenda'][] = $radicadoEvent['idRadiAgendaRadicados'];
-                    $arrayDatos[$radicadoEvent["user_idTramitador"]]['idRadicado'] = $radicadoEvent['idRadiRadicado'];
+                if(isset($arrayDatos[$userres->idUsersRadiResponsables])){
+                    $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $radicadoEvent['numeroRadiRadicado'];
+                    $arrayDatos[$userres->idUsersRadiResponsables]['idAgenda'][] = $radicadoEvent['idRadiAgendaRadicados'];
+                    $arrayDatos[$userres->idUsersRadiResponsables]['idRadicado'] = $radicadoEvent['idRadiRadicado'];
 
                 } else {
-                    $arrayDatos[$radicadoEvent["user_idTramitador"]]['radicados'][] = $radicadoEvent['numeroRadiRadicado'];
-                    $arrayDatos[$radicadoEvent["user_idTramitador"]]['descripcion'] = $radicadoEvent['descripcionRadiAgenda'];
-                    $arrayDatos[$radicadoEvent["user_idTramitador"]]['idAgenda'][] = $radicadoEvent['idRadiAgendaRadicados'];
-                    $arrayDatos[$radicadoEvent["user_idTramitador"]]['idRadicado'] = $radicadoEvent['idRadiRadicado'];
+                    $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $radicadoEvent['numeroRadiRadicado'];
+                    $arrayDatos[$userres->idUsersRadiResponsables]['descripcion'] = $radicadoEvent['descripcionRadiAgenda'];
+                    $arrayDatos[$userres->idUsersRadiResponsables]['idAgenda'][] = $radicadoEvent['idRadiAgendaRadicados'];
+                    $arrayDatos[$userres->idUsersRadiResponsables]['idRadicado'] = $radicadoEvent['idRadiRadicado'];
                 }
                 
                 $hora = (int) date('H');
@@ -573,19 +638,18 @@ class TransaccionesController extends Controller
                         'FechaPro'   => $formatFecha['formatoFrontend'],
                         'Descripcion'   => $infoAgenda['descripcion'],
                     ]);
-                    
-                    
+
                     $bodyMail = 'radicacion-html';
                     $subject = Yii::t('app', $subjectText);
-                    $envioCorreo = CorreoController::sendEmail($emailTramitador, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                    $envioCorreo = HelperCorreo::sendEmail($emailTramitador, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink, null,__FUNCTION__);
 
-                    foreach($arrayDatos[$key]['idAgenda'] as $valueAgenda) {
+                    foreach ($arrayDatos[$key]['idAgenda'] as $valueAgenda) {
     
                         # Se actualiza el estado a inactivo a todos los radicados notificados
                         if ($envioCorreo) {
                               
                           $updateAgendaRadicados = self::findRadiAgendaRadicadosModel($valueAgenda);
-                          $updateAgendaRadicados->estadoRadiAgenda = Yii::$app->params['statusTodoText']['Inactivo'];
+                          $updateAgendaRadicados->estadoRadiAgenda = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                           $updateAgendaRadicados->save();
                         }
     
@@ -604,6 +668,139 @@ class TransaccionesController extends Controller
 
         return $response;
     }
+    
+    /**
+     *  Transaccion Documentos/Eliminacion anexos
+     *  @param array $request 
+     *  @return string success DeleteDocument
+     */
+    public function actionDeleteDocument()
+    {
+
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+            
+            $jsonSend = Yii::$app->request->post('jsonSend');
+
+            if (!empty($jsonSend)) {
+
+                //*** Inicio desencriptación POST ***//
+                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+                }else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'error' => 'error',
+                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                //*** Fin desencriptación POST ***//
+
+                $idRadiDocumento = $request['id']; $transaction = Yii::$app->db->beginTransaction();
+
+                //Modelo para busqueda de documento
+                $modelDocumento = RadiDocumentos::findOne(['idRadiDocumento' => $idRadiDocumento]);
+                $documento = $modelDocumento;
+
+                $flgStoreDelete = false;
+                $flgDbDelete = false;
+
+                if (!empty($documento)) {  
+
+                    $pathDocumento = $documento->rutaRadiDocumento;
+                    $nombreDocumento = $documento->nombreRadiDocumento;
+
+                    $data = 'Id Radicado: ' . $documento['idRadiDocumento'] . ', ' .
+                            'Nombre Documento: ' . $documento['nombreRadiDocumento'] . ', ' .
+                            'Path: ' . $documento['rutaRadiDocumento'] . ', ' .
+                            'Extencion: ' . $documento['extencionRadiDocumento'] . ', ' .
+                            'Descripcion: ' . $documento['descripcionRadiDocumento'] 
+                    ;
+
+                    if ($documento->delete()) {
+                        $transaction->commit();
+                        $flgDbDelete = true;
+
+                        $flgStoreDelete = HelperBodega::delete($pathDocumento, $nombreDocumento);
+                        HelperExpedient::deleteDocument($documento);
+
+                        $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'deleteDocument']);
+
+                        /*** Log de Radicados ***/
+                        $workflowResponse = HelperLog::logAddFiling(
+                            Yii::$app->user->identity->id, 
+                            Yii::$app->user->identity->idGdTrdDependencia, 
+                            $modelDocumento->idRadiRadicado, 
+                            $idTransacion->idCgTransaccionRadicado,
+                            Yii::$app->params['eventosLogTextRadicado']['FileDeleted'].' '.$nombreDocumento,
+                            [],
+                            array()
+                        );
+                        /*** Fin Log de Radicados ***/
+
+                        /*** Log de Auditoria ***/
+                        HelperLog::logAdd(
+                            true,
+                            Yii::$app->user->identity->id, //Id user
+                            Yii::$app->user->identity->username, //username 
+                            Yii::$app->controller->route, //Modulo 
+                            Yii::$app->params['eventosLogTextRadicado']['FileDeleted'].' '.$nombreDocumento, //texto para almacenar en el evento
+                            '', //Data old
+                            $data, //Data
+                            array() //No validar estos campos
+                        );
+                        /*** Fin log Auditoria ***/
+    
+                        
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'successDelete'),
+                            'data' => $workflowResponse,
+                            'status' => 200,
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }else {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorEliminarDocumento'),
+                            'data' => ['error' => [Yii::t('app', 'errorEliminarDocumento')]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }    
+                }else {
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorEliminarDocumento'),
+                        'data' => ['error' => [Yii::t('app', 'errorEliminarDocumento')]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+        
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+        } else {
+            self::FunctionLogUsers();
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }    
 
     /**
      *  Transaccion Correspondencia/Envio de Documentos 
@@ -631,12 +828,12 @@ class TransaccionesController extends Controller
                     return HelperEncryptAes::encrypt($response, true);
                 }
                 /*** Fin desencriptación GET ***/
-
+                
                 /** Validar si cargo un archivo subido **/
                 $fileUpload = UploadedFile::getInstanceByName('fileUpload'); //Archivo recibido
 
                 if(isset($fileUpload->error) && $fileUpload->error === 1){                        
-
+                    
                     $uploadMaxFilesize = ini_get('upload_max_filesize');
 
                     Yii::$app->response->statusCode = 200;
@@ -661,6 +858,22 @@ class TransaccionesController extends Controller
                 $idTransacion = $modelTransacion->idCgTransaccionRadicado;
 
                 $arrayNotificacions = [];
+
+                if(isset($request['ButtonSelectedData']) && !empty($request['ButtonSelectedData'])){
+                    foreach($request['ButtonSelectedData'] as $key => $radicado){
+                        $workflowValidation = HelperWorkflow::validarPasoNodoByDescripcionTransaccion($radicado['id'], $idTransacion);
+                        if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => $workflowValidation['workflow']['message'],                                   
+                                'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+                    }
+                }
+                
 
                 foreach($request['eventSelectData'] as $key => $radicados){
                     
@@ -717,52 +930,44 @@ class TransaccionesController extends Controller
                         }
                         /* Fin validar tipo de archivo */
 
-                        $rutaOk = true; // ruta base de la carpeta existente
                         $anio = date('Y');
-                        
-                        if(!in_array($idcliente, $checkClientes)) {   
-                            $pathUploadFile = Yii::getAlias('@webroot')                            
-                                . "/" .  Yii::$app->params['bodegaRadicados']
-                                . "/" . $anio                            
-                                . "/" . $codigoGdTrdDependencia
-                                . "/"
-                            ;
+
+                        if (!in_array($idcliente, $checkClientes)) {
+                            $pathUploadFile = $anio . "/" . $codigoGdTrdDependencia;
                         }
 
                         array_push($checkClientes, $idcliente);
 
                         // Verificar que la carpeta exista y crearla en caso de no exista
-                        if (!file_exists($pathUploadFile)) {
-                            if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
-                                $rutaOk = false;
-                            }
-                        }
-
-                        /*** Validar creación de la carpeta***/
-                        if ($rutaOk == false) {
+                        $createDirectoryResponse = HelperBodega::createDirectory($pathUploadFile);
+                        if (!$createDirectoryResponse['status']) {
                             Yii::$app->response->statusCode = 200;
                             $response = [
-                                'message' => Yii::t('app','errorValidacion'),
-                                'data' => ['error' => [Yii::t('app','notPermissionsDirectory')]],
-                                //'data' => ['error' => ['No tiene permisos para ingresar al directorio']],
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => $createDirectoryResponse['errors'],
                                 'status' => Yii::$app->params['statusErrorValidacion'],
                             ];
                             return HelperEncryptAes::encrypt($response, true);
                         }
-                        /*** Fin Validar creación de la carpeta***/
 
                         // validar signo '/' en el numero de guia para no crear nuevos directorios
-                        $noGuia = str_replace("/", "",  $request['formValue']['numeroGuiaRadiEnvio']);
+                        $noGuia = str_replace("/", "", $request['formValue']['numeroGuiaRadiEnvio']);
 
-                        $nomArchivo = Yii::$app->params['guiaName'].$noGuia.'.'.$fileUpload->extension; //
+                        # Nombre del archivo que se esta cargando al cual se le establece un nombre estandar + id
+                        $nomArchivo = Yii::$app->params['guiaName'] . $noGuia . '.' . $fileUpload->extension;
 
-                        $path = $pathUploadFile.''.$nomArchivo;      
+                        $uploadExecute = HelperBodega::saveUploadedFile($pathUploadFile, $nomArchivo, $fileUpload);
 
-                        if(!file_exists($path)) {
-                            # Nombre del archivo que se esta cargando al cual se le establece un nombre estandar + id
-                            $uploadExecute = $fileUpload->saveAs($pathUploadFile . $nomArchivo);
+                        if (!$uploadExecute) {
+                            $errorMessage = 'Error al momento de almacenar el documento, por favor contactar al administrador del sistema';
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => [$errorMessage],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
                         }
-
                     }
 
                     $transaction = Yii::$app->db->beginTransaction(); //Inicio de la transacción
@@ -770,16 +975,23 @@ class TransaccionesController extends Controller
                     $formValue = $request['formValue'];
 
                     /*** Guardar en base de datosla info del documento ***/
-                    $model = new RadiEnvios;
+                    $model = RadiEnvios::find()->where(['idRadiRadicado' => $idRadiRadicado, 'estadoRadiEnvio' => 7])->orderBy(['idRadiEnvio' => SORT_DESC])->one();
+                    
+                    if(empty($model)){
+                        $model = new RadiEnvios;
 
-                    $model->attributes = $formValue;
-                    $model->observacionRadiEnvio =  $formValue['observacion'];
-                    $model->idRadiRadicado =  $idRadiRadicado;
-                    $model->idUser =  Yii::$app->user->identity->id;
-                    $model->rutaRadiEnvio = $path ?? null;
-                    $model->extensionRadiEnvio = $fileUpload->extension ?? null;
-                    $model->estadoRadiEnvio = Yii::$app->params['statusTodoText']['PendienteEntrega'];
-                            
+                        $model->attributes = $formValue;
+                        $model->observacionRadiEnvio =  $formValue['observacion'];
+                        $model->idRadiRadicado =  $idRadiRadicado;
+                        $model->idUser =  Yii::$app->user->identity->id;
+                        $model->rutaRadiEnvio = $path ?? null;
+                        $model->extensionRadiEnvio = $fileUpload->extension ?? null;
+                        $model->estadoRadiEnvio = CgEstados::getCodigoEstado('statusTodoText', 'PendienteEntrega');
+                    
+                    }else{
+                        $model->numeroGuiaRadiEnvio = $formValue['numeroGuiaRadiEnvio'];
+                    }
+
                     /** Procesar el errores de la fila */
                     if (!$model->save()) {
                         $transaction->rollBack();
@@ -792,6 +1004,7 @@ class TransaccionesController extends Controller
                         ];
                         return HelperEncryptAes::encrypt($response, true);
                     }
+                    
 
                     /******* Fin Consultar si es un registro nuevo o actualizable ******/
 
@@ -811,16 +1024,43 @@ class TransaccionesController extends Controller
                         . ', ' . $attributeLabels['observacionRadiEnvio'] . ': ' . $model->observacionRadiEnvio
                     ;
 
-                    /***    Log de Radicados  ***/
-                    $logAddFiling = HelperLog::logAddFiling(
-                        Yii::$app->user->identity->id, //Id user
-                        Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
-                        $model->idRadiRadicado, //Id radicado
-                        $idTransacion,
-                        Yii::$app->params['eventosLogTextRadicado']['shipping'] . ': '. $observacionAdd, //observación
-                        [],
-                        array() //No validar estos campos
-                    );
+                    if(empty($formValue['fileUpload']) && !empty($formValue['numeroGuiaRadiEnvio'])){
+                        /***    Log de Radicados  ***/
+                        $workflowResponse = $logAddFiling = HelperLog::logAddFiling(
+                            Yii::$app->user->identity->id, //Id user
+                            Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                            $model->idRadiRadicado, //Id radicado
+                            $idTransacion,
+                            Yii::$app->params['eventosLogTextRadicado']['updateShipping'] . ': '. $observacionAdd, //observación
+                            [],
+                            array() //No validar estos campos
+                        );
+                    }else{
+                        /***    Log de Radicados  ***/
+                        $workflowResponse = $logAddFiling = HelperLog::logAddFiling(
+                            Yii::$app->user->identity->id, //Id user
+                            Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                            $model->idRadiRadicado, //Id radicado
+                            $idTransacion,
+                            Yii::$app->params['eventosLogTextRadicado']['shipping'] . ': '. $observacionAdd, //observación
+                            [],
+                            array() //No validar estos campos
+                        );
+                    }
+
+                    
+                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     /***  Fin  Log de Radicados  ***/ 
 
                     /*** Validar si el archivo fué subido ***/
@@ -852,11 +1092,11 @@ class TransaccionesController extends Controller
                     //     );
                     // }
                     /***    Log de Auditoria  ***/
-
+                    $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $model->idRadiRadicado]);
                     /***  Notificacion  ***/
                     HelperNotification::addNotification(
                         Yii::$app->user->identity->id, //Id user creador
-                        $model->idRadiRadicado0->user_idTramitador, // Id user notificado
+                        $userresponsable->idUsersRadiResponsables, // Id user notificado
                         Yii::t('app','messageNotification')['shiping'], //Notificacion
                         Yii::$app->params['routesFront']['viewEnvio'], // url
                         $model->idRadiRadicado // id radicado
@@ -904,7 +1144,9 @@ class TransaccionesController extends Controller
                             break;
                             
                             default:
-                                $dataLog .= $labelModel[$key].': '.$value.', ';
+                                if(!empty($labelModel[$key])){
+                                    $dataLog .= $labelModel[$key].': '.$value.', ';
+                                }
                             break;
                         }
                     }
@@ -939,14 +1181,15 @@ class TransaccionesController extends Controller
                 $tablaRadicado = RadiRadicados::tableName() . ' AS RD';
                 $tablaUser = User::tableName() . ' AS US';
                 $tablaEnvios = RadiEnvios::tableName() . ' AS EN';
+                $tablaResponsables = RadiResponsables::tableName() . ' AS TR';
         
                 $modelRadicado = (new \yii\db\Query())
-                    ->select(['RD.idRadiRadicado', 'RD.numeroRadiRadicado','RD.user_idTramitador', 'US.email', 'EN.creacionRadiEnvio'])
+                    ->select(['RD.idRadiRadicado', 'RD.numeroRadiRadicado', 'US.email', 'EN.creacionRadiEnvio'])
                     ->from($tablaRadicado);
                     // ->innerJoin($tablaEnvios, '`en`.`idRadiRadicado` = `rd`.`idRadiRadicado`')
                     $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaEnvios, ['EN' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
-                    // ->innerJoin($tablaUser, '`us`.`id` = `rd`.`user_idTramitador`')
-                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'RD' => 'user_idTramitador']);
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaResponsables, ['RD' => 'idRadiRadicado', 'TR' => 'idRadiRadicado']);
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'TR' => 'idUsersRadiResponsables']);
                     $modelRadicado = $modelRadicado->where(['EN.idRadiEnvio' => $idRadiEnvios])
                 ->all();
 
@@ -958,30 +1201,30 @@ class TransaccionesController extends Controller
                     
                     # Iteración de la información agrupada del radicado
                     foreach($modelRadicado as $infoRadicado){
-
+                        $userres = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado["idRadiRadicado"]]);
                         # Conversión del formato de fecha
                         $fechaEvento = date("Y-m-d", strtotime($infoRadicado['creacionRadiEnvio']));
                         $fecha = HelperRadicacion::getFormatosFecha($fechaEvento);
 
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]])){
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
+                        if(isset($arrayDatos[$userres->idUsersRadiResponsables])){
+                            $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
 
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['email'] = $infoRadicado['email'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['email'] = $infoRadicado['email'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
                         }
 
                         # Se valida que la fecha no sea la mismo y solo se agregue una vez
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]]['fecha'])) {
+                        if(isset($arrayDatos[$userres->idUsersRadiResponsables]['fecha'])) {
                             
-                            if (!in_array($fecha['formatoFrontend'], $arrayDatos[$infoRadicado["user_idTramitador"]]['fecha'])) {
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['fecha'][] = $fecha['formatoFrontend'];
+                            if (!in_array($fecha['formatoFrontend'], $arrayDatos[$userres->idUsersRadiResponsables]['fecha'])) {
+                                $arrayDatos[$userres->idUsersRadiResponsables]['fecha'][] = $fecha['formatoFrontend'];
                             }
 
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['fecha'] = [$fecha['formatoFrontend']];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['fecha'] = [$fecha['formatoFrontend']];
                         }
                     }
                 }
@@ -1031,10 +1274,10 @@ class TransaccionesController extends Controller
                         $subject = Yii::t('app', 'sendFiling');
 
                         $bodyMail = 'radicacion-html';
-                        $envioCorreo = CorreoController::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                        HelperCorreoAsync::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink, null, __FUNCTION__);
                     }
-                }   
-  
+                }
+
                 /** Iteracion de mensajes de notificación para la agrupación de los mismos */
                 $message = Yii::t('app','successUpdate');
                 foreach ($arrayNotificacions as $key => $value) {
@@ -1088,6 +1331,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app','accessDenied')[1],
@@ -1098,7 +1342,6 @@ class TransaccionesController extends Controller
         }
 
     }
-
 
     /**
      *  Transaccion Correspondencia / Generar Formato Control de Envios 
@@ -1131,13 +1374,27 @@ class TransaccionesController extends Controller
                 //try {
 
                     foreach($request['ButtonSelectedData'] as $key => $radicado){
+                        $workflowValidation = HelperWorkflow::validarPasoNodoByDescripcionTransaccion($radicado['id'], 'Correspondencia Plantilla PDF');
+                        if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => $workflowValidation['workflow']['message'],                                   
+                                'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+                    }
+
+                    foreach($request['ButtonSelectedData'] as $key => $radicado){
 
                         $rutaOk = true;
                         $radiRadicados = RadiRadicados::find()->where(['idRadiRadicado' => $radicado['id']])->one();
+                        $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $radiRadicados->idRadiRadicado]);
 
                         if(isset($radiRadicados)){
 
-                            $tramitador = UserDetalles::find()->where(['idUser' => $radiRadicados->user_idTramitador])->one();
+                            $tramitador = UserDetalles::find()->where(['idUser' => $userresponsable->idUsersRadiResponsables])->one();
 
                             // Nombre completo del tramitador
                             $responsable = $tramitador->nombreUserDetalles.' '.$tramitador->apellidoUserDetalles;
@@ -1221,75 +1478,86 @@ class TransaccionesController extends Controller
                                 'DIRECCION'           => $direccion,
                                 'MUNICIPIO'           => $municipio,
                                 // 'ASUNTO'              => $radiRadicados->asuntoRadiRadicado,
-                                // 'ORIGEN'              => $dependencias->nombreGdTrdDependencia ?? Yii::t('app','depNotFound'),
-                                // 'FIRMA'               => '',
-                                'FECHA_DE_RECIBIDO'   => '', // $logRadicadosEntrega->fechaRadiLogRadicado ?? Yii::t('app','vigente'),
-                                'NO_GUIA'             => $radiEnvios->numeroGuiaRadiEnvio
-                            ];
+                            // 'ORIGEN'              => $dependencias->nombreGdTrdDependencia ?? Yii::t('app','depNotFound'),
+                            // 'FIRMA'               => '',
+                            'FECHA_DE_RECIBIDO' => '', // $logRadicadosEntrega->fechaRadiLogRadicado ?? Yii::t('app','vigente'),
+                            'NO_GUIA' => $radiEnvios->numeroGuiaRadiEnvio
+                        ];
 
-                            $dependenciaCodigo = GdTrdDependencias::findOne(['idGdTrdDependencia' => $radiRadicados->idTrdDepeUserCreador]);
-                            $pathUploadFile = Yii::getAlias('@webroot') . "/" . Yii::$app->params['routeDocuments'] . "/" .$dependenciaCodigo->codigoGdTrdDependencia.'/';
-                            $filename = 'planilla_de_correspondencia_guia_'.$radiEnvios['numeroGuiaRadiEnvio'];
+                        $dependenciaCodigo = GdTrdDependencias::findOne(['idGdTrdDependencia' => $radiRadicados->idTrdDepeUserCreador]);
+                        $pathUploadFile = Yii::$app->params['routeDocuments'] . "/" . $dependenciaCodigo->codigoGdTrdDependencia . '/';
+                        $filename = 'planilla_de_correspondencia_guia_' . $radiEnvios['numeroGuiaRadiEnvio'];
 
-                        }else{
+                    } else {
 
-                            Yii::$app->response->statusCode = 200;
-                            $response = [
-                                'message' => Yii::t('app','errorValidacion'),
-                                'data' => [],
-                                'datafile' => false,
-                                'status' => Yii::$app->params['statusErrorValidacion'],
-                            ];
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => [],
+                            'datafile' => false,
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
                             return HelperEncryptAes::encrypt($response, true);
 
                         }
 
-                    }   
-                    
-                    // Verificar que la carpeta exista y crearla en caso de no exista
-                    if (!file_exists($pathUploadFile)) {
-                        if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
-                            $rutaOk = false;
-                        }
-                    }
+                }
 
-                    /*** Validar creación de la carpeta***/
-                    if ($rutaOk == false) {
-                        Yii::$app->response->statusCode = 200;
-                        $response = [
-                            'message' => Yii::t('app','errorValidacion'),
-                            'data' => ['error' => [Yii::t('app','notPermissionsDirectory')]],
-                            'datafile' => false,
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ];
-                        return HelperEncryptAes::encrypt($response, true);
-                    }
-                    /*** Fin Validar creación de la carpeta***/
-
-                    $userAuth = UserDetalles::find()->select(['nombreUserDetalles','apellidoUserDetalles'])->where(['idUser' => Yii::$app->user->identity->id])->one();
-                    $nameUserAuth = $userAuth['nombreUserDetalles'].' '.$userAuth['apellidoUserDetalles'];
-                    PdfController::generar_pdf_formatoh('GestiondeCorrespondencia','correspondenciaView', $filename, $pathUploadFile, $datapdf, [], $nameUserAuth);
-
-                    $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'correspondenceTemplate']);
-                    $idTransacion = $modelTransacion->idCgTransaccionRadicado;
-
-                    $modelAttach = [
-                        'rutaRadiDocumento' => $pathUploadFile,
-                        'nombreRadiDocumento' => $filename.'.pdf'
+                // Verificar que la carpeta exista y crearla en caso de que no exista
+                $createDirectoryResponse = HelperBodega::createDirectory($pathUploadFile);
+                if (!$createDirectoryResponse['status']) {
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => $createDirectoryResponse['errors'],
+                        'datafile' => false,
+                        'status' => Yii::$app->params['statusErrorValidacion'],
                     ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
 
-                    $userDetalles = User::find()->where(['id' => Yii::$app->user->identity->id])->one();
-                    $emailTramitador = $userDetalles['email'];
-                    $headMailText = Yii::t('app', 'headMailTextRegistro');
-                    $textBody = Yii::t('app', 'textBodyRespuestatemplate');
-                    $bodyMail = 'radicacion-html';
-                    $objAttach = (object) $modelAttach;
-                    $subject = 'subjectResponseTemplate';
-                    $file = $pathUploadFile.$filename.'.pdf'; //ruta y nombre de la planilla
-                    $buttonDisplay = false;
+                $userAuth = UserDetalles::find()->select(['nombreUserDetalles', 'apellidoUserDetalles'])->where(['idUser' => Yii::$app->user->identity->id])->one();
+                $nameUserAuth = $userAuth['nombreUserDetalles'] . ' ' . $userAuth['apellidoUserDetalles'];
 
-                    $envioCorreo = CorreoController::addFile($emailTramitador, $headMailText, $textBody, $bodyMail, $file, $subject, $buttonDisplay);
+                $tempDirPath = Yii::getAlias('@webroot') . "/tmp_docs";
+                if (!FileHelper::createDirectory($tempDirPath, 0775, true)) {
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => ['error' => [Yii::t('app', 'notPermissionsDirectory')]],
+                        'datafile' => false,
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                $tempFileName = "TrCr_" . date('Y-m-d-h-i-s') . "_$filename";
+                $tempPath = "$tempDirPath/$tempFileName.pdf";
+                PdfController::generar_pdf_formatoh('GestiondeCorrespondencia', 'correspondenciaView', $tempFileName, $tempDirPath, $datapdf, [], $nameUserAuth);
 
+                $pdfFilename = "$filename.pdf";
+                HelperBodega::saveFile($pathUploadFile, $pdfFilename, $tempPath);
+                
+                $fileContent = file_get_contents($tempPath);
+
+                $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'correspondenceTemplate']);
+                $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+
+                $modelAttach = [
+                    'fullpath' => $tempPath,
+                    'filename' => $pdfFilename,
+                    'deleteFile' => true
+                ];
+
+                $userDetalles = User::find()->where(['id' => Yii::$app->user->identity->id])->one();
+                $emailTramitador = $userDetalles['email'];
+                $headMailText = Yii::t('app', 'headMailTextRegistro');
+                $textBody = Yii::t('app', 'textBodyRespuestatemplate');
+                $bodyMail = 'radicacion-html';
+                $objAttach = (object) $modelAttach;
+                $subject = 'subjectResponseTemplate';
+                $buttonDisplay = false;
+
+                HelperCorreoAsync::addFile($emailTramitador, $headMailText, $textBody, $bodyMail, $modelAttach, $subject, $buttonDisplay, null, __FUNCTION__);
                     
                     /***    Log de Auditoria  ***/
                     HelperLog::logAdd(
@@ -1305,7 +1573,7 @@ class TransaccionesController extends Controller
                     /***    Fin log Auditoria   ***/   
 
                     /***    Log de Radicados  ***/
-                    HelperLog::logAddFiling(
+                    $workflowResponse = HelperLog::logAddFiling(
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $radiRadicados->idRadiRadicado, //Id radicado
@@ -1314,23 +1582,35 @@ class TransaccionesController extends Controller
                         [],
                         array() //No validar estos campos
                     );
+                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     /***    Fin log Radicados   ***/ 
-
+                    $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $radiRadicados->idRadiRadicado]);
                     /***  Notificacion  ***/
                     HelperNotification::addNotification(
                         Yii::$app->user->identity->id, //Id user creador
-                        $radiRadicados->userIdTramitador['id'], // Id user notificado
-                        Yii::t('app','messageNotification')['correspondenceForm'], //Notificacion
+                        $userresponsable->idUsersRadiResponsables, // Id user notificado
+                        Yii::t('app', 'messageNotification')['correspondenceForm'], //Notificacion
                         Yii::$app->params['routesFront']['indexEnvio'], // url
                         '' // id radicado
                     );
                     /***  Fin Notificacion  ***/
 
-                    $dataFile = base64_encode(file_get_contents($objAttach->rutaRadiDocumento.$objAttach->nombreRadiDocumento));
+                    $dataFile = base64_encode($fileContent);
                     Yii::$app->response->statusCode = 200;
                     $response = [
                         'message' => Yii::t('app','successGeneratePDF'),
-                        'nombreDoc' => $objAttach->nombreRadiDocumento,
+                        'nombreDoc' => $objAttach->filename,
                         'status' => 200,
                     ];
                     $return = HelperEncryptAes::encrypt($response, true);
@@ -1352,6 +1632,7 @@ class TransaccionesController extends Controller
                 return HelperEncryptAes::encrypt($response, true);
             }
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -1394,13 +1675,27 @@ class TransaccionesController extends Controller
                 ini_set('max_execution_time', 900);
 
                 foreach($request['ButtonSelectedData'] as $key => $radicado){
+                    $workflowValidation = HelperWorkflow::validarPasoNodoByDescripcionTransaccion($radicado['id'], 'Correspondencia Plantilla Excel');
+                    if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowValidation['workflow']['message'],                                   
+                            'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                }
+
+                foreach($request['ButtonSelectedData'] as $key => $radicado){
 
                     $rutaOk = true;
                     $radiRadicados = RadiRadicados::find()->where(['idRadiRadicado' => $radicado['id']])->one();
+                    $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $radiRadicados->idRadiRadicado]);
 
                     if(isset($radiRadicados)){
 
-                        $tramitador = UserDetalles::find()->where(['idUser' => $radiRadicados->user_idTramitador])->one();
+                        $tramitador = UserDetalles::find()->where(['idUser' => $userresponsable->idUsersRadiResponsables])->one();
 
                         // Nombre completo del tramitador
                         $responsable = $tramitador->nombreUserDetalles.' '.$tramitador->apellidoUserDetalles;
@@ -1486,9 +1781,8 @@ class TransaccionesController extends Controller
                         ];
 
                         $dependenciaCodigo = GdTrdDependencias::findOne(['idGdTrdDependencia' => $radiRadicados->idTrdDepeUserCreador]);
-                        $carpetaDestino = Yii::$app->params['routeDocuments'] . "/" .$dependenciaCodigo->codigoGdTrdDependencia;
-                        $pathUploadFile = Yii::getAlias('@webroot') . "/" .$carpetaDestino.'/';
-                        $filename = 'planilla_de_correspondencia_guia_'.$radiEnvios['numeroGuiaRadiEnvio'];
+                        $pathUploadFile = Yii::$app->params['routeDocuments'] . "/" . $dependenciaCodigo->codigoGdTrdDependencia;
+                        $filename = 'planilla_de_correspondencia_guia_' . $radiEnvios['numeroGuiaRadiEnvio'];
 
                     }else{
 
@@ -1503,26 +1797,19 @@ class TransaccionesController extends Controller
                     }
 
                 }
-                    
-                // Verificar que la carpeta exista y crearla en caso de no exista
-                if (!file_exists($pathUploadFile)) {
-                    if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
-                        $rutaOk = false;
-                    }
-                }
 
-                /*** Validar creación de la carpeta***/
-                if ($rutaOk == false) {
+                // Verificar que la carpeta exista y crearla en caso de que no exista
+                $createDirectoryResponse = HelperBodega::createDirectory($pathUploadFile);
+                if (!$createDirectoryResponse['status']) {
                     Yii::$app->response->statusCode = 200;
                     $response = [
-                        'message' => Yii::t('app','errorValidacion'),
-                        'data' => ['error' => [Yii::t('app','notPermissionsDirectory')]],
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => $createDirectoryResponse['errors'],
                         'datafile' => false,
                         'status' => Yii::$app->params['statusErrorValidacion'],
                     ];
                     return HelperEncryptAes::encrypt($response, true);
                 }
-                /*** Fin Validar creación de la carpeta***/
 
                 $userAuth = UserDetalles::find()->select(['nombreUserDetalles','apellidoUserDetalles'])->where(['idUser' => Yii::$app->user->identity->id])->one();
                 
@@ -1530,15 +1817,19 @@ class TransaccionesController extends Controller
 
                 $fileName = 'planilla_de_correspondencia.xlsx';
 
-                // PdfController::generar_pdf_formatoh('GestiondeCorrespondencia','correspondenciaView', $filename, $pathUploadFile, $datapdf, [], $nameUserAuth);
-
-                $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'correspondenceTemplate']);
+                $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'correspondenceTemplate']);
                 $idTransacion = $modelTransacion->idCgTransaccionRadicado;
 
                 # Estructura y generación del excel
                 $sheets = HelperLoads::getEstructureCorrespondenceTemplateExcel($datapdf, $nameUserAuth);
-                $generate = HelperGenerateExcel::generarExcelV2($carpetaDestino, $fileName, $sheets, true);
-                
+
+                $carpetaTemp = "tmp_docs";
+                $tempFileName = "TrCr_" . date('Y-m-d-h-i-s') . "_$fileName";
+                $generate = HelperGenerateExcel::generarExcelV2($carpetaTemp, $tempFileName, $sheets, true);
+
+                $routeDocument = $generate['rutaDocumento'];
+                HelperBodega::saveFile($pathUploadFile, $fileName, $routeDocument);
+
                 /***    Log de Auditoria  ***/
                 HelperLog::logAdd(
                     false,
@@ -1553,7 +1844,7 @@ class TransaccionesController extends Controller
                 /***    Fin log Auditoria   ***/   
 
                 /***    Log de Radicados  ***/
-                HelperLog::logAddFiling(
+                $workflowResponse = HelperLog::logAddFiling(
                     Yii::$app->user->identity->id, //Id user
                     Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                     $radiRadicados->idRadiRadicado, //Id radicado
@@ -1562,36 +1853,49 @@ class TransaccionesController extends Controller
                     [],
                     array() //No validar estos campos
                 );
+
+                 if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => $workflowResponse['workflow']['message'],
+                        'data'    => ['error' => $workflowResponse['workflow']['message']],
+                        'status'  => Yii::$app->params['statusErrorValidacion']
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
                 /***    Fin log Radicados   ***/ 
 
+                $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $radiRadicados->idRadiRadicado]);
                 /***  Notificacion  ***/
                 HelperNotification::addNotification(
                     Yii::$app->user->identity->id, //Id user creador
-                    $radiRadicados->userIdTramitador['id'], // Id user notificado
-                    Yii::t('app','messageNotification')['correspondenceForm'], //Notificacion
+                    $userresponsable->idUsersRadiResponsables, // Id user notificado
+                    Yii::t('app', 'messageNotification')['correspondenceForm'], //Notificacion
                     Yii::$app->params['routesFront']['indexEnvio'], // url
                     '' // id radicado
                 );
                 /***  Fin Notificacion  ***/
 
-                $routeDocument = $generate['rutaDocumento'];
-
                 /* Enviar archivo en base 64 como respuesta de la petición **/
-                if($generate['status'] && file_exists($routeDocument)){
-
+                if ($generate['status'] && file_exists($routeDocument)) {
                     $dataFile = base64_encode(file_get_contents($routeDocument));
+                    unlink($routeDocument);
+
                     Yii::$app->response->statusCode = 200;
                     $response = [
-                        'message' => Yii::t('app','successGeneratePDF'),
+                        'message' => Yii::t('app', 'successGeneratePDF'),
                         'nombreDoc' => $fileName,
                         'status' => 200,
                     ];
+
                     $return = HelperEncryptAes::encrypt($response, true);
+
                     // Anexando el archivo por fuera de la cadena encriptada para que no sea tan pesada la respuesta del servicio
                     $return['datafile'] = $dataFile;
-
                     return $return;
-
                 } else {
                     Yii::$app->response->statusCode = 200;
                     $response = [
@@ -1619,6 +1923,7 @@ class TransaccionesController extends Controller
                 return HelperEncryptAes::encrypt($response, true);
             }
          } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -1630,12 +1935,12 @@ class TransaccionesController extends Controller
         }
     }
 
-
     /**
      *  Transaccion Correspondencia / Devolucion del envío de correspondencia (Devolución)
      *  @param array $request
      */
-    public function actionReturnDelivery(){ 
+    public function actionReturnDelivery()
+    { 
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
@@ -1675,6 +1980,20 @@ class TransaccionesController extends Controller
                 $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'returnDelivery']);
                 $idTransacion = $modelTransacion->idCgTransaccionRadicado;
 
+                foreach($request['ButtonSelectedData'] as $key => $radicado){
+                    $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($radicado['id'], $idTransacion);
+                    if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowValidation['workflow']['message'],                                   
+                            'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                }
+                
+
                 # Actualizacion de los radicados con el nuevo estado y observacion.
                 foreach ($request['ButtonSelectedData'] as $infoRadicado) {
                     
@@ -1693,7 +2012,7 @@ class TransaccionesController extends Controller
                     /** Validar si el radicado está finalizado y retornar como un error, pero continuando con el proceso */
                     $modelRadiRadicados = RadiRadicados::find()->select(['numeroRadiRadicado','estadoRadiRadicado'])->where(['idRadiRadicado' => $id])->one();
 
-                    if ($modelRadiRadicados->estadoRadiRadicado == Yii::$app->params['statusTodoText']['Finalizado']) {
+                    if ($modelRadiRadicados->estadoRadiRadicado == CgEstados::getCodigoEstado('statusTodoText', 'finalizado')) {
                         // Se retorna el estado de cada registro
                         $dataResponse[] = array(
                             'id' => $id,
@@ -1725,7 +2044,7 @@ class TransaccionesController extends Controller
                     }
 
                     $modelRadiEnvios->observacionRadiEnvio = $observacion;
-                    $modelRadiEnvios->estadoRadiEnvio = Yii::$app->params['statusTodoText']['Devuelto'];
+                    $modelRadiEnvios->estadoRadiEnvio = CgEstados::getCodigoEstado('statusTodoText', 'Devuelto');
 
                     # Se agrupa todos los radicados seleccionados
                     $idRadiEnvios[] = $modelRadiEnvios->idRadiEnvio;                   
@@ -1795,7 +2114,7 @@ class TransaccionesController extends Controller
                     /***    Fin log Auditoria   ***/                   
 
                     /***    Log de Radicados  ***/
-                    HelperLog::logAddFiling(
+                    $workflowResponse = HelperLog::logAddFiling(
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $modelRadiEnvios->idRadiRadicado, //Id radicado
@@ -1804,13 +2123,25 @@ class TransaccionesController extends Controller
                         $modelRadiEnvios,
                         array() //No validar estos campos
                     );
+                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     /***    Fin log Radicados   ***/ 
-
+                    $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $modelRadiEnvios->idRadiRadicado]);
                     /***  Notificacion  ***/
                     HelperNotification::addNotification(
                         Yii::$app->user->identity->id, //Id user creador
-                        $modelRadiEnvios->idRadiRadicado0->user_idTramitador, // Id user notificado
-                        Yii::t('app','messageNotification')['returnsDelivery'].$modelRadiEnvios->idRadiRadicado0->numeroRadiRadicado, //Notificacion
+                        $userresponsable->idUsersRadiResponsables, // Id user notificado
+                        Yii::t('app', 'messageNotification')['returnsDelivery'] . $modelRadiEnvios->idRadiRadicado0->numeroRadiRadicado, //Notificacion
                         Yii::$app->params['routesFront']['viewEnvio'], // url
                         $modelRadiEnvios->idRadiRadicado // id radicado
                     );
@@ -1835,15 +2166,15 @@ class TransaccionesController extends Controller
                 $tablaUser = User::tableName() . ' AS US';
                 $tablaEnvios = RadiEnvios::tableName() . ' AS EN';
                 $tablaProveedor = CgProveedores::tableName() . ' AS PR';
+                $tablaResponsables = RadiResponsables::tableName() . ' AS TR';
         
                 $modelRadicado = (new \yii\db\Query())
-                    ->select(['RD.idRadiRadicado' ,'RD.numeroRadiRadicado','RD.user_idTramitador', 'US.email','PR.nombreCgProveedor'])
+                    ->select(['RD.idRadiRadicado' ,'RD.numeroRadiRadicado', 'US.email','PR.nombreCgProveedor'])
                     ->from($tablaRadicado);
                     // ->innerJoin($tablaEnvios, '`en`.`idRadiRadicado` = `rd`.`idRadiRadicado`')
                     $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaEnvios, ['EN' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
-                    // ->innerJoin($tablaUser, '`us`.`id` = `rd`.`user_idTramitador`');
-                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'RD' => 'user_idTramitador']);
-                    // ->innerJoin($tablaProveedor, '`pr`.`idCgProveedor` = `en`.`idCgProveedores`')
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaResponsables, ['RD' => 'idRadiRadicado', 'TR' => 'idRadiRadicado']);
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'TR' => 'idUsersRadiResponsables']);
                     $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaProveedor, ['PR' => 'idCgProveedor', 'EN' => 'idCgProveedores']);
                     $modelRadicado = $modelRadicado->where(['EN.idRadiEnvio' => $idRadiEnvios])
                 ->all();
@@ -1854,26 +2185,26 @@ class TransaccionesController extends Controller
                     
                     # Iteración de la información agrupada del radicado
                     foreach($modelRadicado as $infoRadicado){
-                        
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]])){
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['idRadicados'][] = $infoRadicado['idRadiRadicado'];
+                        $userres = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado["idRadiRadicado"]]);
+                        if(isset($arrayDatos[$userres->idUsersRadiResponsables])){
+                            $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['idRadicados'][] = $infoRadicado['idRadiRadicado'];
 
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['email'] = $infoRadicado['email'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['idRadicados'][] = $infoRadicado['idRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['email'] = $infoRadicado['email'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['idRadicados'][] = $infoRadicado['idRadiRadicado'];
                         }
 
                         # Se valida que el proveedor no sea el mismo y solo se agregue una vez
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]]['proveedor'])) {
+                        if(isset($arrayDatos[$userres->idUsersRadiResponsables]['proveedor'])) {
                             
-                            if (!in_array($infoRadicado['nombreCgProveedor'], $arrayDatos[$infoRadicado["user_idTramitador"]]['proveedor'])) {
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['proveedor'][] = $infoRadicado['nombreCgProveedor'];
+                            if (!in_array($infoRadicado['nombreCgProveedor'], $arrayDatos[$userres->idUsersRadiResponsables]['proveedor'])) {
+                                $arrayDatos[$userres->idUsersRadiResponsables]['proveedor'][] = $infoRadicado['nombreCgProveedor'];
                             }
 
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['proveedor'] = [$infoRadicado['nombreCgProveedor']];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['proveedor'] = [$infoRadicado['nombreCgProveedor']];
                         }
                     }
                 }
@@ -1924,9 +2255,9 @@ class TransaccionesController extends Controller
                         $subject = Yii::t('app', 'subjectReturnDelivery');
                         $bodyMail = 'radicacion-html';
 
-                        $envioCorreo = CorreoController::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                        HelperCorreoAsync::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink, null, __FUNCTION__);
                     }
-                }              
+                }
 
 
                 # Evaluar respuesta de datos guardados #
@@ -2014,6 +2345,7 @@ class TransaccionesController extends Controller
             }
             
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -2025,12 +2357,12 @@ class TransaccionesController extends Controller
 
     }
 
-
     /**
      *  Transaccion Correspondencia / Devolucion del envío de correspondencia (Entrega)
      *  @param array $request
      */
-    public function actionDelivered(){
+    public function actionDelivered()
+    {
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
@@ -2065,6 +2397,19 @@ class TransaccionesController extends Controller
 
                 $arrayNotificacions = [];
 
+                foreach($request['ButtonSelectedData'] as $key => $radicado){
+                    $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($radicado['id'], $idTransacion);
+                    if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowValidation['workflow']['message'],                                   
+                            'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                }
+
                 # Actualizacion de los radicados con el nuevo estado y observacion.
                 foreach ($request['ButtonSelectedData'] as $key => $infoRadicado) {
                     
@@ -2076,7 +2421,7 @@ class TransaccionesController extends Controller
 
                     /** Validar si el radicado está finalizado y retornar como un error, pero continuando con el proceso */
                     $modelRadiRadicados = RadiRadicados::find()->select(['numeroRadiRadicado','estadoRadiRadicado'])->where(['idRadiRadicado' => $id])->one();
-                    if ($modelRadiRadicados->estadoRadiRadicado == Yii::$app->params['statusTodoText']['Finalizado']) {
+                    if ($modelRadiRadicados->estadoRadiRadicado == CgEstados::getCodigoEstado('statusTodoText', 'finalizado')) {
                         // Se retorna el estado de cada registro
                         $dataResponse[] = array(
                             'id' => $id,
@@ -2105,7 +2450,7 @@ class TransaccionesController extends Controller
                         }
                     }
 
-                    $modelRadiEnvios->estadoRadiEnvio = Yii::$app->params['statusTodoText']['Entregado'];
+                    $modelRadiEnvios->estadoRadiEnvio = CgEstados::getCodigoEstado('statusTodoText', 'Entregado');
 
                     // Recore la nueva información del estado
                     foreach ($modelRadiEnvios as $key => $value) {
@@ -2134,7 +2479,7 @@ class TransaccionesController extends Controller
                     /***    Fin log Auditoria   ***/   
 
                     /***    Log de Radicados  ***/
-                    $logAddFiling = HelperLog::logAddFiling(
+                    $workflowResponse =  HelperLog::logAddFiling(
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $modelRadiEnvios->idRadiRadicado, //Id radicado
@@ -2143,6 +2488,18 @@ class TransaccionesController extends Controller
                         $modelRadiEnvios,
                         array() //No validar estos campos
                     );
+                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     /***    Fin log Radicados   ***/
 
                     if (!$modelRadiEnvios->save()) {
@@ -2177,14 +2534,15 @@ class TransaccionesController extends Controller
                 $tablaUser = User::tableName() . ' AS US';
                 $tablaEnvios = RadiEnvios::tableName() . ' AS EN';
                 $tablaServicio = CgEnvioServicios::tableName() . ' AS SER';
+                $tablaResponsables = RadiResponsables::tableName() . ' AS TR';
         
                 $modelRadicado = (new \yii\db\Query())
-                    ->select(['RD.idRadiRadicado', 'RD.numeroRadiRadicado','RD.user_idTramitador', 'US.email','SER.nombreCgEnvioServicio','EN.numeroGuiaRadiEnvio','EN.creacionRadiEnvio'])
+                    ->select(['RD.idRadiRadicado', 'RD.numeroRadiRadicado', 'US.email','SER.nombreCgEnvioServicio','EN.numeroGuiaRadiEnvio','EN.creacionRadiEnvio'])
                     ->from($tablaRadicado);
                     // ->innerJoin($tablaEnvios, '`en`.`idRadiRadicado` = `rd`.`idRadiRadicado`')
                     $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaEnvios, ['EN' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
-                    // ->innerJoin($tablaUser, '`us`.`id` = `rd`.`user_idTramitador`')
-                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'RD' => 'user_idTramitador']);
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaResponsables, ['RD' => 'idRadiRadicado', 'TR' => 'idRadiRadicado']);
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'TR' => 'idUsersRadiResponsables']);
                     // ->innerJoin($tablaServicio, '`ser`.`idCgEnvioServicio` = `en`.`idCgEnvioServicio`')
                     $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaServicio, ['SER' => 'idCgEnvioServicio', 'EN' => 'idCgEnvioServicio']);
                     $modelRadicado = $modelRadicado->where(['EN.idRadiEnvio' => $idRadiEnvios])
@@ -2196,48 +2554,48 @@ class TransaccionesController extends Controller
                     
                     # Iteración de la información agrupada del radicado
                     foreach($modelRadicado as $infoRadicado) {
-
+                        $userres = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado["idRadiRadicado"]]);
                         # Conversión del formato de fecha
                         $fechaEvento = date("Y-m-d", strtotime($infoRadicado['creacionRadiEnvio']));
                         $fecha = HelperRadicacion::getFormatosFecha($fechaEvento);
                         
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]])){
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
+                        if(isset($arrayDatos[$userres->idUsersRadiResponsables])){
+                            $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['email'] = $infoRadicado['email'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['email'] = $infoRadicado['email'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
                         }
 
                         # Validación para agregar un nombre de servicio sin repetirse
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]]['servicio'])){
+                        if(isset($arrayDatos[$userres->idUsersRadiResponsables]['servicio'])){
 
-                            if(!in_array($infoRadicado['nombreCgEnvioServicio'], $arrayDatos[$infoRadicado["user_idTramitador"]]['servicio'] ))
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['servicio'][] = $infoRadicado['nombreCgEnvioServicio'];                        
+                            if(!in_array($infoRadicado['nombreCgEnvioServicio'], $arrayDatos[$userres->idUsersRadiResponsables]['servicio'] ))
+                                $arrayDatos[$userres->idUsersRadiResponsables]['servicio'][] = $infoRadicado['nombreCgEnvioServicio'];                        
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['servicio'][] = $infoRadicado['nombreCgEnvioServicio']; 
+                            $arrayDatos[$userres->idUsersRadiResponsables]['servicio'][] = $infoRadicado['nombreCgEnvioServicio']; 
                         }
 
                         # Validación para agregar una fecha creación sin repetirse
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]]['fecha'])){
+                        if(isset($arrayDatos[$userres->idUsersRadiResponsables]['fecha'])){
 
-                            if(!in_array($fecha['formatoFrontend'], $arrayDatos[$infoRadicado["user_idTramitador"]]['fecha'] ))
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['fecha'][] = $fecha['formatoFrontend'];
+                            if(!in_array($fecha['formatoFrontend'], $arrayDatos[$userres->idUsersRadiResponsables]['fecha'] ))
+                                $arrayDatos[$userres->idUsersRadiResponsables]['fecha'][] = $fecha['formatoFrontend'];
                             
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['fecha'][] = $fecha['formatoFrontend']; 
+                            $arrayDatos[$userres->idUsersRadiResponsables]['fecha'][] = $fecha['formatoFrontend']; 
                         }
 
 
                         # Validación para agregar número guia sin repetirse
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]]['guia'])){
+                        if(isset($arrayDatos[$userres->idUsersRadiResponsables]['guia'])){
 
-                            if(!in_array($infoRadicado['numeroGuiaRadiEnvio'], $arrayDatos[$infoRadicado["user_idTramitador"]]['guia'] ))
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['guia'][] = $infoRadicado['numeroGuiaRadiEnvio'];
+                            if(!in_array($infoRadicado['numeroGuiaRadiEnvio'], $arrayDatos[$userres->idUsersRadiResponsables]['guia'] ))
+                                $arrayDatos[$userres->idUsersRadiResponsables]['guia'][] = $infoRadicado['numeroGuiaRadiEnvio'];
                             
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['guia'][] = $infoRadicado['numeroGuiaRadiEnvio']; 
+                            $arrayDatos[$userres->idUsersRadiResponsables]['guia'][] = $infoRadicado['numeroGuiaRadiEnvio']; 
                         }
                         
                     }
@@ -2281,14 +2639,14 @@ class TransaccionesController extends Controller
                             'numGuia' => $numGuia,
                             'servi'   => $servicios,
                             'fecha'   => $fechas
-                        ]);                        
+                        ]);
 
                         $subject = Yii::t('app', 'subjectDelivery');
-                        $bodyMail = 'radicacion-html';                    
+                        $bodyMail = 'radicacion-html';
 
-                        $envioCorreo = CorreoController::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-                    } 
-                    # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos    
+                        HelperCorreoAsync::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink, null, __FUNCTION__);
+                    }
+                    # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos
                 }
 
                 $transaction->commit();
@@ -2344,7 +2702,7 @@ class TransaccionesController extends Controller
                     'message' => Yii::t('app','successUpdate'),
                     'notificacion' => $notificacion ?? [],
                     'data' => $dataResponse ?? false,
-                    'logAddFiling' => $logAddFiling,
+                    'logAddFiling' => $logAddFiling ?? false,
                     'status' => 200,
                 ];
                 return HelperEncryptAes::encrypt($response, true);
@@ -2361,6 +2719,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -2374,13 +2733,12 @@ class TransaccionesController extends Controller
 
     /**
      *  validacion para la seleccion de multiples radicados que todos pertenezcan al mismo cliente.
-     *  
      *  Transaccion Correspondencia/Envio de Documentos
-     * 
      * @param array $id_radicados
      * @return boolean validatecliente 
      */
-    public function actionValidarCliente(){
+    public function actionValidarCliente()
+    {
 
         $jsonSend = Yii::$app->request->post('jsonSend');
 
@@ -2455,10 +2813,8 @@ class TransaccionesController extends Controller
       
     }
 
-
     /**
      *  Carga la lista de regionales de Transaccion Correspondencia/Envio de Documentos
-     * 
      * @return array dataCgRegionales 
      */
     public function actionIndexGeneralFilingLists()
@@ -2466,7 +2822,7 @@ class TransaccionesController extends Controller
 
         $dataCgRegionales = [];
 
-        $modelCgRegionales  = CgRegionales::find()->where(['estadoCgRegional' => Yii::$app->params['statusTodoText']['Activo']])->all();
+        $modelCgRegionales  = CgRegionales::find()->where(['estadoCgRegional' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
 
         foreach ($modelCgRegionales as $row) {
 
@@ -2480,6 +2836,34 @@ class TransaccionesController extends Controller
         $response = [
             'message' => 'Ok',
             'dataCgRegionales' => $dataCgRegionales, // Tipos de medios de Recepcion
+            'status' => 200,
+        ];
+        return HelperEncryptAes::encrypt($response, true);
+    }
+
+    /**
+     *  Carga la lista de CgEntidadesTrasladoRadicado de Transaccion traslado por competencia
+     * @return array dataCgTrasladoCompetenciaRadicado 
+     */
+    public function actionIndexTrasladoCompetenciaLists()
+    {
+
+        $dataCgEntidadesTrasladoRadicados = [];
+
+        $modelCgEntidadesTrasladoRadicados  = CgEntidadesTrasladoRadicado::find()->where(['estadoCgEntidadesTrasladoRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->orderBy(['nombreEntidad' => 'SORT_DESC'])->all();
+
+        foreach ($modelCgEntidadesTrasladoRadicados as $row => $valor) {
+
+            $dataCgEntidadesTrasladoRadicados[] = array(
+                "id" => (int) $valor['idCgEntidadestrasladoRadicado'],
+                "val" => $valor['nombreEntidad'],
+            );
+        }
+
+        Yii::$app->response->statusCode = 200;
+        $response = [
+            'message' => 'Ok',
+            'dataCgTrasladoCompetenciaRadicado' => $dataCgEntidadesTrasladoRadicados, // Tipos de medios de Recepcion
             'status' => 200,
         ];
         return HelperEncryptAes::encrypt($response, true);
@@ -2519,7 +2903,7 @@ class TransaccionesController extends Controller
                 // ->innerJoin('cgProveedoresRegional', '`cgProveedoresRegional`.`idCgProveedor` = `cgProveedores`.`idCgProveedor`')
                 $CgProveedor = HelperQueryDb::getQuery('innerJoin', $CgProveedor, 'cgProveedoresRegional', ['cgProveedoresRegional' => 'idCgProveedor', 'cgProveedores' => 'idCgProveedor']);
                 $CgProveedor = $CgProveedor->where(['cgProveedoresRegional.idCgRegional' =>  $request['idCgRegional'] ?? 0])
-                ->andWhere(['cgProveedores.estadoCgProveedor' => Yii::$app->params['statusTodoText']['Activo']])->all();
+                ->andWhere(['cgProveedores.estadoCgProveedor' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
 
                 foreach ($CgProveedor as $row) {
                     $dataCgProveedor[] = array(
@@ -2532,7 +2916,7 @@ class TransaccionesController extends Controller
                 // ->innerJoin('cgProveedoresServicios', '`cgProveedoresServicios`.`idCgEnvioServicios` = `cgEnvioServicios`.`idCgEnvioServicio`')
                 $CgEnvioServicio = HelperQueryDb::getQuery('innerJoin', $CgEnvioServicio, 'cgProveedoresServicios', ['cgProveedoresServicios' => 'idCgEnvioServicios', 'cgEnvioServicios' => 'idCgEnvioServicio']);
                 $CgEnvioServicio = $CgEnvioServicio->where(['cgProveedoresServicios.idCgProveedor' =>  $request['idCgProveedores'] ?? 0])
-                ->andWhere(['cgEnvioServicios.estadoCgEnvioServicio' => Yii::$app->params['statusTodoText']['Activo']])->all();
+                ->andWhere(['cgEnvioServicios.estadoCgEnvioServicio' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
 
                 foreach ($CgEnvioServicio as $row) {
                     $dataCgEnvioServicio[] = array(
@@ -2579,8 +2963,8 @@ class TransaccionesController extends Controller
             $jsonSend = Yii::$app->request->post('jsonSend');
 
             // Valida el valor de la transacción correspondiente al envio de la respuesta
-            $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'sendMail']);
-
+            $modelTransaccion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'sendMail']);
+            $idTransaccion = $modelTransaccion->idCgTransaccionRadicado;
             if (!empty($jsonSend)) {
                 //*** Inicio desencriptación POST ***//
                 $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
@@ -2625,6 +3009,12 @@ class TransaccionesController extends Controller
                 }
             }
 
+            if($request['emails'] && count($request['emails']) > 0) {
+                foreach($request['emails'] as $infoEmails) {
+                    $correoElectronicoCliente[] = $infoEmails;
+                }
+            }
+
             if(count($userExternos) > 0) {
                 $modelClientes = Clientes::find()->where(['IN', 'idCliente', $userExternos])->all();
                 foreach($modelClientes as $modelCliente) {
@@ -2637,6 +3027,26 @@ class TransaccionesController extends Controller
                 foreach($modelUsers as $modelUser) {
                     $correoElectronicoCliente[] = $modelUser->email;
                 }
+            }
+
+            foreach($request['dataSend'] as $rowRadicado){
+                $radicado = $rowRadicado['id'];
+
+                $wfWorkflowRadicado = WfWorkflowRadicado::findOne(['idRadiRadicado' => $radicado]);
+                if($wfWorkflowRadicado){
+
+                    $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($radicado, $idTransaccion);
+                    if(isset($workflowValidation['workflow']) && !empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowValidation['workflow']['message'],                                   
+                            'data' => ['error' => [ $workflowValidation['workflow']['message'] . ' prueba']],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                }
+                
             }
 
             foreach ($request['dataSend'] as $rowRadicado) {
@@ -2715,7 +3125,10 @@ class TransaccionesController extends Controller
                         // Si el remitente es igual al usuario anonimo quiere decir que se debe consultar el detalle de al pqrs
                         if($dataRemitente->idRadiPersona == Yii::$app->params['idRemitenteAnonimo']){
                             $radiDetallePqrAnonimo = RadiDetallePqrsAnonimo::findOne(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
+                            if(isset($radiDetallePqrAnonimo->emailRadiDetallePqrsAnonimo)){
                             $modelRemitente->correoElectronicoCliente = $radiDetallePqrAnonimo->emailRadiDetallePqrsAnonimo;
+                            }
+
                         }
 
                         $correoElectronicoCliente[] = $modelRemitente->correoElectronicoCliente;
@@ -2726,8 +3139,6 @@ class TransaccionesController extends Controller
                     }
 
                 }
-                
-                $emailCliente = implode (", ", $correoElectronicoCliente);
 
                 // Se deben enviar todos los anexos seleccionados, mas los documentos principales que esten firmados
                 $idsDocuSelected = [];
@@ -2737,69 +3148,127 @@ class TransaccionesController extends Controller
 
                 $arrayDocumentos = [];
 
+                $modelDocumentosPrincipales = RadiDocumentosPrincipales::find()->select(['rutaRadiDocumentoPrincipal'])
+                    ->where(['idRadiRadicado' => $id])
+                    ->andWhere(['or',
+                        ['estadoRadiDocumentoPrincipal' => CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado')],
+                        ['estadoRadiDocumentoPrincipal' => CgEstados::getCodigoEstado('statusDocsPrincipales', 'FirmadoFisicamente')],
+                        ['estadoRadiDocumentoPrincipal' => CgEstados::getCodigoEstado('statusDocsPrincipales', 'firmadoDigitalmente')]
+                    ])
+                    ->orderBy(['idradiDocumentoPrincipal' => SORT_DESC])
+                ->all();
+
+                foreach ($modelDocumentosPrincipales as $key => $rowDocumento) {
+
+                    // Para obtener solamente el ultimo documento asociado como documento firmado en el radicado
+                    if ($key == 0) {
+                        $arrayDocumentos[] = $rowDocumento['rutaRadiDocumentoPrincipal'];
+                    }
+                }
+
                 $modelDocumentos = RadiDocumentos::find()->select(['rutaRadiDocumento','nombreRadiDocumento'])
                     ->where(['idRadiRadicado' => $id])
                     ->andWhere(['IN', 'idRadiDocumento', $idsDocuSelected])
                     ->all();
                 foreach ($modelDocumentos as $rowDocumento) {
-                    $arrayDocumentos[] = $rowDocumento['rutaRadiDocumento'] . $rowDocumento['nombreRadiDocumento'];
-                }
-
-                $modelDocumentosPrincipales = RadiDocumentosPrincipales::find()->select(['rutaRadiDocumentoPrincipal'])
-                    ->where(['idRadiRadicado' => $id])
-                    ->andWhere(['or',
-                        ['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['Firmado']],
-                        ['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['FirmadoFisicamente']],
-                        ['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['firmadoDigitalmente']]
-                    ])
-                    ->orderBy(['idradiDocumentoPrincipal' => SORT_DESC])
-                ->all();
-                foreach ($modelDocumentosPrincipales as $key => $rowDocumento) {
-
-                    // Para obtener solamente el ultimo documento asociado como documento firmado en el radicado
-                    if($key == 0){
-                        $arrayDocumentos[] = $rowDocumento['rutaRadiDocumentoPrincipal'];
-                    }
-                    
-                }
-                
-                /** Validar los documentos que existen en la bodega para evitar error 500 */
-                $arrayDocumentosExist = [];
-                foreach ($arrayDocumentos as $rowDocumento) {
-                    if (file_exists($rowDocumento)) {
-                        $arrayDocumentosExist[] = $rowDocumento;
-                    }
+                    $arrayDocumentos[] = $rowDocumento['rutaRadiDocumento'] . '/' . $rowDocumento['nombreRadiDocumento'];
                 }
 
                 if (!is_null($modelRadicado)) {
 
-                    # Obtiene la cantidad actual del radicado
-                    $conteo = $modelRadicado->cantidadCorreosRadicado;
-                    
+                    /** Validar los documentos que existen en la bodega para evitar error 500 */
+                    $arrayDocumentosExist = [];
+
+                    $tempFolderPath = HelperTempDocs::getTempPath('TrCr', 'send_reply_mail');
+                    if ($tempFolderPath === false || !FileHelper::createDirectory($tempFolderPath, 0775, true)) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => ['error' => [Yii::t('app', 'noPermissionsToAccessDirectory')]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+
+                    foreach ($arrayDocumentos as $rowDocumento) {
+                        $filename = basename($rowDocumento);
+                        $tempFilePath = "$tempFolderPath/$filename";
+                        $downloadResponse = HelperBodega::downloadToFile(dirname($rowDocumento), $filename, $tempFilePath);
+
+                        if ($downloadResponse['status']) {
+                            $arrayDocumentosExist[] = $tempFilePath;
+                        }
+                    }
+
                     if (filter_var_array($correoElectronicoCliente, FILTER_VALIDATE_EMAIL)) {
                         // Envia la notificación de correo electronico al usuario de tramitar
                         $headMailText = Yii::t('app', 'headMailTextReplyMail');
-                        $textBody = Yii::t('app', 'textBodyRespuestaRadicado') . $numeroRadicadoParaEnvio . Yii::t('app', 'textBodyRespuestaRadicado1'). Yii::$app->params['cliente'] . Yii::t('app', 'textBodyRespuestaRadicado2');
+                        $configNombreCliente = ngConfigs::findOne(['name' => 'ConfigNombreCliente'])->value;
+
+                        if (!empty($request['sendMail']['htmlContent'])) {
+                            $textBody = $request['sendMail']['htmlContent'];
+                        } else {
+                            $textBody = Yii::t('app', 'textBodyRespuestaRadicado') . $numeroRadicadoParaEnvio . Yii::t('app', 'textBodyRespuestaRadicado1') . $configNombreCliente . Yii::t('app', 'textBodyRespuestaRadicado2');
+                        }
+
+                        if (!empty($request['sendMail']['subjectEmail'])) {
+                            $subject = $request['sendMail']['subjectEmail'];
+                        } else {
+                            $subject = 'subjectReplyMail';
+                        }
+
                         $bodyMail = 'radicacion-html';
-                        $subject = 'subjectReplyMail';
 
                         $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($modelRadicado->idRadiRadicado));
 
-                        foreach($correoElectronicoCliente as $email){
+                        $emailClienteEnviados = [];
+                        foreach ($correoElectronicoCliente as $email) {
                             if (Yii::$app->params['radiSendReplyEMail'] != '') {
                                 $to = [$email, Yii::$app->params['radiSendReplyEMail']];
                             } else {
                                 $to = $email;
                             }
-                            $envioCorreo = CorreoController::envioAdjuntos($to, $headMailText, $textBody, $bodyMail, $arrayDocumentosExist, $dataBase64Params, $subject, 'buttonLinkRadicado', false);
+
+                            $envioCorreo = HelperCorreo::envioAdjuntos($to, $headMailText, $textBody, $bodyMail, $arrayDocumentosExist, $dataBase64Params, $subject, 'buttonLinkRadicado', false);
+
+                            if ($envioCorreo['status']) {
+                                $emailClienteEnviados[] = $email;
+
+                                # Se actualiza la cantidad de envio de correo
+                                $modelRadicado->cantidadCorreosRadicado++;
+                            } else {
+                                $emailNoEnviados[] = $email;
+                            }
                         }
 
-                        if ($envioCorreo['status'] == true) {
+                        if (count($emailClienteEnviados) > 0) {
+                            $logEmails = implode(", ", $emailClienteEnviados);
 
-                            # Se actualiza la cantidad de envio de correo
-                            $modelRadicado->cantidadCorreosRadicado = $conteo + 1;
-                            
-                            if($modelRadicado->save()){
+                            if ($modelRadicado->save()) {
+
+                                /***    Log de Radicados  ***/
+                                $workflowResponse = HelperLog::logAddFiling(
+                                    Yii::$app->user->identity->id, //Id user
+                                    Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                    $modelRadicado->idRadiRadicado, //Id radicado
+                                    $idTransaccion,
+                                    Yii::$app->params['eventosLogTextRadicado']['sendMail'] . ' ' . $logEmails, //observación
+                                    $modelRadicado,
+                                    array() //No validar estos campos
+                                );
+
+                                if (is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true) {
+                                    if (!empty($transaction)) {
+                                        $transaction->rollBack();
+                                    }
+                                    Yii::$app->response->statusCode = 200;
+                                    $response = [
+                                        'message' => $workflowResponse['workflow']['message'] . ' mensaje insercion',
+                                        'data' => ['error' => $workflowResponse['workflow']['message'] . ' insercion'],
+                                        'status' => Yii::$app->params['statusErrorValidacion']
+                                    ];
+                                    return HelperEncryptAes::encrypt($response, true);
+                                }
 
                                 /***  log Auditoria ***/
                                 HelperLog::logAdd(
@@ -2807,44 +3276,38 @@ class TransaccionesController extends Controller
                                     Yii::$app->user->identity->id, //Id user
                                     Yii::$app->user->identity->username, //username
                                     Yii::$app->controller->route, //Modulo
-                                    Yii::$app->params['eventosLogText']['sendMail'] . $modelRadicado->numeroRadiRadicado . ' al (los) cliente(s) con el correo registrado ' . $emailCliente,// texto para almacenar en el evento
+                                    Yii::$app->params['eventosLogText']['sendMail'] . $modelRadicado->numeroRadiRadicado . ' al (los) cliente(s) con el correo registrado ' . $logEmails, // texto para almacenar en el evento
                                     [],
                                     [$modelRadicado], //Data
                                     array() //No validar estos campos
                                 );
                                 /***   Fin log Auditoria   ***/
-
-                                /***    Log de Radicados  ***/
-                                HelperLog::logAddFiling(
-                                    Yii::$app->user->identity->id, //Id user
-                                    Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
-                                    $modelRadicado->idRadiRadicado, //Id radicado
-                                    $idTransacion->idCgTransaccionRadicado,
-                                    Yii::$app->params['eventosLogTextRadicado']['sendMail'] . ' ' . $emailCliente, //observación
-                                    $modelRadicado,
-                                    array() //No validar estos campos
-                                );
+                                $userresponsable = RadiResponsables::findOne(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
 
                                 /***  Notificacion  ***/
                                 HelperNotification::addNotification(
                                     Yii::$app->user->identity->id, //Id user creador
-                                    $modelRadicado->user_idTramitador, // Id user notificado
-                                    Yii::t('app','messageNotification')['responseToFiling'].$modelRadicado->numeroRadiRadicado, //Notificacion
+                                    $userresponsable->idUsersRadiResponsables, // Id user notificado
+                                    Yii::t('app', 'messageNotification')['responseToFiling'] . $modelRadicado->numeroRadiRadicado, //Notificacion
                                     Yii::$app->params['routesFront']['viewRadicado'], // url
                                     $modelRadicado->idRadiRadicado // id radicado
                                 );
                                 /***  Fin Notificacion  ***/
 
-                                $dataCorrecta[] = $emailCliente;
+                                $dataCorrecta[] = $logEmails;
 
                             } else {
                                 $errors = array_merge($errors, $modelRadicado->getErrors());
                             }
+                        } else {
+                            $msgError[] = Yii::t('app', 'confimacionEnvioCorreoError');
                         }
 
                     } else {
-                        $msgError[] = $emailCliente;
+                        $msgError[] = implode(", ", $correoElectronicoCliente);
                     }
+
+                    @FileHelper::removeDirectory($tempFolderPath);
                 }
             }
 
@@ -2858,6 +3321,14 @@ class TransaccionesController extends Controller
                 ];
                 return HelperEncryptAes::encrypt($response, true);
 
+            } elseif (!empty($emailNoEnviados)) {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'confimacionEnvioParcial'),
+                    'data' => [Yii::t('app', 'confimacionEnvioParcial'), implode(", ", $emailNoEnviados)],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
             } else {
                 Yii::$app->response->statusCode = 200;
                 $response = [
@@ -2880,6 +3351,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -2890,11 +3362,194 @@ class TransaccionesController extends Controller
         }
     }
 
+    /**
+     * Action para prorrogar la solicitud, enviando emails y sumando días de fecha de vencimiento.
+     */
+    public function actionProrroga()
+    {
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+
+            $jsonSend = Yii::$app->request->post('jsonSend');
+
+            // Valida el valor de la transacción correspondiente al envio de la respuesta
+            $modelTransaccion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'prorroga']);
+            $idTransaccion = $modelTransaccion->idCgTransaccionRadicado;
+
+            if (!empty($jsonSend)) {
+                //*** Inicio desencriptación POST ***//
+                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+                } else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                //*** Fin desencriptación POST ***//
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+            $msgError = [];
+            $errors = []; //Errores del modelo Radicado
+            $correoElectronicoCliente = [];
+
+            if ($request['emails'] && count($request['emails']) > 0) {
+                foreach ($request['emails'] as $infoEmails) {
+                    $correoElectronicoCliente[] = $infoEmails;
+                }
+            }
+
+            foreach ($request['dataSend'] as $rowRadicado) {
+                $radicado = $rowRadicado['id'];
+
+                $wfWorkflowRadicado = WfWorkflowRadicado::findOne(['idRadiRadicado' => $radicado]);
+                if ($wfWorkflowRadicado) {
+
+                    $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($radicado, $idTransaccion);
+                    if (isset($workflowValidation['workflow']) && !empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowValidation['workflow']['message'],
+                            'data' => ['error' => [$workflowValidation['workflow']['message'] . ' prueba']],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                }
+
+            }
+
+            foreach ($request['dataSend'] as $rowRadicado) {
+
+                // Este campo trae el id del registro que se debe afectar o consultar
+                $id = $rowRadicado['id'];
+
+                $modelRadicado = RadiRadicados::findOne(['idRadiRadicado' => $id]);
+                $modelRadicado->fechaVencimientoRadiRadicados = (new DateTime($modelRadicado->fechaVencimientoRadiRadicados))
+                    ->add(new DateInterval("P{$request['sendMail']['newDays']}D"))->format('Y-m-d');
+
+                // Número de radicado a enviar en el correo
+                $numeroRadicadoParaEnvio = HelperConsecutivo::numeroRadicadoXTipoRadicado($modelRadicado->numeroRadiRadicado, $modelRadicado->idCgTipoRadicado, $modelRadicado->isRadicado);
+
+                # Validar que esté radicado y no sea un consecutivo temporal
+                if ($modelRadicado->isRadicado == 0 || $modelRadicado->isRadicado == false) {
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => ['error' => [Yii::t('app', 'messageRadiTmpError', ['numFile' => $modelRadicado->numeroRadiRadicado])]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+
+                $emailCliente = implode(", ", $correoElectronicoCliente);
+
+                if (filter_var_array($correoElectronicoCliente, FILTER_VALIDATE_EMAIL)) {
+                    // Envia la notificación de correo electronico al usuario de tramitar
+                    $headMailText = Yii::t('app', 'headMailTextProrroga');
+                    $textBody = $request['sendMail']['htmlContent'];
+                    $subject = Yii::t('app', 'subjectProrroga', ['numRadicado' => $numeroRadicadoParaEnvio]);
+                    $bodyMail = 'radicacion-html';
+                    $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($modelRadicado->idRadiRadicado));
+
+                    foreach ($correoElectronicoCliente as $email) {
+                        $envioCorreo = HelperCorreo::envioAdjuntos($email, $headMailText, $textBody, $bodyMail, null, $dataBase64Params, $subject);
+                    }
+
+                    if ($envioCorreo['status']) {
+                        if (!$modelRadicado->save()) {
+                            $errors = array_merge($errors, $modelRadicado->getErrors());
+                        }
+                    }
+
+                } else {
+                    $msgError[] = $emailCliente;
+                }
+
+                /***    Log de Radicados  ***/
+                $workflowResponse = HelperLog::logAddFiling(
+                    Yii::$app->user->identity->id, //Id user
+                    Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                    $modelRadicado->idRadiRadicado, //Id radicado
+                    $idTransaccion,
+                    Yii::$app->params['eventosLogTextRadicado']['prorroga'], //observación
+                    $modelRadicado,
+                    array() //No validar estos campos
+                );
+
+                if (is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true) {
+                    if (!empty($transaction)) {
+                        $transaction->rollBack();
+                    }
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => $workflowResponse['workflow']['message'] . ' mensaje insercion',
+                        'data' => ['error' => $workflowResponse['workflow']['message'] . ' insercion'],
+                        'status' => Yii::$app->params['statusErrorValidacion']
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+            }
+
+            if (count($msgError) > 0) {
+
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => $msgError,
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'confimacionEnvioCorreo'),
+                    'data' => [],
+                    'status' => 200
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+            # Cuando genera error en la actualización del modelo Radicado
+            if (count($errors) > 0) {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => $errors,
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+        } else {
+            self::FunctionLogUsers();
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
 
     /**
      * Servicio que realiza el proceso de descartar un radicado temporal o consecutivo
      **/
-    public function actionDescartarConsecutivo(){
+    public function actionDescartarConsecutivo()
+    {
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
@@ -2951,7 +3606,7 @@ class TransaccionesController extends Controller
                             if ((boolean) $row->idRadiRespuesta0->isRadicado) {
                                 $haveRadicadoCor = true;
                             } else {
-                                if ($row->idRadiRespuesta0->estadoRadiRadicado != Yii::$app->params['statusTodoText']['Inactivo']) {
+                                if ($row->idRadiRespuesta0->estadoRadiRadicado != CgEstados::getCodigoEstado('statusTodoText', 'inactivo')) {
                                     $haveTemporalCor = true;
                                 }
                             }
@@ -2983,10 +3638,10 @@ class TransaccionesController extends Controller
 
                     } else {
 
-                        if ((boolean) $modelRadicado->isRadicado == true || $modelRadicado->estadoRadiRadicado == Yii::$app->params['statusTodoText']['Inactivo']) {
+                        if ((boolean) $modelRadicado->isRadicado == true || $modelRadicado->estadoRadiRadicado == CgEstados::getCodigoEstado('statusTodoText', 'inactivo')) {
                             $transaction->rollBack();
 
-                            if ($modelRadicado->estadoRadiRadicado == Yii::$app->params['statusTodoText']['Inactivo']) {
+                            if ($modelRadicado->estadoRadiRadicado == CgEstados::getCodigoEstado('statusTodoText', 'inactivo')) {
                                 $errors = ['error' => [Yii::t('app', 'errorRadiAlreadyIsDiscard', ['numFile' => $modelRadicado->numeroRadiRadicado])]];
                             } else {
                                 $errors = ['error' => [Yii::t('app', 'errorRadiDiscardIsNotTmp', ['numFile' => $modelRadicado->numeroRadiRadicado])]];
@@ -3032,7 +3687,7 @@ class TransaccionesController extends Controller
                     foreach ($radiDocumentosPrincipales as $radiDocumentosPrincipal) {
                         $modelRadiPrincipal = $radiDocumentosPrincipal->idRadiRespuesta0;
 
-                        if ($modelRadiPrincipal->estadoRadiRadicado != Yii::$app->params['statusTodoText']['Inactivo']) {
+                        if ($modelRadiPrincipal->estadoRadiRadicado != CgEstados::getCodigoEstado('statusTodoText', 'inactivo')) {
                             $descartarRadicado = self::descartarRadicado($modelRadiPrincipal, $observacion, $idTransacion);
                             if ($descartarRadicado['status'] == false) {
                                 $transaction->rollBack();
@@ -3058,8 +3713,8 @@ class TransaccionesController extends Controller
                 } else {
                     $message = Yii::t('app', 'successDiscardConsecutive', ['numFile' => implode(', ', $arrayRadicados)]);
                 }
-// Yii::$app->response->statusCode = 500;
-// return 'PASO';
+        // Yii::$app->response->statusCode = 200;
+        // return 'PASO';
                 $transaction->commit();
                 Yii::$app->response->statusCode = 200;
                 $response = [
@@ -3080,6 +3735,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -3095,7 +3751,29 @@ class TransaccionesController extends Controller
         $idRadicado = $modelRadicado->idRadiRadicado;
         $idEstadoRadicadoOld = $modelRadicado->estadoRadiRadicado;
 
-        $modelRadicado->estadoRadiRadicado = Yii::$app->params['statusTodoText']['Inactivo'];
+        $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($idRadicado, $idTransacion);
+        if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => $workflowValidation['workflow']['message'],                                   
+                'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+
+        $modelRadicado->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+        $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($idRadicado, $idTransacion);
+        if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => $workflowValidation['workflow']['message'],                                   
+                'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+
         if (!$modelRadicado->save()) {
             return [
                 'status' => false,
@@ -3125,7 +3803,7 @@ class TransaccionesController extends Controller
         $observacionTransaccion = Yii::$app->params['eventosLogText']['discardConsecutive'] . $modelRadicado->numeroRadiRadicado . ' con  la observación ' . $observacion;
 
         /***    Log de Radicados  ***/
-        HelperLog::logAddFiling(
+        $workflowResponse = HelperLog::logAddFiling(
             Yii::$app->user->identity->id, //Id user
             Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
             $idRadicado, //Id radicado
@@ -3134,6 +3812,18 @@ class TransaccionesController extends Controller
             $modelRadicado,
             array() //No validar estos campos
         );
+        if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+            if(!empty($transaction)){
+                $transaction->rollBack();
+            }
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => $workflowResponse['workflow']['message'],
+                'data'    => ['error' => $workflowResponse['workflow']['message']],
+                'status'  => Yii::$app->params['statusErrorValidacion']
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
         /***    Fin log Radicados   ***/
 
         return [
@@ -3146,7 +3836,8 @@ class TransaccionesController extends Controller
     /**
      * Servicio que solicita la anulación de los radicados según su observación
      **/ 
-    public function actionSolicitaAnulacionRadicado(){
+    public function actionSolicitaAnulacionRadicado()
+    {
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
@@ -3173,6 +3864,9 @@ class TransaccionesController extends Controller
                 }
                 //*** Fin desencriptación POST ***//
 
+                // Consulta id de usuario y dependencia de quien realiza la solicitud de anulación de radicado
+                $userId = Yii::$app->user->identity->id;
+                $userDependence = Yii::$app->user->identity->idGdTrdDependencia;
                 $saveDataValid = true;
                 $errors = [];
                 $numRadiAnulados = []; // Array de los radicados anulados seleccionados
@@ -3193,9 +3887,13 @@ class TransaccionesController extends Controller
 
                 # Consulta para obtener los correos de los usuarios con permiso.
                 $modelUser = User::find()->select(['email', 'id'])
-                    ->where(['in', 'idRol', $rolesTipos ])
+                    ->innerJoin('gdTrdDependencias', 'gdTrdDependencias.idGdTrdDependencia = user.idGdTrdDependencia')
+                    ->where(['in', 'user.idRol', $rolesTipos ])
+                    ->andWhere(['=','user.idGdTrdDependencia', $userDependence])
                     ->andWhere(['<>','id', Yii::$app->user->identity->id])
-                    ->asArray()->all();
+                    ->andWhere(['=','user.idUserTipo', Yii::$app->params['tipoUsuario']['Usuario Jefe']])
+                    ->asArray()
+                    ->all();
 
                 $emails = [];
                 $idsUser = []; // ids de los usuarios para la seccion de notificación
@@ -3210,6 +3908,19 @@ class TransaccionesController extends Controller
                 $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'annulationRequest']);
                 $idTransacion = $modelTransacion->idCgTransaccionRadicado;
 
+                foreach($request['ButtonSelectedData'] as $key => $radicado){
+                    $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($radicado['id'], $idTransacion);
+                    if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowValidation['workflow']['message'],                                   
+                            'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                }
+
                 foreach($request['ButtonSelectedData'] as $radicado){
 
                     $modelRadicado = RadiRadicados::find()->select(['numeroRadiRadicado', 'idRadiRadicado', 'isRadicado'])
@@ -3220,8 +3931,8 @@ class TransaccionesController extends Controller
                     $radiRadicadoAnulado = RadiRadicadoAnulado::find()->select(['idRadiRadicadoAnulado'])
                         ->where(['idRadicado' => $radicado['id']])
                         ->andWhere(['or',
-                           ['idEstado' => Yii::$app->params['statusAnnulationText']['SolicitudAnulacion']],
-                           ['idEstado' => Yii::$app->params['statusAnnulationText']['AceptacionAnulacion']]
+                           ['idEstado' => CgEstados::getCodigoEstado('statusAnnulationText', 'SolicitudAnulacion')],
+                           ['idEstado' => CgEstados::getCodigoEstado('statusAnnulationText', 'AceptacionAnulacion')]
                         ])->limit(1)
                     ->one();
 
@@ -3273,7 +3984,7 @@ class TransaccionesController extends Controller
                     #Consulta para obtener los datos del estado y fecha del radicado anulado
                     $anulacion = RadiRadicadoAnulado::findOne(['idRadicado' => $radicado['id']]);
 
-                    $anulacion->estadoRadiRadicadoAnulado == yii::$app->params['statusTodoText']['Activo'] ? $estado = 'Activo' : $estado = 'Inactivo';                    
+                    $anulacion->estadoRadiRadicadoAnulado == CgEstados::getCodigoEstado('statusTodoText', 'activo') ? $estado = 'Activo' : $estado = 'Inactivo';                    
                 
                     $data = 'Id radicado anulado: '.$anulacion->idRadiRadicadoAnulado;
                     $data .= ', Observación de la anulación: '.$anulacion->observacionRadiRadicadoAnulado;
@@ -3298,7 +4009,7 @@ class TransaccionesController extends Controller
                     /***    Fin log Auditoria   ***/  
                     
                     /***    Log de Radicados  ***/
-                    HelperLog::logAddFiling(
+                    $workflowResponse = HelperLog::logAddFiling(
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $idRadicado, //Id radicado
@@ -3307,18 +4018,29 @@ class TransaccionesController extends Controller
                         $modelRadicadoAnulado,
                         array() //No validar estos campos
                     );
+                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     /***    Fin log Radicados   ***/
 
                     /***  Notificacion  ***/
-                    foreach($idsUser as $idUser){  
-
+                    foreach ($idsUser as $idUser) {
                         HelperNotification::addNotification(
                             Yii::$app->user->identity->id, //Id user creador
                             $idUser, // Id user notificado
-                            Yii::t('app','messageNotification')['annulationRequest'].$modelRadicadoAnulado->idRadicado0->numeroRadiRadicado, //Notificacion
+                            Yii::t('app', 'messageNotification')['annulationRequest'] . $modelRadicadoAnulado->idRadicado0->numeroRadiRadicado, //Notificacion
                             Yii::$app->params['routesFront']['viewRadicado'], // url
                             $modelRadicadoAnulado->idRadicado // id radicado
-                        );                        
+                        );
                     }
                     /***  Fin Notificacion  ***/
 
@@ -3357,15 +4079,14 @@ class TransaccionesController extends Controller
                         'NameDependencia'   => $dependenciaLogged,
                     ]);
 
-                    $subject = Yii::t('app', 'subjectRequest');
-                    $bodyMail = 'radicacion-html';                    
+                $subject = Yii::t('app', 'subjectRequest');
+                $bodyMail = 'radicacion-html';
 
-                    #Correos de usuarios con permiso del modulo anulación
-                    $envioCorreo = [];
-                    foreach($emails as $email){
-                       $envioCorreo[] = CorreoController::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-                    }
-                # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos    
+                #Correos de usuarios con permiso del modulo anulación
+                foreach ($emails as $email) {
+                    HelperCorreoAsync::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink, null, __FUNCTION__);
+                }
+                # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos
 
 
                 # Evaluar respuesta de datos guardados #
@@ -3406,6 +4127,7 @@ class TransaccionesController extends Controller
             }
             
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -3425,8 +4147,8 @@ class TransaccionesController extends Controller
      * @return array message success 
      */
 
-    public function actionReturnFiling(){        
-        
+    public function actionReturnFiling()
+    {        
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
             
             $jsonSend = Yii::$app->request->post('jsonSend');
@@ -3470,21 +4192,37 @@ class TransaccionesController extends Controller
 
                 $transaction = Yii::$app->db->beginTransaction();
 
-                foreach($request['ButtonSelectedData'] as $key => $radicados){
+                foreach($request['ButtonSelectedData'] as $key => $radicado){
+                    $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($radicado['id'], $idTransacion);
+                    if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowValidation['workflow']['message'],                                   
+                            'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                }
+
+                foreach ($request['ButtonSelectedData'] as $key => $radicados) {
                     
                     $idRadicado = (int) $radicados['id'];  
                     
                     $modelRadicado = self::findRadiRadicadosModel($idRadicado);
-                    $idUser = $modelRadicado->user_idTramitador;
+                    $userresponsable = RadiResponsables::findOne(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
+                    $idUser = $userresponsable->idUsersRadiResponsables;
     
-                    if($modelRadicado->user_idTramitadorOld != null || $modelRadicado->user_idTramitador != $modelRadicado->user_idCreador){
+                    if ($modelRadicado->user_idTramitadorOld != null || $idUser != $modelRadicado->user_idCreador) {
+                        //eliminar todos los registros del responsables del radicado para asignar nuevo
+                        RadiResponsables::deleteAll(['idRadiRadicado' => $idRadicado]);
                         
-                        if($modelRadicado->user_idTramitadorOld != null){
+                        if ($modelRadicado->user_idTramitadorOld != null) {
                             $changeUserIdTramitador = $modelRadicado->user_idTramitadorOld; // Tramitador anterior pasara a ser el actual
-                            $changeUserIdTramitadorOld = $modelRadicado->user_idTramitador; // Tramitador nuevo pasara a ser el anterior
-                        }else{
+                            $changeUserIdTramitadorOld = $idUser; // Tramitador nuevo pasara a ser el anterior
+                        } else {
                             $changeUserIdTramitador = $modelRadicado->user_idCreador; // Tramitador anterior pasara a ser el actual
-                            $changeUserIdTramitadorOld = $modelRadicado->user_idTramitador; // Tramitador nuevo pasara a ser el anterior
+                            $changeUserIdTramitadorOld = $idUser; // Tramitador nuevo pasara a ser el anterior
                         }                       
 
                         /** Consultar dados del nuevo tramitador */
@@ -3494,7 +4232,7 @@ class TransaccionesController extends Controller
                             $tablaUser = User::tableName() . ' AS U';
                             $tablaUserDetalles = UserDetalles::tableName() . ' AS UD';
                             $newUserTramitador = (new \yii\db\Query())
-                                ->select(['U.id','U.idGdTrdDependencia','U.email','UD.nombreUserDetalles','UD.apellidoUserDetalles'])
+                                ->select(['U.id', 'U.idGdTrdDependencia', 'U.email', 'UD.nombreUserDetalles', 'UD.apellidoUserDetalles'])
                                 ->from($tablaUser);
                                 // ->innerJoin($tablaUserDetalles, '`u`.`id` = `ud`.`idUser`')
                                 $newUserTramitador = HelperQueryDb::getQuery('innerJoinAlias', $newUserTramitador, $tablaUserDetalles, ['U' => 'id', 'UD' => 'idUser']);
@@ -3502,19 +4240,31 @@ class TransaccionesController extends Controller
                             ->one();
                             $arrayNewUserTramitador[$changeUserIdTramitador] = $newUserTramitador; // Agregando consulta de datos de usuario al array para no volver a consultar durante el bucle
                         }
+
                         /** Consultar dados del nuevo tramitador */
-
-                        $modelRadicado->idTrdDepeUserTramitador = $newUserTramitador['idGdTrdDependencia']; // Asignar al modelo: Dependencia del nuevo tramitador
-                        $modelRadicado->user_idTramitador = $changeUserIdTramitador; // Asignar al modelo: Nuevo tramitador
+                        $userresponsable = new RadiResponsables();
+                        $userresponsable->idRadiRadicado = $modelRadicado->idRadiRadicado;
+                        $userresponsable->idDepeRadiResponsables = $newUserTramitador['idGdTrdDependencia']; // Asignar al modelo: Dependencia del nuevo tramitador
+                        $userresponsable->idUsersRadiResponsables = $changeUserIdTramitador; // Asignar al modelo: Nuevo tramitador
                         $modelRadicado->user_idTramitadorOld = $changeUserIdTramitadorOld; // Asignar al modelo: Tramitador anterior
-
-                        
-                        if($modelRadicado->save()){
-
+                        if (!$userresponsable->save()) {
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => $userresponsable->getErrors(),
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+                        if ($modelRadicado->save()) {
+                            
+                            $radiRadicadosHijosModel = self::findRadiRadicadosHijosModel($idRadicado);
+                            
                             $dataLogNew = '';
 
                             #Data para el log
-                            $dataLogNew = self::dataLog($modelRadicado);
+                            $dataLogNew = self::dataLog($modelRadicado, $changeUserIdTramitador);
 
                             if ((boolean) $modelRadicado->isRadicado == true) {
                                 $eventLogTextReturnFiling = Yii::$app->params['eventosLogText']['returnFiling'];
@@ -3545,7 +4295,7 @@ class TransaccionesController extends Controller
                             $arrayDatos[$newUserTramitador['id']]['typesRadiOrTmp'][] = ((boolean) $modelRadicado->isRadicado == true) ? 'radicado' : 'temporal';
 
                             /***    Log de Radicados  ***/
-                            $logAddFiling =  HelperLog::logAddFiling(
+                            $workflowResponse = $logAddFiling =  HelperLog::logAddFiling(
                                 Yii::$app->user->identity->id, //Id user
                                 Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                                 $modelRadicado->idRadiRadicado, //Id radicado 
@@ -3554,13 +4304,25 @@ class TransaccionesController extends Controller
                                 $modelRadicado,
                                 array() //No validar estos campos
                             );
+                             if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                    'status'  => Yii::$app->params['statusErrorValidacion']
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
                             /***    Fin log Radicados   ***/
 
                             /***  Notificacion  ***/
                             HelperNotification::addNotification(
                                 Yii::$app->user->identity->id, //Id user creador
                                 $newUserTramitador['id'], // Id user notificado
-                                $messageNotificationReturnFile.$modelRadicado->numeroRadiRadicado, //Notificacion
+                                $messageNotificationReturnFile . $modelRadicado->numeroRadiRadicado, //Notificacion
                                 Yii::$app->params['routesFront']['viewRadicado'], // url
                                 $idRadicado // id radicado
                             );
@@ -3577,7 +4339,6 @@ class TransaccionesController extends Controller
                             $arrayNotificacions['success']['typesRadiOrTmp'][] = ((boolean) $modelRadicado->isRadicado == true) ? 'radicado' : 'temporal';
 
                         }else {
-
                             $transaction->rollBack();
                             Yii::$app->response->statusCode = 200;
                             $response = [
@@ -3586,7 +4347,6 @@ class TransaccionesController extends Controller
                                 'status' => Yii::$app->params['statusErrorValidacion'],
                             ];
                             return HelperEncryptAes::encrypt($response, true);
-
                         }
 
                     }else{
@@ -3661,7 +4421,7 @@ class TransaccionesController extends Controller
                     $bodyMail = 'radicacion-html';
                     $subject = Yii::t('app', $setSubject);
 
-                    $envioCorreo = CorreoController::sendEmail($value['emailUsuario'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                    HelperCorreoAsync::sendEmail($value['emailUsuario'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink, null, __FUNCTION__);
                 }
 
                 /** Iteracion de mensajes de notificación para la agrupación de los mismos */
@@ -3759,6 +4519,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -3773,7 +4534,8 @@ class TransaccionesController extends Controller
      * Servicio que solicita el visto bueno de los radicados con su observación 
      * y modificación del usuario tramitador.
      **/ 
-    public function actionSolicitaVobo(){
+    public function actionSolicitaVobo()
+    {
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
@@ -3821,22 +4583,38 @@ class TransaccionesController extends Controller
                     $newUsuarioTramitador = HelperQueryDb::getQuery('innerJoinAlias', $newUsuarioTramitador, $tablaUserDetalles, ['U' => 'id', 'UD' => 'idUser']);
                     $newUsuarioTramitador = $newUsuarioTramitador->where(['U.id' => $idUserTramitador])
                 ->one();
-                
-                foreach($request['ButtonSelectedData'] as $radicado){
+
+                foreach($request['ButtonSelectedData'] as $key => $radicado){
+                    $idRadiRadicado = $radicado['id'];
+                    $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($idRadiRadicado, $idTransacion);
+                    if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowValidation['workflow']['message'],                                   
+                            'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                }
+
+                foreach ($request['ButtonSelectedData'] as $radicado) {
 
                     $idRadicado = $radicado['id'];
                     $observacionRadicado = $request['data']['observacion'];                    
 
                     $modelRadicado = $this->findRadiRadicadosModel($idRadicado);
+                    $userresponsable = RadiResponsables::findOne(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
+
+                    RadiResponsables::deleteAll(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
+
+                    $newResponsable = new RadiResponsables;
+                    $newResponsable->idRadiRadicado = $modelRadicado->idRadiRadicado;
+                    $newResponsable->idUsersRadiResponsables = $idUserTramitador;
+                    $newResponsable->idDepeRadiResponsables = $newUsuarioTramitador['idGdTrdDependencia'];
 
                     # Asignar tramitador actual como tramitador anterior del radicado, antes de guardar el registro del usuario seleccionado desde front
-                    $modelRadicado->user_idTramitadorOld = $modelRadicado->user_idTramitador;
-
-                    # Se actualiza el usuario tramitador en radiRadicados
-                    $modelRadicado->user_idTramitador = $idUserTramitador;
-
-                    # Se actualiza la dependencia del nuevo tramitador
-                    $modelRadicado->idTrdDepeUserTramitador = $newUsuarioTramitador['idGdTrdDependencia'];
+                    $modelRadicado->user_idTramitadorOld = $userresponsable->idUsersRadiResponsables;
 
                     # Se agrupa todos los radicados seleccionados
                     $idRadicados[] = $modelRadicado->idRadiRadicado;
@@ -3845,11 +4623,18 @@ class TransaccionesController extends Controller
                     $dataResponse[] = array(
                         'id' => $idRadicado,
                         'idInitialList' => $radicado['idInitialList'] * 1
-                    );                    
+                    );   
+
+                    if (!$newResponsable->save()) {
+                        $errors = array_merge($errors, $userresponsable->getErrors());
+                    }
 
                     if (!$modelRadicado->save()) {        
                         $saveDataValid = false;
                         $errors = array_merge($errors, $modelRadicado->getErrors());                        
+                    }
+
+                    if (!empty($errors)) {
                         break;
                     }
 
@@ -3915,7 +4700,7 @@ class TransaccionesController extends Controller
                     /***    Fin log Auditoria   ***/
 
                     /***    Log de Radicados  ***/
-                    HelperLog::logAddFiling(
+                    $workflowResponse = HelperLog::logAddFiling(
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $modelRadicado->idRadiRadicado, //Id radicado
@@ -3924,13 +4709,25 @@ class TransaccionesController extends Controller
                         $modelRadicado,
                         array() //No validar estos campos
                     );
+                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     /***    Fin log Radicados   ***/
 
                     /***  Notificacion  ***/
                     HelperNotification::addNotification(
                         Yii::$app->user->identity->id, //Id user creador
-                        $modelRadicado->user_idTramitador, // Id user notificado
-                        $msgNotificationVoboRequest.$modelRadicado->numeroRadiRadicado, //Notificacion
+                        $userresponsable->idUsersRadiResponsables, // Id user notificado
+                        $msgNotificationVoboRequest . $modelRadicado->numeroRadiRadicado, //Notificacion
                         Yii::$app->params['routesFront']['viewRadicado'], // url
                         $modelRadicado->idRadiRadicado // id radicado
                     );
@@ -3950,7 +4747,7 @@ class TransaccionesController extends Controller
                 $tablaRadicado = RadiRadicados::tableName() . ' AS RD';
         
                 $modelRadicado = (new \yii\db\Query())
-                    ->select(['RD.idRadiRadicado', 'RD.numeroRadiRadicado','RD.user_idTramitador', 'RD.asuntoRadiRadicado', 'RD.isRadicado'])
+                    ->select(['RD.idRadiRadicado', 'RD.numeroRadiRadicado', 'RD.asuntoRadiRadicado', 'RD.isRadicado'])
                     ->from($tablaRadicado)
                     ->where(['RD.idRadiRadicado' => $idRadicados])
                 ->all();
@@ -3960,17 +4757,18 @@ class TransaccionesController extends Controller
                     
                     # Iteración de la información agrupada del radicado
                     foreach($modelRadicado as $infoRadicado){
-                    
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]])){
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['asunto'][] = $infoRadicado['asuntoRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
+                        //$userres = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado["idRadiRadicado"], 'idUsersRadiResponsables' => $idUserTramitador]);
+                        $userres = $userresponsable;
+                        if(isset($arrayDatos[$userres->idUsersRadiResponsables])){
+                            $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['asunto'][] = $infoRadicado['asuntoRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['asunto'][] = $infoRadicado['asuntoRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
+                            $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['asunto'][] = $infoRadicado['asuntoRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
+                            $arrayDatos[$userres->idUsersRadiResponsables]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
                         }
                     }
                 }
@@ -4024,12 +4822,12 @@ class TransaccionesController extends Controller
                         ]);
 
                         $subject = Yii::t('app', 'subjectVoBoRequest');
-                        $bodyMail = 'radicacion-html';                    
-                                                
+                        $bodyMail = 'radicacion-html';
+
                         # Envia la notificación de correo electronico al usuario de tramitar
-                        $envioCorreo = CorreoController::sendEmail($emailTramitador->email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-                    } 
-                    # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos    
+                        HelperCorreoAsync::sendEmail($emailTramitador->email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink, null, __FUNCTION__);
+                    }
+                    # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos
                 }
 
                 # Evaluar respuesta de datos guardados #
@@ -4070,6 +4868,7 @@ class TransaccionesController extends Controller
             }
             
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -4080,12 +4879,12 @@ class TransaccionesController extends Controller
         }
     }
 
-
     /**
      * Servicio que aprueba el visto bueno de los radicados, 
      * cuando el usuario es Jefe.
      **/ 
-    public function actionVobo(){
+    public function actionVobo()
+    {
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
             
@@ -4135,7 +4934,7 @@ class TransaccionesController extends Controller
 
                         # Se consulta la información del radicado seleccionado
                         $modelRadicado = RadiRadicados::findOne(['idRadiRadicado' => $idRadicado]);
-
+                        $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $modelRadicado->idRadiRadicado]);
                         # Se agrupa todos los radicados seleccionados
                         $idRadicados[] = $radicado['id'];
 
@@ -4168,7 +4967,7 @@ class TransaccionesController extends Controller
                         /***    Fin log Auditoria   ***/   
                         
                         /***    Log de Radicados  ***/
-                        HelperLog::logAddFiling(
+                        $workflowResponse = HelperLog::logAddFiling(
                             Yii::$app->user->identity->id, //Id user
                             Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                             $modelRadicado->idRadiRadicado, //Id radicado
@@ -4177,14 +4976,26 @@ class TransaccionesController extends Controller
                             $modelRadicado,
                             array() //No validar estos campos
                         );
+                         if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => $workflowResponse['workflow']['message'],
+                                'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                'status'  => Yii::$app->params['statusErrorValidacion']
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
                         /***    Fin log Radicados   ***/
 
 
                         /***  Notificacion  ***/
                         HelperNotification::addNotification(
                             Yii::$app->user->identity->id, //Id user creador
-                            $modelRadicado->user_idTramitador, // Id user notificado
-                            $messageNotification.$modelRadicado->numeroRadiRadicado, //Notificacion
+                            $userresponsable->idUsersRadiResponsables, // Id user notificado
+                            $messageNotification . $modelRadicado->numeroRadiRadicado, //Notificacion
                             Yii::$app->params['routesFront']['viewRadicado'], // url
                             $modelRadicado->idRadiRadicado // id radicado
                         );
@@ -4195,34 +5006,35 @@ class TransaccionesController extends Controller
                     # Consulta de datos de los radicados
                     $tablaRadicado = RadiRadicados::tableName() . ' AS RD';
                     $tablaUser = User::tableName() . ' AS US';
+                    $tablaResponsables = RadiResponsables::tableName() . ' AS TR';
             
                     $modelRadicado = (new \yii\db\Query())
-                        ->select(['RD.idRadiRadicado','RD.numeroRadiRadicado','RD.user_idTramitador', 'RD.asuntoRadiRadicado', 'US.email', 'RD.isRadicado'])
+                        ->select(['RD.idRadiRadicado','RD.numeroRadiRadicado', 'RD.asuntoRadiRadicado', 'US.email', 'RD.isRadicado'])
                         ->from($tablaRadicado);
-                        // ->innerJoin($tablaUser, '`us`.`id` = `rd`.`user_idTramitador`')
-                        $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'RD' => 'user_idTramitador']);
+                        $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaResponsables, ['TR' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
+                        $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'TR' => 'idUsersRadiResponsables']);
                         $modelRadicado = $modelRadicado->where(['RD.idRadiRadicado' => $idRadicados])
                     ->all();
                 
 
                     $arrayDatos = [];
-                    if (!is_null($modelRadicado)) {
+                    if (!empty($modelRadicado)) {
 
                         # Iteración de la información agrupada del radicado
                         foreach($modelRadicado as $infoRadicado){                            
-
-                            if(isset($arrayDatos[$infoRadicado["user_idTramitador"]])){
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['asunto'][] = $infoRadicado['asuntoRadiRadicado'];
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
+                            $userres = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado["idRadiRadicado"]]);
+                            if(isset($arrayDatos[$userres->idUsersRadiResponsables])){
+                                $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                                $arrayDatos[$userres->idUsersRadiResponsables]['asunto'][] = $infoRadicado['asuntoRadiRadicado'];
+                                $arrayDatos[$userres->idUsersRadiResponsables]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
+                                $arrayDatos[$userres->idUsersRadiResponsables]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
 
                             } else {                               
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['email'] = $infoRadicado['email'];
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['asunto'][] = $infoRadicado['asuntoRadiRadicado'];
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
-                                $arrayDatos[$infoRadicado["user_idTramitador"]]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
+                                $arrayDatos[$userres->idUsersRadiResponsables]['email'] = $infoRadicado['email'];
+                                $arrayDatos[$userres->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                                $arrayDatos[$userres->idUsersRadiResponsables]['asunto'][] = $infoRadicado['asuntoRadiRadicado'];
+                                $arrayDatos[$userres->idUsersRadiResponsables]['lastIdRadiRadicado'] = $infoRadicado['idRadiRadicado'];
+                                $arrayDatos[$userres->idUsersRadiResponsables]['typesRadiOrTmp'][] = ((boolean) $infoRadicado['isRadicado'] == true) ? 'radicado' : 'temporal';
                             }
                         }
                     }
@@ -4278,13 +5090,12 @@ class TransaccionesController extends Controller
                             ]);
 
                             $subject = Yii::t('app', 'subjectVoBo');
-                            $bodyMail = 'radicacion-html';                    
+                            $bodyMail = 'radicacion-html';
 
                             # Envia la notificación de correo electronico al usuario de tramitar
-                            $envioCorreo = CorreoController::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-
-                        } 
-                        # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos 
+                            HelperCorreoAsync::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink, null, __FUNCTION__);
+                        }
+                        # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos
                     }
 
                     # Evaluar respuesta de datos guardados #
@@ -4337,6 +5148,7 @@ class TransaccionesController extends Controller
             }
             
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -4348,7 +5160,8 @@ class TransaccionesController extends Controller
     }
     
     /* Servicio para finalizar el radicado */
-    public function actionFinalizeFiling(){
+    public function actionFinalizeFiling()
+    {
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
             
@@ -4378,7 +5191,6 @@ class TransaccionesController extends Controller
 
                 if ($useDeSalida != null) {
 
-                    $observacion = $request['data']['observacion'];
                     $radicadosArray = [];
                     $dataResponse = []; // Data para retornar al frontend
                     $radicadosFinalizados = []; // Radicados a enviar al frontend como mensaje
@@ -4388,31 +5200,105 @@ class TransaccionesController extends Controller
                     // Consulta de transaccion
                     $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'finalizeFiling']);
 
-                    # Se valida que haya encuesta activa
-                    $modelEncuesta = CgEncuestas::findOne(['estadoCgEncuesta' => Yii::$app->params['statusTodoText']['Activo']]);
+                    foreach($request['ButtonSelectedData'] as $radicado){
+                        $idRadicado = $radicado['id'];
+                        $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($idRadicado, $idTransacion->idCgTransaccionRadicado);
+                        if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => $workflowValidation['workflow']['message'],                                   
+                                'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+                    }
 
                     $radicadosFinalizadosHijos = array();
 
-                    $transaction->commit();
-                    
-                    foreach($request['ButtonSelectedData'] as $radicado){
+                    foreach($request['ButtonSelectedData'] as $radicado) {
 
                         //Obtener radicado
                         $idRadicado = $radicado['id'];
                         $modelRadicado = self::findRadiRadicadosModel($idRadicado);
                         $modelUserDetalle = UserDetalles::find()->where(['idUser' => Yii::$app->user->identity->id])->one();
 
-                        //Cambiar estado
-                        $modelRadicado->estadoRadiRadicado = Yii::$app->params['statusTodoText']['Finalizado'];
+                        //si es pqrs generar el consolidado de todos los anexos y documentos cargados en el radicado
+                        $tipoRadicadoPqrs = CgTiposRadicados::findOne(['nombreCgTipoRadicado' => 'PQRS']);
+                        if($modelRadicado->idCgTipoRadicado == $tipoRadicadoPqrs->idCgTipoRadicado){
+                            //buscar todos los anexos asociados al radicado
+                            $radiDocumentos = RadiDocumentos::find()->where(['idRadiRadicado' => $modelRadicado->idRadiRadicado])->asArray()->all();
+                            $dataCompendio = HelperCompilaAdjuntos::mergeAttachments($radiDocumentos, $modelRadicado);
+                            if(!empty($dataCompendio)){
+                                $cantidadDocumentos = count($radiDocumentos);
+                                $documentoCompendio = new RadiDocumentos();
+                                $documentoCompendio->numeroRadiDocumento = intval($cantidadDocumentos) + 1;
+                                $documentoCompendio->nombreRadiDocumento = $dataCompendio['nombreRadiDocumento'];
+                                $documentoCompendio->rutaRadiDocumento = $dataCompendio['rutaRadiDocumento'];
+                                $documentoCompendio->extencionRadiDocumento = $dataCompendio['extension'];
+                                $documentoCompendio->descripcionRadiDocumento = 'Compendio de anexos';
+                                $documentoCompendio->estadoRadiDocumento = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                                $documentoCompendio->tamanoRadiDocumento = $dataCompendio['tamanoRadiDocumento'];
+                                $documentoCompendio->idRadiRadicado = $idRadicado;
+                                $documentoCompendio->idGdTrdTipoDocumental = $modelRadicado->idTrdTipoDocumental;
+                                $documentoCompendio->isPublicoRadiDocumento = $dataCompendio['isPublicoRadiDocumento'];
+                                $documentoCompendio->publicoPagina = $dataCompendio['publicoPagina'];
+                                $documentoCompendio->idUser = Yii::$app->user->identity->id;
+                                if(!$documentoCompendio->save()){
+                                    $transaction->rollBack();
+                                    Yii::$app->response->statusCode = 200;
+                                    $response = [
+                                        'message' => Yii::t('app', 'errorValidacion'),
+                                        'data' => $documentoCompendio->getErrors(),
+                                        'status' => Yii::$app->params['statusErrorValidacion'],
+                                    ];
+                                    return HelperEncryptAes::encrypt($response, true);
+                                }
+                            }else{
+                                /*
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => ['Problema al intentar crear el anexo de consolidación'],
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                    ];
+                                return HelperEncryptAes::encrypt($response, true);
+                                */
+                            }
+                            
+                        }
                         
-                        // tramitador OLD
-                        $modelRadicado->user_idTramitadorOld = $modelRadicado->user_idTramitador;
+                        //Cambiar estado
+                        $modelRadicado->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'finalizado');
 
-                        // Nuevo tramitador: usuario dsalida
-                        $modelRadicado->user_idTramitador = $useDeSalida->id;
-                        $modelRadicado->idTrdDepeUserTramitador = $useDeSalida->idGdTrdDependencia;
+                        RadiResponsables::deleteAll(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
 
-                        if($modelRadicado->save()){
+                        $newResponsable = new RadiResponsables;
+                        $newResponsable->idRadiRadicado = $modelRadicado->idRadiRadicado;
+                        $newResponsable->idUsersRadiResponsables = $useDeSalida->id;
+                        $newResponsable->idDepeRadiResponsables = $useDeSalida->idGdTrdDependencia;
+
+                        if (!$newResponsable->save()) {
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => $newResponsable->getErrors(),
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+
+                        if (!$modelRadicado->save()) {
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => $modelRadicado->getErrors(),
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
 
                             // Consulta los radicados hijos para finalizarlos tambien
                             $radicadosHijos = RadiRadicados::findAll(['idRadiRadicadoPadre' => $modelRadicado->idRadiRadicado]);                            
@@ -4423,12 +5309,10 @@ class TransaccionesController extends Controller
 
                             $emailSender = null;
                             $idSender = null;
-                            
 
                             # Si el radicado es ENTRADA y PQRS, se valida si tiene autorización de envio de correo.
                             # Si es otro tipo de radicado, por defecto el campo autorizacionRadiRadicados = '0' o 'NO'
-                            if( $modelRadicado->autorizacionRadiRadicados == Yii::$app->params['autorizacionRadiRadicado']['text']['correo'] )
-                            {
+                        if ($modelRadicado->autorizacionRadiRadicados == Yii::$app->params['autorizacionRadiRadicado']['text']['correo']) {
                                 if ($modelRadicado->idCgTipoRadicado == Yii::$app->params['CgTiposRadicadosText']['Entrada'] || $modelRadicado->idCgTipoRadicado == Yii::$app->params['CgTiposRadicadosText']['Pqrsd']) {
                                     $envioNotificacionCiudadano = true;
                                 } else {
@@ -4439,12 +5323,12 @@ class TransaccionesController extends Controller
                             }
 
                             # Si tiene autorización se notifica al remitente ya sea un cliente o funcionario.
-                            if($envioNotificacionCiudadano) {
+                        if ($envioNotificacionCiudadano) {
 
                                 $idSender = $modelRadicado->radiRemitentes->idRadiPersona;
                                 $idTypePerson = $modelRadicado->radiRemitentes->idTipoPersona;
 
-                                if($idTypePerson != Yii::$app->params['tipoPersonaText']['funcionario'] ){
+                            if ($idTypePerson != Yii::$app->params['tipoPersonaText']['funcionario']) {
 
                                     $modelCliente = Clientes::find()
                                         ->select(['correoElectronicoCliente'])
@@ -4464,18 +5348,57 @@ class TransaccionesController extends Controller
                                 }
                             }
 
-                            $radicadosArray[$modelRadicado->userIdTramitador->email][] = [
+                            $radicadosArray[$modelUserDetalle->user->email][] = [
                                 'id' => $modelRadicado->idRadiRadicado,
                                 'numeroRadicado' => $modelRadicado->numeroRadiRadicado,
                                 'usuario' => $modelUserDetalle->nombreUserDetalles . ' ' . $modelUserDetalle->apellidoUserDetalles,
-                                'dependenciaUsuario' => $modelRadicado->userIdTramitador->gdTrdDependencia->nombreGdTrdDependencia,
+                                'dependenciaUsuario' => $modelUserDetalle->user->gdTrdDependencia->nombreGdTrdDependencia,
                                 'envioNotificacionCiudadano' => $envioNotificacionCiudadano,
                                 'mailCliente' => $emailSender,
                                 'idCliente' => $idSender
                             ];
 
+                            if ($modelRadicado->idCgTipoRadicado == Yii::$app->params['CgTiposRadicadosText']['Pqrsd']) {
+                                $queja = GdTrdTiposDocumentales::findOne(['nombreTipoDocumental' => 'Quejas']);
+                                $reclamo = GdTrdTiposDocumentales::findOne(['nombreTipoDocumental' => 'Reclamos']);
+                                if ($modelRadicado->idTrdTipoDocumental == $queja->idGdTrdTipoDocumental || $modelRadicado->idTrdTipoDocumental == $reclamo->idGdTrdTipoDocumental) {
+                                    $modelRadiDetallesPqrs = RadiRadicadosDetallePqrs::findOne(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
+
+
+                                    if(empty($modelRadiDetallesPqrs)){
+
+                                        $cgClasificacionPqrs = CgClasificacionPqrs::findOne(['idGdTrdTipoDocumental' => $modelRadicado->idTrdTipoDocumental]);                                       
+                                        $cgCausaRequerimientoPqrs = CgCausaRequerimientoPqrs::findOne(['idCgClasificacionPqrs' => $cgClasificacionPqrs->idCgClasificacionPqrs]);
+
+                                        $modelRadiDetallesPqrs = new RadiRadicadosDetallePqrs;
+                                        $modelRadiDetallesPqrs->idRadiRadicado = $modelRadicado->idRadiRadicado;
+                                        $modelRadiDetallesPqrs->idCgClasificacionPqrs = $cgClasificacionPqrs->idCgClasificacionPqrs;
+                                        $modelRadiDetallesPqrs->idCgCausaRequerimientoPqrs = $cgCausaRequerimientoPqrs->idCgCausaRequerimientoPqrs ?? 0;
+                                        $modelRadiDetallesPqrs->existeFalloJudicial = 0;
+                                        $modelRadiDetallesPqrs->esSobreGenero = 0;
+
+                                    }
+
+                                    if (!$modelRadiDetallesPqrs->save()) {
+                                        $transaction->rollBack();
+                                        Yii::$app->response->statusCode = 200;
+                                        $response = [
+                                            'message' => Yii::t('app', 'errorValidacion'),
+                                            'data' => $modelRadiDetallesPqrs->getErrors(),
+                                            'status' => Yii::$app->params['statusErrorValidacion'],
+                                        ];
+                                        return HelperEncryptAes::encrypt($response, true);
+                                    }
+                                $observacion = $request['data']['observacion'];
+                                } else {
+                                    $observacion = $request['data']['observacion'];
+                                }
+                        } else {
+                                $observacion = $request['data']['observacion'];
+                            }
+
                             /***    Log de Radicados  ***/
-                            HelperLog::logAddFiling(
+                            $workflowResponse = HelperLog::logAddFiling(
                                 Yii::$app->user->identity->id, //Id user
                                 Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                                 $modelRadicado->idRadiRadicado, //Id radicado
@@ -4484,6 +5407,19 @@ class TransaccionesController extends Controller
                                 $modelRadicado,
                                 array() //No validar estos campos
                             );
+                            
+                            if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                                if(!empty($transaction)){
+                                    $transaction->rollBack();
+                                }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                    'status'  => Yii::$app->params['statusErrorValidacion']
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
                             /***    Fin log Radicados   ***/  
                 
                             /***    Log de Auditoria  ***/
@@ -4492,24 +5428,24 @@ class TransaccionesController extends Controller
                                 Yii::$app->user->identity->id, //Id user
                                 Yii::$app->user->identity->username, //username
                                 Yii::$app->controller->route, //Modulo
-                                Yii::$app->params['eventosLogText']['FinalizeFile'] . " N°. ".$modelRadicado->numeroRadiRadicado." por el motivo de: ".$observacion.", con el estado ". Yii::$app->params['statusTodoNumber'][$modelRadicado->estadoRadiRadicado].", en la tabla radiRadicados", //texto para almacenar en el evento
+                                Yii::$app->params['eventosLogText']['FinalizeFile'] . " N°. " . $modelRadicado->numeroRadiRadicado . " por el motivo de: " . $observacion . ", con el estado " . Yii::$app->params['statusTodoNumber'][$modelRadicado->estadoRadiRadicado] . ", en la tabla radiRadicados", //texto para almacenar en el evento
                                 [],
                                 [], //Data
                                 array() //No validar estos campos
                             );                  
                             /***    Fin log Auditoria   ***/
 
+                            $usuarResponsable = Yii::$app->user->identity->id;
+
                             /***  Notificacion  ***/
                             HelperNotification::addNotification(
                                 Yii::$app->user->identity->id, //Id user creador
-                                $modelRadicado->user_idTramitador, // Id user notificado
-                                Yii::t('app','messageNotification')['finishFile'].$modelRadicado->numeroRadiRadicado, //Notificacion
+                                $usuarResponsable, // Id user notificado
+                                Yii::t('app', 'messageNotification')['finishFile'] . $modelRadicado->numeroRadiRadicado, //Notificacion
                                 Yii::$app->params['routesFront']['viewRadicado'], // url
                                 $modelRadicado->idRadiRadicado // id radicado
                             );
                             /***  Fin Notificacion  ***/
-                           
-                        }
 
                         // Se retorna la información al initial List "Data actualizada"
                         $dataResponse[] = array(
@@ -4519,22 +5455,45 @@ class TransaccionesController extends Controller
                             'idInitialList' => $radicado['idInitialList'] * 1
                         );
                     }
-
-                    // Va a recorre cada uno de los radicados hijos para cambiar el estado a finalizaco
-                    if($radicadosFinalizadosHijos[0]){
-
-                        foreach($radicadosFinalizadosHijos[0] as $radicadoHijo){
+                    
+                    // Va a recorre cada uno de los radicados hijos para cambiar el estado a finalizado
+                    foreach ($radicadosFinalizadosHijos as $radicadosHijos) {
+                        foreach ($radicadosHijos as $radicadoHijo) {
                             //Cambiar estado
-                            $radicadoHijo->estadoRadiRadicado = Yii::$app->params['statusTodoText']['Finalizado'];
-                            $radicadoHijo->user_idTramitadorOld = $modelRadicado->user_idTramitador;
-    
-                            // Nuevo tramitador: usuario dsalida
-                            $radicadoHijo->user_idTramitador = $useDeSalida->id;
-                            $radicadoHijo->idTrdDepeUserTramitador = $useDeSalida->idGdTrdDependencia;
-                            $radicadoHijo->save();
+                            $radicadoHijo->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'finalizado');
+                            $radicadoHijo->user_idTramitadorOld = $modelRadicado->user_idTramitadorOld;
 
+                            RadiResponsables::deleteAll(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
+
+                            $newResponsable = new RadiResponsables;
+                            $newResponsable->idRadiRadicado = $modelRadicado->idRadiRadicado;
+                            $newResponsable->idUsersRadiResponsables = $useDeSalida->id;
+                            $newResponsable->idDepeRadiResponsables = $useDeSalida->idGdTrdDependencia;
+
+                            if (!$newResponsable->save()) {
+                                $transaction->rollBack();
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => $newResponsable->getErrors(),
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+
+                            if (!$radicadoHijo->save()) {
+                                $transaction->rollBack();
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => $radicadoHijo->getErrors(),
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+                            
                             /***    Log de Radicados  ***/
-                            HelperLog::logAddFiling(
+                            $workflowResponse = HelperLog::logAddFiling(
                                 Yii::$app->user->identity->id, //Id user
                                 Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                                 $radicadoHijo->idRadiRadicado, //Id radicado
@@ -4543,6 +5502,20 @@ class TransaccionesController extends Controller
                                 $radicadoHijo,
                                 array() //No validar estos campos
                             );
+                            
+                            if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                                
+                                if(!empty($transaction)){
+                                    $transaction->rollBack();
+                                }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                    'status'  => Yii::$app->params['statusErrorValidacion']
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
                             /***    Fin log Radicados   ***/  
                         }
                     }
@@ -4576,13 +5549,13 @@ class TransaccionesController extends Controller
                                     'observacion' => $observacion,
                                     'usuario' => $userDetallesLogeadoModel->nombreUserDetalles . ' ' . $userDetallesLogeadoModel->apellidoUserDetalles,
                                     'dependenciaUsuario' => $userLogeadoModel->gdTrdDependencia->nombreGdTrdDependencia
-                                ]); 
+                                ]);
 
-                                //Envio copia de notificaciones a usuarios informados    
-                                $informadosNotificacion = InformadosController::enviarNotificacionInformado($headMailTextInfo, $textBodyInfo, $value['id']);
+                                //Envio copia de notificaciones a usuarios informados
+                                InformadosController::enviarNotificacionInformado($headMailTextInfo, $textBodyInfo, $value['id']);
 
-                                //Envio copia de notificaciones a clientes informados    
-                                $clientInformed = InformadosController::sendClientInformed($headMailTextInfo, $textBodyInfo, $value['id']);
+                                //Envio copia de notificaciones a clientes informados
+                                InformadosController::sendClientInformed($headMailTextInfo, $textBodyInfo, $value['id']);
                             }
 
                             $numerosRadicados = substr($numerosRadicados, 0 , -2);
@@ -4593,9 +5566,9 @@ class TransaccionesController extends Controller
                                 'dependenciaUsuario' => $userLogeadoModel->gdTrdDependencia->nombreGdTrdDependencia
                             ]);
 
-                            //Envio de notificacion a tramitador                    
-                            $bodyMail = 'radicacion-html';        
-                            $tramitenteNotificacion = CorreoController::sendEmail($emailTramitante, $headMailText, $textBody, $bodyMail, [], null, $asunto, 'Ir al sistema');
+                            //Envio de notificacion a tramitador
+                            $bodyMail = 'radicacion-html';
+                            HelperCorreoAsync::sendEmail($emailTramitante, $headMailText, $textBody, $bodyMail, [], null, $asunto, 'Ir al sistema', null, __FUNCTION__);
 
                         } else { // Envio de correo cuando es un solo radicado finalizado y a los informados.
 
@@ -4608,36 +5581,39 @@ class TransaccionesController extends Controller
                                 'observacion' => $observacion,
                                 'usuario' => $userDetallesLogeadoModel->nombreUserDetalles . ' ' . $userDetallesLogeadoModel->apellidoUserDetalles,
                                 'dependenciaUsuario' => $userLogeadoModel->gdTrdDependencia->nombreGdTrdDependencia
-                            ]);   
+                            ]);
 
                             //Envio de notificacion a tramitador                    
                             $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($arrayRadicados[0]['id']));
-                            $bodyMail = 'radicacion-html'; 
+                            $bodyMail = 'radicacion-html';
 
-                            $tramitenteNotificacion = CorreoController::radicacion($emailTramitante, $headMailText, $textBody, $bodyMail, $dataBase64Params, $asunto);
+                            HelperCorreoAsync::radicacion($emailTramitante, $headMailText, $textBody, $bodyMail, $dataBase64Params, $asunto, null, __FUNCTION__);
 
                             //Envio copia de notificaciones a usuarios informados    
-                            $informadosNotificacion = InformadosController::enviarNotificacionInformado($headMailText, $textBody, $arrayRadicados[0]['id']); 
+                            InformadosController::enviarNotificacionInformado($headMailText, $textBody, $arrayRadicados[0]['id']);
 
                             //Envio copia de notificaciones a clientes informados    
-                            $clientInformed = InformadosController::sendClientInformed($headMailText, $textBody, $arrayRadicados[0]['id']); 
+                            InformadosController::sendClientInformed($headMailText, $textBody, $arrayRadicados[0]['id']);
                         }
+
+                        # Se valida que haya encuesta activa
+                        $modelEncuesta = CgEncuestas::findOne(['estadoCgEncuesta' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
                         //Envio de notificación al ciudadano para tipo de radicado PQRSD
                         foreach($arrayRadicados as $value){
                             if($value['envioNotificacionCiudadano']){
 
-                                # Se valida que haya una encuesta activa, de lo contrario no enviará ninguna notificación
+                                // Se valida que haya una encuesta activa, de lo contrario no enviará ninguna notificación
                                 if(!is_null($modelEncuesta)){
 
+                                    $mail = $value['mailCliente'];;
                                     $modelClienteEncuesta = new ClienteEncuestas();
-                                    $modelClienteEncuesta->email = $value['mailCliente'];
+                                    $modelClienteEncuesta->email = $mail;
+
                                     $modelClienteEncuesta->idCgEncuesta = $modelEncuesta->idCgEncuesta;
                                     $modelClienteEncuesta->tokenClienteEncuesta = Yii::$app->security->generateRandomString() . '_' . time();
 
                                     if ($modelClienteEncuesta->save()) {
-
-                                        $mail = $value['mailCliente'];
                                         $mailSubject = Yii::t('app', 'sendCitizenSurveySubject');
                                         $textHead = Yii::t('app', 'sendCitizenSurveyHead');
                                         $textBody = Yii::t('app', 'sendCitizenSurveyBody');
@@ -4645,7 +5621,8 @@ class TransaccionesController extends Controller
                                         $buttonLink =  $buttonLink = Yii::$app->params['urlBaseApiPublic'] . 'site/encuesta?token=' . $modelClienteEncuesta->tokenClienteEncuesta ;
                                         $nameButton = 'Ir a la encuesta';
 
-                                        $envioCorreo = CorreoController::sendEmail($mail, $textHead, $textBody, $bodyMail, [], $buttonLink, $mailSubject, $nameButton);
+                                        $envioCorreo = HelperCorreo::sendEmail($mail, $textHead, $textBody, $bodyMail, [], $buttonLink, $mailSubject, $nameButton, null, __FUNCTION__);
+
                                     } else {
                                         Yii::$app->response->statusCode = 200;
                                         $response = [
@@ -4655,13 +5632,14 @@ class TransaccionesController extends Controller
                                         ];
                                         return HelperEncryptAes::encrypt($response, true);
                                     }
-
                                 }
                             }
                         }
 
                     }
                     /** Enviar de notificaciones por correo */
+
+                    $transaction->commit();
 
                     // Separa los números de radicado por comas
                     $numRadicado = implode(', ', $radicadosFinalizados );
@@ -4703,6 +5681,7 @@ class TransaccionesController extends Controller
             }
 
         }else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -4718,7 +5697,8 @@ class TransaccionesController extends Controller
      * esta acción la realiza cualquier funcionario o cliente interno.
      * Y se realiza notificacion al usuario tramitador 
      **/
-    public function actionWithdrawal(){
+    public function actionWithdrawal()
+    {
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
         
@@ -4751,7 +5731,7 @@ class TransaccionesController extends Controller
                 # Usuario administrador de Atención al Ciudadano de PQRSD
                 $modelGeneral = CgGeneral::find()
                     ->select(['correoNotificadorPqrsCgGeneral'])
-                    ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->where(['estadoCgGeneral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->one();   
 
                 if(!is_null($modelGeneral)) {
@@ -4818,11 +5798,12 @@ class TransaccionesController extends Controller
 
                     # Se realiza consulta para validar su estado y el tipo radicado que sea PQRS
                     $modelFile = RadiRadicados::findOne(['idRadiRadicado' => $idFile]);
+                    $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $modelFile->idRadiRadicado]);
 
                     if(!is_null($modelFile)){
 
                         # Si cumple con la validación no continua con el proceso
-                        if($modelFile->estadoRadiRadicado == Yii::$app->params['statusTodoText']['Finalizado'] && $modelFile->idCgTipoRadicado == Yii::$app->params['idCgTipoRadicado']['radiPqrs']){
+                        if($modelFile->estadoRadiRadicado == CgEstados::getCodigoEstado('statusTodoText', 'finalizado') && $modelFile->idCgTipoRadicado == Yii::$app->params['idCgTipoRadicado']['radiPqrs']){
 
                             $transaction->rollBack();
 
@@ -4841,12 +5822,15 @@ class TransaccionesController extends Controller
                         if($modelFile->idCgTipoRadicado == Yii::$app->params['idCgTipoRadicado']['radiPqrs']){
 
                             # Se actualizar estado | tramitadorOld | tramitador
-                            $modelFile->estadoRadiRadicado   = Yii::$app->params['statusTodoText']['Finalizado'];
-                            $modelFile->user_idTramitadorOld = $modelFile->user_idTramitador;
-                            $modelFile->user_idTramitador    = $exitUser->id;
-                            $modelFile->idTrdDepeUserTramitador    = $exitUser->idGdTrdDependencia;
+                            $modelFile->estadoRadiRadicado   = CgEstados::getCodigoEstado('statusTodoText', 'finalizado');
+                            $modelFile->user_idTramitadorOld = $userresponsable->idUsersRadiResponsables;
+                            $userresponsable->idUsersRadiResponsables    = $exitUser->id;
+                            $userresponsable->idDepeRadiResponsables    = $exitUser->idGdTrdDependencia;
                             $modelFile->observacionRadiRadicado = $modelFile->observacionRadiRadicado . ' - '. "El ciudadano: ".$senderName.", desistió de la PQRSD con el número de radicado: ".$modelFile->numeroRadiRadicado;
 
+                            if(!$userresponsable->save()){
+                                $errors = array_merge($errors, $userresponsable->getErrors());
+                            }
                             if(!$modelFile->save()){
                                 $saveDataValid = false;
                                 $errors = array_merge($errors, $modelFile->getErrors());
@@ -4868,7 +5852,7 @@ class TransaccionesController extends Controller
                     }
 
                     # Log Radicados
-                    HelperLog::logAddFiling(
+                    $workflowResponse = HelperLog::logAddFiling(
                         Yii::$app->params['idUserTramitadorPqrs'],
                         Yii::$app->params['idGdTrdTipoDocumentalPqrs'],
                         $modelFile->idRadiRadicado, //Id radicado
@@ -4877,7 +5861,18 @@ class TransaccionesController extends Controller
                         [],
                         array() //No validar estos campos
                     );
-
+                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     #  Log Auditoria  
                     HelperLog::logAdd(
                         false,
@@ -4899,46 +5894,21 @@ class TransaccionesController extends Controller
 
                 /** Enviar de notificaciones por correo **/
                 foreach ($dataFiled as $emailTramitante => $dataFile) {
-
-                    # Envio correo masivo
-                    if (count($dataFile) > 1) {
-
                         $bodyMail = 'radicacion-html'; 
                         $subject = 'subjectDisPqrs';
-                        $numerosRadicados = '';
 
                         foreach ($dataFile as $value) {
+                        $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($value['id']));
 
-                            $numerosRadicados .= $value['numeroRadicado'] . ', ';
-
-                            $headMailText  = Yii::t('app', 'headMailDisPqrs',[
+                        $headMailText = Yii::t('app', 'headMailDisPqrs', [
                                 'numRadicado' => $value['numeroRadicado']
                             ]);    
 
-                            $textBody  = Yii::t('app', 'textBodyDisPqrs',[
+                        $textBody = Yii::t('app', 'textBodyDisPqrs', [
                                 'nomCiu' => $value['cliente']
-                            ]); 
-        
-                            $envioCorreo = CorreoController::differentFilings($emailTramitante, $headMailText, $textBody, $bodyMail, '', $subject, $radicadoUnico=false);
+                        ]);
 
-                        }
-
-                    }  else { // Envio de correo cuando es un solo radicado Pqrs
-
-                        $bodyMail = 'radicacion-html'; 
-                        $subject = 'subjectDisPqrs';
-
-                        $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($dataFile[0]['id']));
-
-                        $headMailText  = Yii::t('app', 'headMailDisPqrs',[
-                            'numRadicado' => $dataFile[0]['numeroRadicado']
-                        ]);    
-
-                        $textBody  = Yii::t('app', 'textBodyDisPqrs',[
-                            'nomCiu' => $dataFile[0]['cliente']
-                        ]); 
-
-                        $envioCorreo = CorreoController::radicacion($emailTramitante, $headMailText, $textBody, $bodyMail, $dataBase64Params, $subject);
+                        HelperCorreoAsync::radicacion($emailTramitante, $headMailText, $textBody, $bodyMail, $dataBase64Params, $subject, null, __FUNCTION__);
                     }
                 }
                
@@ -4981,6 +5951,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -4990,7 +5961,6 @@ class TransaccionesController extends Controller
             return HelperEncryptAes::encrypt($response, true);
         }
     }
-
 
     /**
      * Finds the RadiRadicados model based on its primary key value.
@@ -5021,7 +5991,6 @@ class TransaccionesController extends Controller
         }
         throw new NotFoundHttpException(Yii::t('app', 'notFoundHttpException'));
     }
-
 
     protected function findUserModel($id)
     {
@@ -5072,75 +6041,117 @@ class TransaccionesController extends Controller
                 //*** Fin desencriptación POST ***//
 
                 //Obtener valores del request
-                $idUser = $request['data']['idUsuarioTramitador']; // Usuario destino de la reasignacion
                 $observacion = $request['data']['observacion'];
                 $usersInformados = $request['data']['idUsuariosInfo']; // Listado de usuarios seleccionados para informar
                 $dataResponse = []; // Data donde se guardan los nuevos datos del radicado
-
-                if($usersInformados == ''){
+                if ($usersInformados == '') {
                     $usersInformados = [];
-                }                
+                }
 
-                $strFechaActual = date('Y-m-d');
-                $fechaActual = new DateTime($strFechaActual);
-
-                $userModel = User::find()
-                    ->where(['id' => $idUser])
-                    ->one();
-
-                $idDependencia = $userModel->idGdTrdDependencia;
-                $dependenciaTramitador = $userModel->gdTrdDependencia->nombreGdTrdDependencia;
-                $nombreUsuarioTramitador = $userModel->userDetalles->nombreUserDetalles.' '.$userModel->userDetalles->apellidoUserDetalles;
-                
-                # Modelo para obtener el id de la transacción
-                $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'send']);
-
+                $idusuarios = [];
                 $arrayRadicadosNoProcesados = [];
                 $arrayRadicadosProcesados = [];
-                //$arrayRadicadosByUser = []; // Array de radicados procesados a agrupar por usuario // $arrayRadicadosByUser[$idUser][$idRadicado] = $radiRadicadosModel;
-                
-                /** Foreach de radicados seleccionados */
-                foreach ($request['ButtonSelectedData'] as $key => $radicado) {
 
+                $idUsuarioTramitador = $request['data']['idUsuarioTramitador'];
+
+                if (is_array($idUsuarioTramitador) && isset($idUsuarioTramitador[0]) && $idUsuarioTramitador[0] === "todos") {
+                    foreach ($request['data']['idDependenciaTramitador'] as $depend){
+                        $separar = explode("/", $depend);
+                        if(count($separar) == 1) {
+                            $modelusers = User::find()->select(['idGdTrdDependencia', 'id'])->where(['idGdTrdDependencia' => $depend])->all();
+                            foreach($modelusers as $modeluser){
+                                $idusuarios[] = $modeluser->id;
+                            }
+                        } else {
+                            $modelgroup = UserDetalles::find()->select(['userDetalles.idUserDetalles', 'userDetalles.idUser']); //buscar el grupo
+                            $modelgroup = HelperQueryDb::getQuery('innerJoin', $modelgroup, 'cgTiposGruposUsuarios', ['userDetalles' => 'idUser', 'cgTiposGruposUsuarios' => 'idUser']);
+                            $modelgroup = HelperQueryDb::getQuery('innerJoin', $modelgroup, 'cgGruposUsuarios', ['cgTiposGruposUsuarios' => 'idCgGrupoUsuarios', 'cgGruposUsuarios' => 'idCgGrupoUsuarios']);
+                            $modelgroup = $modelgroup->where(['cgGruposUsuarios.idCgGrupoUsuarios' => (int)$separar[1]])->all();
+                            foreach ($modelgroup as $mg) { 
+                                $idusuarios[] = $mg->idUser;
+                            }
+                        }
+                        
+                    }
+                }
+                else {
+                    $idusuarios = is_array($idUsuarioTramitador) ? $idUsuarioTramitador : [$idUsuarioTramitador];
+                }
+
+                $modelTransaccion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'send']);
+                $idTransacion = $modelTransaccion->idCgTransaccionRadicado;
+
+                foreach ($request['ButtonSelectedData'] as $key => $radicado) {
                     //Inicio de transacción en bd 
                     $transaction = Yii::$app->db->beginTransaction();
 
-                    // Se le asigna el id del radicado a la variable
-                    $idRadicado = $radicado['id'];
+                    $idRadiRadicado = $radicado['id'];
+                    $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($idRadiRadicado, $idTransacion);
+                    if (!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowValidation['workflow']['message'],
+                            'data' => ['error' => [$workflowValidation['workflow']['message']]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
 
                     // Busca los radicados por el ID
-                    $radiRadicadosModel = self::findRadiRadicadosModel($idRadicado);
+                    $radiRadicadosModel = self::findRadiRadicadosModel($radicado['id']);
 
-                    // Valores anteriores del modelo se utiliza para el log
-                    $userModelOld = UserDetalles::find()->where(['idUser' => $radiRadicadosModel->user_idTramitador])->one();
-                    $dataOld = 'Id usuario tramitador: ' . $radiRadicadosModel->user_idTramitador 
-                        . ', nombre: ' . $userModelOld->nombreUserDetalles.' '.$userModelOld->apellidoUserDetalles
-                        . ', dependencia: ' . $userModelOld->user->gdTrdDependencia->nombreGdTrdDependencia;
+                    // Elimina todos los usuarios asignados al radicado
+                    RadiResponsables::deleteAll(['idRadiRadicado' => $radiRadicadosModel->idRadiRadicado]);
 
-                    /** Validar si el radicado pertenece al usuario seleccionado */
-                    if ($radiRadicadosModel->user_idTramitador == $idUser) {
-                        $arrayRadicadosNoProcesados[$idRadicado] = $radicado;
+                    // Recorre todos los usuarios dueños del radicado (recorre los grupos de usuario)
+                    foreach ($idusuarios as $idUser) {
+                        $userModel = User::find()->where(['id' => $idUser])->one();
+                        $idDependencia = $userModel->idGdTrdDependencia;
+                        $dependenciaTramitador = $userModel->gdTrdDependencia->nombreGdTrdDependencia;
+                        if ($userModel->userDetalles->nombreUserDetalles && $userModel->userDetalles->apellidoUserDetalles) {
+                            $nombreUsuarioTramitador = $userModel->userDetalles->nombreUserDetalles . ' ' . $userModel->userDetalles->apellidoUserDetalles;
+                        } else {
+                            $nombreUsuarioTramitador = 'NO DEFINE';
+                        }
 
-                    } else {
+                        # Modelo para obtener el id de la transacción
+                        $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'send']);
+
+                        $userresponsable = new RadiResponsables;
+                        $userresponsable->idRadiRadicado = $radiRadicadosModel->idRadiRadicado;
+                        $userresponsable->idUsersRadiResponsables = $userModel->id;
+                        $userresponsable->idDepeRadiResponsables = $idDependencia;
+
+                        // Valores anteriores del modelo se utiliza para el log
+                        $userModelOld = UserDetalles::find()->where(['idUser' => Yii::$app->user->id])->one();
+                        $dataOld = 'Id usuario tramitador: ' . $userModelOld->idUser
+                            . ', nombre: ' . $userModelOld->nombreUserDetalles . ' ' . $userModelOld->apellidoUserDetalles
+                            . ', dependencia: ' . $userModelOld->user->gdTrdDependencia->nombreGdTrdDependencia;
 
                         // Asignar tramitador actual como tramitador anterior del radicado, antes de guardar el registro del usuario seleccionado desde front
-                        $radiRadicadosModel->user_idTramitadorOld = $radiRadicadosModel->user_idTramitador;
+                        $radiRadicadosModel->user_idTramitadorOld = Yii::$app->user->id;
 
-                        // Asignar nuevo tramitador del radicado
-                        $radiRadicadosModel->idTrdDepeUserTramitador = $idDependencia;
-                        $radiRadicadosModel->user_idTramitador = $idUser;
+                        if (!$userresponsable->save()) {
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => $userresponsable->getErrors(),
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
 
                         /** Actualizar datos del radicado */
-                        if($radiRadicadosModel->save()){
+                        if ($radiRadicadosModel->save()) {
 
                             $transaction->commit();
 
                             // Luego de la reasignación del radicado padre se reasigna los hijos acorde a la información del radicado padre
-                            $radiRadicadosHijosModel = self::findRadiRadicadosHijosModel($idRadicado);
-
+                            $radiRadicadosHijosModel = self::findRadiRadicadosHijosModel($radicado['id']);
                             // Se retorna la información al initial List "Data actualizada"
                             $dataResponse[] = array(
-                                'id' => $idRadicado,
+                                'id' => $radicado['id'],
                                 'usuarioTramitador' => $nombreUsuarioTramitador,
                                 'dependenciaTramitador' => $dependenciaTramitador,
                                 'idInitialList' => $radicado['idInitialList'] * 1
@@ -5159,7 +6170,7 @@ class TransaccionesController extends Controller
                             $maximoDias = $diferenciaFechas;
 
                             // Agregar radicado al array de radicados procesados
-                            $arrayRadicadosProcesados[$idRadicado] = [
+                            $arrayRadicadosProcesados[$radicado['id']] = [
                                 'dataFront' => $radicado,
                                 'dataModel' => $radiRadicadosModel,
                                 //Obtener fecha vencimiento de radiRadicaos
@@ -5178,10 +6189,10 @@ class TransaccionesController extends Controller
                             $eventosLogTextNewReasign = Yii::$app->params['eventosLogText']['newReasign'];
                             # Validar si es radicado o temporal (consecutivo)
                             if ($radiRadicadosModel->isRadicado == false || $radiRadicadosModel->isRadicado == 0) {
-                                $eventosLogTextNewReasign = str_replace('radicado' ,'consecutivo', $eventosLogTextNewReasign);
-                                $msgCreateOrReassingFile = Yii::t('app','messageNotification')['createOrReassingFileTmp'];
+                                $eventosLogTextNewReasign = str_replace('radicado', 'consecutivo', $eventosLogTextNewReasign);
+                                $msgCreateOrReassingFile = Yii::t('app', 'messageNotification')['createOrReassingFileTmp'];
                             } else {
-                                $msgCreateOrReassingFile = Yii::t('app','messageNotification')['createOrReassingFile'];
+                                $msgCreateOrReassingFile = Yii::t('app', 'messageNotification')['createOrReassingFile'];
                             }
 
                             /***    Log de Auditoria  ***/
@@ -5197,8 +6208,8 @@ class TransaccionesController extends Controller
                             );
                             /***    Fin log Auditoria   ***/
 
-                            /***    Log de Radicados  ***/  
-                            HelperLog::logAddFiling(
+                            /***    Log de Radicados  ***/
+                            $workflowResponse = HelperLog::logAddFiling(
                                 Yii::$app->user->identity->id, //Id user
                                 Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                                 $radiRadicadosModel->idRadiRadicado, //Id radicado
@@ -5208,8 +6219,19 @@ class TransaccionesController extends Controller
                                 $radiRadicadosModel,
                                 array() //No validar estos campos
                             );
+                            if (is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true) {
+                                if (!empty($transaction)) {
+                                    $transaction->rollBack();
+                                }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data' => ['error' => $workflowResponse['workflow']['message']],
+                                    'status' => Yii::$app->params['statusErrorValidacion']
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
                             /***    Fin log Radicados   ***/
-
 
                             /***  Notificacion  ***/
                             HelperNotification::addNotification(
@@ -5220,7 +6242,7 @@ class TransaccionesController extends Controller
                                 $radiRadicadosModel->idRadiRadicado // id radicado
                             );
                             /***  Fin Notificacion  ***/
-                                            
+
                         } else {
                             $transaction->rollBack();
                             Yii::$app->response->statusCode = 200;
@@ -5231,11 +6253,10 @@ class TransaccionesController extends Controller
                             ];
                             return HelperEncryptAes::encrypt($response, true);
                         }
+                        /** Fin Validar si el radicado pertenece al usuario seleccionado */
                     }
-                    /** Fin Validar si el radicado pertenece al usuario seleccionado */    
-
+                    /** Fin Foreach de radicados seleccionados */
                 }
-                /** Fin Foreach de radicados seleccionados */
 
                 /** Envio de correo al usuario seleccionado */
                 $modelUserLogged = User::findOne(Yii::$app->user->identity->id);
@@ -5258,7 +6279,7 @@ class TransaccionesController extends Controller
                         $arrayIsRadicado = [];
                         foreach ($arrayRadicadosProcesados as $radi) {
                             $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($radi['dataModel']['idRadiRadicado']));
-                            $href = Yii::$app->params['ipServer'] . 'filing/filing-view/' . $dataBase64Params;
+                            $href = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['viewRadicado'] . $dataBase64Params;
                             $textBody .= '<a href="'.$href.'">' . $radi['dataModel']['numeroRadiRadicado'] . '</a>, ';
 
                             $arrayIsRadicado[] = ($radi['dataModel']['isRadicado'] == 0 || $radi['dataModel']['isRadicado'] == false) ? 'consecutivo' : 'radicado';
@@ -5303,7 +6324,8 @@ class TransaccionesController extends Controller
                         }
 
                         $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode(end($arrayRadicadosProcesados)['dataModel']['idRadiRadicado']));
-                        $link = Yii::$app->params['ipServer'] . 'filing/filing-view/' . $dataBase64Params;
+                        $link = Yii::$app->params['ipServer'] . 'admin/filing/view/' . $dataBase64Params;
+
                         $headMailText = Yii::t('app', $headMailTextNotificacionTramitante, ['numRadi' => $numeroRadicado]);
                         $textBody = Yii::t('app', $textBodyNotificacionTramitante, [
                             'numeroRadicado' => $numeroRadicado,
@@ -5315,12 +6337,11 @@ class TransaccionesController extends Controller
                     }
                     $bodyMail = 'radicacion-html';
 
-                    $envioCorreo = CorreoController::sendEmail($emailTramitante, $headMailText, $textBody, $bodyMail, [], $link, $setSubject, $nameButtonLink);
+                    HelperCorreoAsync::sendEmail($emailTramitante, $headMailText, $textBody, $bodyMail, [], $link, $setSubject, $nameButtonLink, null, __FUNCTION__);
                     if (count($usersInformados) > 0) {
-                        $informarReasignacion = $this->informarReasignacion($usersInformados, $arrayRadicadosProcesados, $nombreUserLogged, $dependenciaUserLogged, $userModel->id);
+                        $this->informarReasignacion($usersInformados, $arrayRadicadosProcesados, $nombreUserLogged, $dependenciaUserLogged, $userModel->id);
                     }
 
-                    
                     /** Evaluar mensajes de respuesta */
                     $radicadosNoProcesados = '';
                     foreach ($arrayRadicadosNoProcesados as $value) {
@@ -5342,7 +6363,7 @@ class TransaccionesController extends Controller
                         $messageRadicadosNoProcesados = '';
                     }
                     /** Fin Evaluar mensajes de respuesta */
-
+                    // if($nuevoTramitado == true) { $transaction->commit();}
                     /**
                      * Respuesta de exito del servicio
                      */
@@ -5377,6 +6398,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -5434,18 +6456,31 @@ class TransaccionesController extends Controller
                 //sguarin data de los radicados seleccionados
                 //return $request['ButtonSelectedData'];
                 /** Procesar inclusion de radicados al expediente creado */
+                
                 $includeInExpedient = HelperExpedient::includeInExpedient($request['ButtonSelectedData'], $modelExpediente);
-                if ($includeInExpedient['status'] == false) {
+                if (!empty($includeInExpedient['workflow']) && $includeInExpedient['workflow']['status'] == false) {
+                    $transaction->rollBack();
+                    Yii::$app->response->statusCode = 200;
+                    
+                    $response = [
+                        'message' => $includeInExpedient['workflow']['message'],
+                        'data' => [ 'errors' => $includeInExpedient['workflow']['message']],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                
+                if (isset($includeInExpedient['status']) && !$includeInExpedient['status']) {
                     $transaction->rollBack();
                     Yii::$app->response->statusCode = 200;
                     $response = [
                         'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => $includeInExpedient['errors'],
+                        'data' => !empty($includeInExpedient['message']) ? $includeInExpedient['message']  : $includeInExpedient['errors'],
                         'status' => Yii::$app->params['statusErrorValidacion'],
                     ];
                     return HelperEncryptAes::encrypt($response, true);
                 } else {
-                    $arrayMensajes = $includeInExpedient['data']['arrayMensajes'];
+                    $arrayMensajes = !empty($includeInExpedient['data']['arrayMensajes']) ? $includeInExpedient['data']['arrayMensajes']: [];
                 }
                 /** Fin Procesar inclusion de radicados al expediente creado */ 
                 
@@ -5471,6 +6506,7 @@ class TransaccionesController extends Controller
             }
 
         }else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -5484,8 +6520,8 @@ class TransaccionesController extends Controller
     /**
      * Servicio que permite cargar documentos de forma manual al Expediente 
      **/
-    public function actionUploadDocumentToExpedient($request){
-                
+    public function actionUploadDocumentToExpedient($request)
+    {
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
            
             if (!empty($request)) {
@@ -5580,23 +6616,27 @@ class TransaccionesController extends Controller
                         $anio = date('Y');
                         $id = $item['id'];                        
                         
-                        $modelExpediente = self::findExpedienteModel($id);                       
-
-                        $numerosRadicados = false;
-                        $arrayIncluidos = [];
-                        $idRadiLog  = []; // Ids de los radicados incluidos
-
-                        $pathUploadFile = Yii::getAlias('@webroot')                            
-                            . "/" . Yii::$app->params['bodegaRadicados']
-                            . "/" . $anio                            
-                            . "/" . $modelExpediente->numeroGdExpediente . "/" 
-                        ;                    
-
-                        /*$modelExpediente = GdExpedientes::find()
-                            ->where(['idGdExpediente' => $item['id']])
-                        ->one();*/
+                        $modelExpediente = self::findExpedienteModel($id);    
                         
-                        $orden = $modelExpediente->numeracionGdExpediente;
+                        //terminar la ruta anidada del subexpediente desde el expediente padre
+                        $expedientelevel = GdSubExpedientes::find()->where(['idGdExpedienteHijo' => $modelExpediente->idGdExpediente])->one();
+                        $level = []; $Folders = '';
+                        if (!empty($expedientelevel)) { 
+                            array_push($level, $expedientelevel->idGdExpedienteHijo);
+                        } else {
+                            array_push($level, $modelExpediente->idGdExpediente);
+                        }
+                        while (!empty($expedientelevel)) {
+                            array_push($level, $expedientelevel->idGdExpedientePadre);
+                            $id = $expedientelevel->idGdExpedientePadre;
+                            $expedientelevel = GdSubExpedientes::find()->where(['idGdExpedienteHijo' => $id])->one();
+                        }
+                        for ($i = (count($level)-1); $i >= 0; $i--) {
+                            $Exp = GdExpedientes::find() ->where(['idGdExpediente' => $level[$i]])->one();
+                            $Folders .= $Exp->numeroGdExpediente. "/";
+                        }
+
+                        $pathUploadFile = $anio. "/" . $Folders;
 
                         $modelExpedienteDocumento = new GdExpedienteDocumentos();
 
@@ -5610,7 +6650,7 @@ class TransaccionesController extends Controller
                         $modelExpedienteDocumento->isPublicoGdExpedienteDocumento = $isPublicoRadiDocumento;                        
                         $modelExpedienteDocumento->idUser = $idUser;
                         $modelExpedienteDocumento->observacionGdExpedienteDocumento = $descripcion;
-                        $modelExpedienteDocumento->estadoGdExpedienteDocumento = Yii::$app->params['statusTodoText']['Activo'];
+                        $modelExpedienteDocumento->estadoGdExpedienteDocumento = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                         $modelExpedienteDocumento->creacionGdExpedienteDocumento = date('Y-m-d H:i:s');
                         $modelExpedienteDocumento->fechaDocGdExpedienteDocumento = $fechaDocumento;
                         
@@ -5681,49 +6721,56 @@ class TransaccionesController extends Controller
                             return HelperEncryptAes::encrypt($response, true);
                         }
 
-                        $rutaOk = true;
-
-                        // Verificar que la carpeta exista y crearla en caso de no exista
-                        if (!file_exists($pathUploadFile)) {
-                            if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
-                                $rutaOk = false;
-                            }
-                        }                       
-
-                        /*** Validar creación de la carpeta***/
-                        if ($rutaOk == false) {                        
-
+                        // Verificar que la carpeta exista y crearla en caso de que no exista
+                        $createDirectoryResponse = HelperBodega::createDirectory($pathUploadFile);
+                        if (!$createDirectoryResponse['status']) {
                             Yii::$app->response->statusCode = 200;
                             $response = [
-                                'message' => Yii::t('app','errorValidacion'),
-                                'data' => ['error' => [Yii::t('app','notPermissionsDirectory')]],
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => $createDirectoryResponse['errors'],
                                 'status' => Yii::$app->params['statusErrorValidacion'],
                             ];
                             return HelperEncryptAes::encrypt($response, true);
                         }
-                        /*** Fin Validar creación de la carpeta***/
-                        $file = $pathUploadFile . $nomArchivo;
-                        $uploadExecute = $fileUpload->saveAs($file, false);
+
+                        $uploadExecute = HelperBodega::saveUploadedFile($pathUploadFile, $nomArchivo, $fileUpload);
 
                         ///////////////////////// EXTRAER TEXTO  ////////////////////////
-                           $helperExtraerTexto = new HelperExtraerTexto($file);
+                        $helperExtraerTexto = new HelperExtraerTexto($fileUpload->tempName, $fileUpload->extension);
 
-                           $helperOcrDatos = $helperExtraerTexto->helperOcrDatos(
-                               $modelExpedienteDocumento->idGdExpedienteDocumento,     
-                               Yii::$app->params['tablaOcrDatos']['gdExpedienteDoc']  
-                           );
+                        $helperOcrDatos = $helperExtraerTexto->helperOcrDatos(
+                            $modelExpedienteDocumento->idGdExpedienteDocumento,
+                            Yii::$app->params['tablaOcrDatos']['gdExpedienteDoc']
+                        );
 
-                           if($helperOcrDatos['status'] != true){
-                               Yii::$app->response->statusCode = 200;
-                               $response = [
-                                   'message' => $helperOcrDatos['message'],
-                                   'data'    => $helperOcrDatos['data'],
-                                   'status'  => Yii::$app->params['statusErrorValidacion'],
-                               ];
-                               return HelperEncryptAes::encrypt($response, true);
-                           }
+                        if ($helperOcrDatos['status'] != true) {
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => $helperOcrDatos['message'],
+                                'data' => $helperOcrDatos['data'],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
                         ///////////////////////// EXTRAER TEXTO  ////////////////////////
-
+                        /*switch ($fileUpload->extension) {
+                            case 'pdf':
+                                exec('pdfinfo ' . escapeshellarg($fileUpload->tempName), $output);
+                                $numPages = 0;
+                                foreach ($output as $line) {
+                                    if (strpos($line, 'Pages:') !== false) {
+                                        $parts = explode(':', $line);
+                                        $numPages = trim($parts[1]);
+                                        $numPages = (int) $numPages;
+                                        break;
+                                    }
+                                }
+                                $updateINdice = GdIndices::findOne(['nombreDocumentoGdIndice' => $nomArchivo]);
+                                $updateINdice->paginaFinalGdIndice = $numPages;
+                                $updateINdice->save();
+                                break;
+                        } */
+                        
                         
                         if($uploadExecute){
 
@@ -5761,10 +6808,7 @@ class TransaccionesController extends Controller
                             ];
                             return HelperEncryptAes::encrypt($response, true);
                         }
-
-                        $orden++;
-
-                        $modelExpediente->numeracionGdExpediente = $orden;                        
+                                              
                         $modelExpediente->save();
 
                         $transaction->commit();
@@ -5802,6 +6846,7 @@ class TransaccionesController extends Controller
             }
 
         }else{
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -5832,7 +6877,7 @@ class TransaccionesController extends Controller
                 $textBody = '';
                 foreach ($arrayRadicadosProcesados as $radi) {
                     $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($radi['dataModel']['idRadiRadicado']));
-                    $href = Yii::$app->params['ipServer'] . 'filing/filing-view/' . $dataBase64Params;
+                    $href = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['viewRadicado'] . $dataBase64Params;
                     $textBody .= '<a href="'.$href.'">' . $radi['dataModel']['numeroRadiRadicado'] . '</a>, ';
                 }
                 $textBody = substr($textBody, 0, -2);
@@ -5843,7 +6888,7 @@ class TransaccionesController extends Controller
 
             } else {
                 $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode(end($arrayRadicadosProcesados)['dataModel']['idRadiRadicado']));
-                $link = Yii::$app->params['ipServer'] . 'filing/filing-view/' . $dataBase64Params;
+                $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['viewRadicado'] . $dataBase64Params;
                 $nameButtonLink = 'buttonLinkRadicado'; // Esta variable sera traducida
                 $setSubject = 'subjectNotificacionInformado'; // Esta variable sera traducida
     
@@ -5883,775 +6928,272 @@ class TransaccionesController extends Controller
                     $nombreUsuarioInformado = $userInformadoDetalles['nombreUserDetalles'] .  ' ' . $userInformadoDetalles['apellidoUserDetalles'];
                 
                     /** Enviar correo */
-                    $envioCorreo = CorreoController::sendEmail($userInformado['email'], $headMailText, $textBody, $bodyMail, [], $link, $setSubject, $nameButtonLink);
+                    HelperCorreoAsync::sendEmail($userInformado['email'], $headMailText, $textBody, $bodyMail, [], $link, $setSubject, $nameButtonLink, null, __FUNCTION__);
 
-                    if ($envioCorreo['status'] == true) {
-                        
-                        foreach ($arrayRadicadosProcesados as $radicadoProcesado) {
-                            $modelRadiInformados = new RadiInformados();
-                            $modelRadiInformados->idUser = $userInformado['id'];
-                            $modelRadiInformados->idRadiRadicado = $radicadoProcesado['dataModel']['idRadiRadicado'];
 
-                            if($modelRadiInformados->save()){
+                    foreach ($arrayRadicadosProcesados as $radicadoProcesado) {
+                        $modelRadiInformados = new RadiInformados();
+                        $modelRadiInformados->idUser = $userInformado['id'];
+                        $modelRadiInformados->idRadiRadicado = $radicadoProcesado['dataModel']['idRadiRadicado'];
 
-                                /***    Log de Radicados  ***/    
-                                HelperLog::logAddFiling(
-                                    Yii::$app->user->identity->id, //Id user
-                                    Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
-                                    $modelRadiInformados->idRadiRadicado, //Id radicado
-                                    $idTransacionInformado,
-                                    Yii::$app->params['eventosLogText']['newInformado'] . ' al usuario ' . $nombreUsuarioInformado, //observación 
-                                    $modelRadiInformados,
-                                    array() //No validar estos campos
-                                );
-                                /***    Fin log Radicados   ***/
+                        if ($modelRadiInformados->save()) {
 
-                                $dataNew = 'Id radicado informado: ' . $modelRadiInformados->idRadiInformado
-                                    . ', Nombre de usuario informado: ' . $nombreUsuarioInformado
-                                    . ', Número radicado: ' . $radicadoProcesado['numeroRadicado']
-                                ;
-
-                                /***    Log de Auditoria  ***/
-                                HelperLog::logAdd(
-                                    true,
-                                    Yii::$app->user->identity->id, //Id user
-                                    Yii::$app->user->identity->username, //username
-                                    Yii::$app->controller->route, //Modulo
-                                    Yii::$app->params['eventosLogText']['newInformado'] . $radicadoProcesado['numeroRadicado'] . " al usuario " . $nombreUsuarioInformado, //texto para almacenar en 
-                                    '',
-                                    $dataNew, //Data
-                                    array() //No validar estos campos
-                                );                    
-                                /***    Fin log Auditoria   ***/
+                            /***    Log de Radicados  ***/
+                            $workflowResponse = HelperLog::logAddFiling(
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                $modelRadiInformados->idRadiRadicado, //Id radicado
+                                $idTransacionInformado,
+                                Yii::$app->params['eventosLogText']['newInformado'] . ' al usuario ' . $nombreUsuarioInformado, //observación 
+                                $modelRadiInformados,
+                                array() //No validar estos campos
+                            );
+                            if (is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true) {
+                                if (!empty($transaction)) {
+                                    $transaction->rollBack();
+                                }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data' => ['error' => $workflowResponse['workflow']['message']],
+                                    'status' => Yii::$app->params['statusErrorValidacion']
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
                             }
-                        }
+                            /***    Fin log Radicados   ***/
 
+                            $dataNew = 'Id radicado informado: ' . $modelRadiInformados->idRadiInformado
+                                . ', Nombre de usuario informado: ' . $nombreUsuarioInformado
+                                . ', Número radicado: ' . $radicadoProcesado['numeroRadicado']
+                            ;
+
+                            /***    Log de Auditoria  ***/
+                            HelperLog::logAdd(
+                                true,
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->username, //username
+                                Yii::$app->controller->route, //Modulo
+                                Yii::$app->params['eventosLogText']['newInformado'] . $radicadoProcesado['numeroRadicado'] . " al usuario " . $nombreUsuarioInformado, //texto para almacenar en 
+                                '',
+                                $dataNew, //Data
+                                array() //No validar estos campos
+                            );
+                            /***    Fin log Auditoria   ***/
+                        }
                     }
                 }
-                
             }
             /** Fin Foreach de usuarios a informar */
 
             return $usersInformadosModel;
-            return [
-                'status' => true,
-                'message' => 'ok',
-            ];
-
         }
     }
 
-    /**
-     *  Transaccion Cargar Plantillas
-     * 
-     * @param array   ButtonSelectedData
-     * @param string  dataForm[nameFile]
-     * 
-     * @return array message success 
-     */
-    public function actionLoadFormat($request)
+    public static function execLoadFormat($request, $isMassive = false, $fileUploadTemplateMassive = null, $nameFile = '', $isExpress = false) 
     {
 
-        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
-
-            if (!empty($request)) {
-
-                 /*** Inicio desencriptación GET ***/ //La solicitud es por metodo post pero se utilizan los parametros de la url
-                 $decrypted = HelperEncryptAes::decryptGET($request, true);
-                 if ($decrypted['status'] == true) {
-                     $request = $decrypted['request'];
-                 } else {
-                     Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
-                     $response = [
-                         'message' => Yii::t('app', 'errorDesencriptacion'),
-                         'data' => Yii::t('app', 'errorDesencriptacion'),
-                         'status' => Yii::$app->params['statusErrorEncrypt']
-                     ];
-                     return HelperEncryptAes::encrypt($response, true);
-                 }
-                 /*** Fin desencriptación GET ***/
-        
-                /** Validar si cargo un archivo subido **/
-                $fileUpload = UploadedFile::getInstanceByName('fileUpload'); //Archivo recibido
-
-                if(isset($fileUpload->error) && $fileUpload->error === 1){                        
-
-                    $uploadMaxFilesize = ini_get('upload_max_filesize');
-
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app','errorValidacion'),
-                        'data' => ['error' => [Yii::t('app', 'uploadMaxFilesize', [
-                            'uploadMaxFilesize' => $uploadMaxFilesize
-                        ])]],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-
-                }
-              
-                    if($fileUpload){
-
-                        /**Valida el tamaño del archivo establecido en orfeo */
-                        $resultado = HelperFiles::validateCgTamanoArchivo($fileUpload);
-
-                        if(!$resultado['ok']){
-                            $orfeoMaxFileSize = $resultado['data']['orfeoMaxFileSize'];
-
-                            Yii::$app->response->statusCode = 200;
-                            $response = [
-                                'message' => Yii::t('app','errorValidacion'),
-                                'data' => ['error' => [Yii::t('app', 'orfeoMaxFileSize', [
-                                    'orfeoMaxFileSize' => $orfeoMaxFileSize
-                                    ])]],
-                                'status' => Yii::$app->params['statusErrorValidacion'],
-                            ];
-                        return HelperEncryptAes::encrypt($response, true);
-                        }
-                        /** Fin de validación */
-
-                        $rutaOk = true;
-                        $idRadiSeleccionados = []; // Array de radicados seleccionados en el form
-
-                        # Consulta la accion de la transaccion de estado rechazado para obtener su id
-                        $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'loadFormat']);
-                        $idTransacion = $modelTransacion->idCgTransaccionRadicado;
-        
-                            $validationExtension = ['docx','doc','odt'];
-                    
-                            /* validar tipo de archivo */
-                            if (!in_array($fileUpload->extension, $validationExtension)) {
-                                Yii::$app->response->statusCode = 200;
-                                $response = [
-                                    'message' => Yii::t('app','errorValidacion'),
-                                    //'data' => ['error' => [Yii::t('app','emptyJsonSend')]],
-                                    'data' => ['error' => [ Yii::t('app','fileDonesNotCorrectFormat')]],
-                                    'status' => Yii::$app->params['statusErrorValidacion'],
-                                ];
-                                return HelperEncryptAes::encrypt($response, true);
-                            }
-                            /* Fin validar tipo de archivo */
-
-                        $nombreRadiDocumentoPrincipal = $request['dataForm']['nameFile'];
-
-
-                        /** Inicio Validar si el radicado ya tiene un documento firmado */
-                        $idsRadis = [];
-                        foreach ($request['ButtonSelectedData'] as $radi) {
-                            $idsRadis[] = $radi['id'];
-                        }
-
-                        $plantillaFirmada = RadiDocumentosPrincipales::find()->select(['idradiDocumentoPrincipal', 'idRadiRadicado'])
-                            ->where(['IN', 'idRadiRadicado', $idsRadis])
-                            ->andWhere(['or',
-                                ['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['Firmado']],
-                                ['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['procesandoFirma']]
-                            ])
-                            ->limit(1)
-                            ->one();
-
-                        if($plantillaFirmada != null) {
-                            $modelRadicado = RadiRadicados::find()->where(['idRadiRadicado' => $plantillaFirmada->idRadiRadicado])->one();
-
-                            Yii::$app->response->statusCode = 200;
-                            $response = [
-                                'message' => Yii::t('app','errorValidacion'),
-                                'data' => ['error' => [ Yii::t('app','errUploadRadiWithSing', ['numRadi' => $modelRadicado->numeroRadiRadicado])]],
-                                'status' => Yii::$app->params['statusErrorValidacion'],
-                            ];
-                            return HelperEncryptAes::encrypt($response, true);
-                        }
-                        /** Fin Validar si el radicado ya tiene un documento firmado */
-
-                        $arrayRadiOrConsecutive = [];
-
-                        foreach($request['ButtonSelectedData'] as $key => $radicados){
-
-
-                            $idRadiRadicado = $radicados['id'];
-                            # Se agrupa todos los radicados seleccionados para notificacion
-                            $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
-                            
-                            $idRadiSeleccionados[] = $Radicados['numeroRadiRadicado'];
-        
-                            $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $Radicados->idTrdDepeUserCreador]);
-                            $codigoGdTrdDependencia = $gdTrdDependencias->codigoGdTrdDependencia;
-
-                            $rutaOk = true; // ruta base de la carpeta existente
-
-                            $nombreArchivo = 'doc-'.$Radicados['numeroRadiRadicado'];
-
-                            $pathPlantilla = Yii::getAlias('@webroot')                            
-                                . "/" . Yii::$app->params['bodegaRadicados']
-                                . "/" . date("Y")                         
-                                . "/" . $codigoGdTrdDependencia
-                                . "/" . "tmp/" 
-                            ;
-
-                            // Verificar que la carpeta exista y crearla en caso de no exista
-                            if (!file_exists($pathPlantilla)) {
-                                if (!FileHelper::createDirectory($pathPlantilla, $mode = 0775, $recursive = true)) {
-                                    $rutaOk = false;
-                                }
-                            }
-
-                            /*** Validar creación de la carpeta***/
-                            if ($rutaOk == false) {
-                                Yii::$app->response->statusCode = 200;
-                                $response = [
-                                    'message' => Yii::t('app','errorValidacion'),
-                                    'data' => ['error' => [Yii::t('app','notPermissionsDirectory')]],
-                                    //'data' => ['error' => ['No tiene permisos para ingresar al directorio']],
-                                    'status' => Yii::$app->params['statusErrorValidacion'],
-                                ];
-                                return HelperEncryptAes::encrypt($response, true);
-                            }
-                            /*** Fin Validar creación de la carpeta***/
-
-                            $transaction = Yii::$app->db->beginTransaction(); //Inicio de la transacción
-
-                            $nombreValido = trim(strtoupper($nombreRadiDocumentoPrincipal));
-
-                            /*** Guardar en base de datos la info del documento ***/
-                            $model = new RadiDocumentosPrincipales;
-
-                            $model->idRadiRadicado                  = $idRadiRadicado;
-                            $model->idUser                          = Yii::$app->user->identity->id;
-                            $model->nombreRadiDocumentoPrincipal    = $nombreValido;
-                            $model->rutaRadiDocumentoPrincipal      = $pathPlantilla;
-                            $model->extensionRadiDocumentoPrincipal = $fileUpload->extension;
-                            $model->imagenPrincipalRadiDocumento    = Yii::$app->params['statusTodoText']['Inactivo'];
-                                    
-                            $tamano = $fileUpload->size / 1000;
-                            $model->tamanoRadiDocumentoPrincipal = '' . $tamano . ' KB';
-
-                            
-                            /** Procesar el errores de la fila */
-                            if (!$model->save()) {
-                                $transaction->rollBack();
-                                Yii::$app->response->statusCode = 200;
-                                $response = [
-                                    'message' => Yii::t('app','errorValidacion'),
-                                    'data' => $model->getErrors(),
-                                    'dataUpdate' => [],
-                                    'status' => Yii::$app->params['statusErrorValidacion'],
-                                ];
-                                return HelperEncryptAes::encrypt($response, true);
-                            }
-                            /*** Fin Consultar si es un registro nuevo ***/
-
-                            $nombreArchivo = $nombreArchivo.'-'.$model->idradiDocumentoPrincipal;
-
-                            // validar signo '/' en el nombre para no crear nuevos directorios
-                            $rutaCgPlantilla = $pathPlantilla . $nombreArchivo.'.'.$fileUpload->extension;      
-        
-                            # Nombre del archivo que se esta cargando al cual se le establece un nombre estandar + id sin eliminar el tempFile
-                            $uploadExecute = $fileUpload->saveAs($rutaCgPlantilla, false);
-
-                            ///////////////////////// EXTRAER TEXTO  ////////////////////////
-                                // $helperExtraerTexto = new HelperExtraerTexto($rutaCgPlantilla);
-                                
-                                // if(!is_null($helperExtraerTexto)){
-                                //     $helperOcrDatos = $helperExtraerTexto->helperOcrDatos(
-                                //         $model->idradiDocumentoPrincipal,     
-                                //         Yii::$app->params['tablaOcrDatos']['radiDocPrincipales']  
-                                //     );
-    
-                                //     if($helperOcrDatos['status'] != true){
-                                //         Yii::$app->response->statusCode = 200;
-                                //         $response = [
-                                //             'message' => $helperOcrDatos['message'],
-                                //             'data'    => $helperOcrDatos['data'],
-                                //             'status'  => Yii::$app->params['statusErrorValidacion'],
-                                //         ];
-                                //         return HelperEncryptAes::encrypt($response, true);
-                                //     }
-                                // }else{
-
-                                //     $observacion = 'No se puedo hacer el proceso de extracción de texto al documento que esta cargando';
-                                //     /***    Log de Auditoria  ***/
-                                //     HelperLog::logAdd(
-                                //         false,
-                                //         Yii::$app->user->identity->id, //Id user
-                                //         Yii::$app->user->identity->username, //username
-                                //         Yii::$app->controller->route, //Modulo
-                                //         $observacion,
-                                //         [], //DataOld
-                                //         [], //[$model], //Data
-                                //         array() //No validar estos campos
-                                //     );
-                                // }
-                                
-                            ///////////////////////// EXTRAER TEXTO  ////////////////////////
-
-                            $transaction->commit();
-
-                            $upModel = RadiDocumentosPrincipales::findOne(['idradiDocumentoPrincipal' => $model->idradiDocumentoPrincipal]);
-                            $upModel->rutaRadiDocumentoPrincipal   = $rutaCgPlantilla;
-
-                            /** Procesar el errores de la fila */
-                            if (!$upModel->save()) {
-                                $transaction->rollBack();
-                                Yii::$app->response->statusCode = 200;
-                                $response = [
-                                    'message' => Yii::t('app','errorValidacion'),
-                                    'data' => $upModel->getErrors(),
-                                    'dataUpdate' => [],
-                                    'status' => Yii::$app->params['statusErrorValidacion'],
-                                ];
-                                return HelperEncryptAes::encrypt($response, true);
-                            }
-
-                            // Se retorna el estado de cada registro
-
-                            $idInitialList = $radicados['idInitialList'] ?? 0;
-                            $dataResponse[] = array(
-                                'id' =>  $radicados['id'],
-                                'idInitialList' => $idInitialList * 1,
-                                'status' => Yii::$app->params['statusTodoText']['Activo'],
-                                'statusText' =>  Yii::t('app', 'statusTodoNumber')[Yii::$app->params['statusTodoText']['Activo']],  
-                            );
-
-                            if ((boolean) $Radicados->isRadicado == true) {
-                                $radiOrConsecutive = ' al radicado ';
-                                $arrayRadiOrConsecutive[] = 'radicado';
-                            } else {
-                                $radiOrConsecutive = ' al consecutivo temporal ';
-                                $arrayRadiOrConsecutive[] = 'consecutivo';
-                            }
-
-                            /***    Log de Radicados  ***/
-                            HelperLog::logAddFiling(
-                                Yii::$app->user->identity->id, //Id user
-                                Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
-                                $model->idRadiRadicado, //Id radicado
-                                $idTransacion,
-                                Yii::$app->params['eventosLogTextRadicado']['cargaPlantilla'].' '.$nombreValido. $radiOrConsecutive .$Radicados['numeroRadiRadicado'], //texto para almacenar en el evento
-                                $model,
-                                array() //No validar estos campos
-                            );
-                            /***  Fin  Log de Radicados  ***/ 
-
-                        }
-
-                    }else{
-                        Yii::$app->response->statusCode = 200;
-                        $response = [
-                            'message' => Yii::t('app', 'errorValidacion'),
-                            'data' => ['error' => Yii::t('app', 'enterFile')],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ];
-                        return HelperEncryptAes::encrypt($response, true);
-                    }
-
-                $implodeRadi = implode(', ',$idRadiSeleccionados);
-                
-                if(count($idRadiSeleccionados) > 1){
-                    if (in_array('radicado', $arrayRadiOrConsecutive) && in_array('consecutivo', $arrayRadiOrConsecutive)) {
-                        $msjRadicados =  Yii::t('app','MasiveRadiAll', ['numRadi' => $implodeRadi]);
-                    } elseif (in_array('radicado', $arrayRadiOrConsecutive)) {
-                        $msjRadicados =  Yii::t('app','MasiveRadi', ['numRadi' => $implodeRadi]);
-                    } elseif (in_array('consecutivo', $arrayRadiOrConsecutive)) {
-                        $msjRadicados =  Yii::t('app','MasiveRadiTmp', ['numRadi' => $implodeRadi]);
-                    }
-                }else{
-                    if (in_array('radicado', $arrayRadiOrConsecutive)) {
-                        $msjRadicados =  Yii::t('app','OneRadi', ['numRadi' => $implodeRadi]);
-                    } else {
-                        $msjRadicados =  Yii::t('app','OneRadiTmp', ['numRadi' => $implodeRadi]);
-                    }
-                }
-
-                $observacion = Yii::t('app','cargaPlantilla', [
-                    'nombrePlantilla' => $nombreValido,
-                    'msjRadicados' => $msjRadicados
-                ]);
-
-                /***    Log de Auditoria  ***/
-                HelperLog::logAdd(
-                    false,
-                    Yii::$app->user->identity->id, //Id user
-                    Yii::$app->user->identity->username, //username
-                    Yii::$app->controller->route, //Modulo
-                    $observacion,
-                    [], //DataOld
-                    [], //[$model], //Data
-                    array() //No validar estos campos
-                );
-                /***    Fin log Auditoria   ***/
-
-                Yii::$app->response->statusCode = 200;
-                $response = [
-                    'message' =>  $observacion,
-                    'dataResponse' => $dataResponse ?? false,
-                    'status' => 200,
-                ];
-                return HelperEncryptAes::encrypt($response, true);
-
-            } else {
-                Yii::$app->response->statusCode = 200;
-                $response = [
-                    'message' => Yii::t('app', 'errorValidacion'),
-                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
-                    'status' => Yii::$app->params['statusErrorValidacion'],
-                ];
-                return HelperEncryptAes::encrypt($response, true);
-            }
-
-        } else {
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app', 'accessDenied')[1],
-                'data' => [],
-                'status' => Yii::$app->params['statusErrorAccessDenied'],
-            ];
-            return HelperEncryptAes::encrypt($response, true);
-        }
-      
-
-    }
-
-    /**
-     *  Transaccion Combinación de Correspondencia
-     * 
-     * @param array   ButtonSelectedData
-     * @param int     data[id]
-     * 
-     * @return array message success 
-     */
-    public function actionCorrespondenceMatch() {
-        if(HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
-            $jsonSend = Yii::$app->request->post('jsonSend');
-
-            if (!empty($jsonSend)) {
-
-                //*** Inicio desencriptación POST ***//
-                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+        if (!empty($request)) {
+            /*** Inicio desencriptación GET ***/ //La solicitud es por metodo post pero se utilizan los parametros de la url
+            if (!$isMassive) {
+                $decrypted = HelperEncryptAes::decryptGET($request, true);
                 if ($decrypted['status'] == true) {
                     $request = $decrypted['request'];
+                    $fileUpload = UploadedFile::getInstanceByName('fileUpload');
                 } else {
                     Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
                     $response = [
                         'message' => Yii::t('app', 'errorDesencriptacion'),
                         'data' => Yii::t('app', 'errorDesencriptacion'),
-                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                        'status' => Yii::$app->params['statusErrorEncrypt']
                     ];
                     return HelperEncryptAes::encrypt($response, true);
                 }
-                //*** Fin desencriptación POST ***//
 
-                /** Consultar información del usuario logueado */
-                $tablaUser = User::tableName() . ' AS U';
-                $tablaUserDetalles = UserDetalles::tableName() . ' AS UD';
+            } else if($isExpress || $isMassive) {
+                $request = $request;
+                $fileUpload = $fileUploadTemplateMassive;
+            }
+      
+            /*** Fin desencriptación GET ***/
 
-                $infoUserLogued = (new \yii\db\Query())
-                    ->select(['U.id', 'U.username', 'U.idGdTrdDependencia', 'UD.nombreUserDetalles', 'UD.apellidoUserDetalles', ])
-                    ->from($tablaUser);
-                    // ->innerJoin($tablaUserDetalles, '`u`.`id` = `ud`.`idUser`')
-                    $infoUserLogued = HelperQueryDb::getQuery('innerJoinAlias', $infoUserLogued, $tablaUserDetalles, ['U' => 'id', 'UD' => 'idUser']);
-                    $infoUserLogued = $infoUserLogued->where(['U.id' => Yii::$app->user->identity->id])
-                ->one();
+            /** Validar si cargo un archivo subido **/
+            if(isset($fileUpload->error) && $fileUpload->error === 1) {
 
-                /** Validar archivo**/
+                $uploadMaxFilesize = ini_get('upload_max_filesize');
+
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app','errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'uploadMaxFilesize', [
+                        'uploadMaxFilesize' => $uploadMaxFilesize
+                    ])]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+
+            }
+
+            if($fileUpload) {
+
+                /**Valida el tamaño del archivo establecido en orfeo */
+                $resultado = HelperFiles::validateCgTamanoArchivo($fileUpload);
+
+                if(!$resultado['ok']){
+                    $orfeoMaxFileSize = $resultado['data']['orfeoMaxFileSize'];
+
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app','errorValidacion'),
+                        'data' => ['error' => [Yii::t('app', 'orfeoMaxFileSize', [
+                            'orfeoMaxFileSize' => $orfeoMaxFileSize
+                            ])]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                /** Fin de validación */
+
                 $rutaOk = true;
                 $idRadiSeleccionados = []; // Array de radicados seleccionados en el form
-                $dataResponse = [];
 
-                # Consulta la accion de la transaccion de combinación de correspondencia
-                $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'correspondenceMatch']);
+                # Consulta la accion de la transaccion de estado rechazado para obtener su id
+                $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'loadFormat']);
                 $idTransacion = $modelTransacion->idCgTransaccionRadicado;
 
-                $transaction = Yii::$app->db->beginTransaction(); //Inicio de la transacción
+                    $validationExtension = ['docx','doc','odt'];
 
-                $isRadiTemporal = false;
-
-                /** Consulta a la configuración general */
-                $modelCgGeneral = CgGeneral::find()
-                    ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])
-                    ->one();
-
-                foreach($request['ButtonSelectedData'] as $key => $radicado) {
-
-                    $idRadiRadicado = $radicado['id'];
-                    # Se agrupa todos los radicados seleccionados para notificacion
-                    $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
-
-                    if ($Radicados->isRadicado == false || $Radicados->isRadicado == 0) {
-                        $isRadiTemporal = true;
-                    }
-                    $idRadiSeleccionados[] = $Radicados['numeroRadiRadicado'];
-
-                    //$generarNuevoRadicado = false;
-
-                    # Se valida el tipo de radicado segun el flujo del proceso, (Si el radicado es de entrada o pqrs se debe generar el Radicado de salida)
-                    # Si 'isNewFiling' es TRUE va a generar el nuevo numero de radicado, de lo contrario se asigna el radicado padre
-                    switch($Radicados->idCgTipoRadicado) {
-                        # Entrada
-                        case Yii::$app->params['idCgTipoRadicado']['radiEntrada']:
-                            //$generarNuevoRadicado = true;
-
-                            if($request['isNewFiling']){
-                                $generarRadicado = RadicadosController::generarRadicado($Radicados, $infoUserLogued, Yii::$app->params['idCgTipoRadicado']['radiSalida']);
-                            }
-
-                        break;
-
-                        # Pqrsd
-                        case Yii::$app->params['idCgTipoRadicado']['radiPqrs']:
-                            //$generarNuevoRadicado = true;
-
-                            if($request['isNewFiling']){
-                                $generarRadicado = RadicadosController::generarRadicado($Radicados, $infoUserLogued, Yii::$app->params['idCgTipoRadicado']['radiSalida']);
-                            }
-                        break;
-
-                        // Resoluciones
-                        case $modelCgGeneral->resolucionesIdCgGeneral:
-                            if (!$Radicados->radiRadicadosResoluciones) {
-                                Yii::$app->response->statusCode = 200;
-                                $response = [
-                                    'message' => Yii::t('app','errorValidacion'),
-                                    'data' => ['error' => [Yii::t('app','errorSinDetalleResoluciones')]],
-                                    'status' => Yii::$app->params['statusErrorValidacion'],
-                                ];
-                                return HelperEncryptAes::encrypt($response, true);
-
-                            } else {
-                                /** Validar si el radicado ya posee una plantilla con combinación de correspondencia, en este caso se debe generar un nuevo número de radicado */
-                                $plantillaCorrespondencia = RadiDocumentosPrincipales::find()->select(['idradiDocumentoPrincipal'])
-                                    ->where(['idRadiRadicado' => $Radicados['idRadiRadicado'], 'imagenPrincipalRadiDocumento' => Yii::$app->params['statusTodoText']['Activo']])
-                                    ->limit(1)
-                                    ->one();
-                                if ($plantillaCorrespondencia != null) {
-                                    if($request['isNewFiling']){
-                                        $generarRadicado = RadicadosController::generarRadicado($Radicados, $infoUserLogued);
-                                    }
-                                }
-                            }
-                        break;
-
-                        # Salida, Comunicaciones Internas .....
-                        default:
-                            /** Validar si el radicado ya posee una plantilla con combinación de correspondencia, en este caso se debe generar un nuevo número de radicado */
-                            $plantillaCorrespondencia = RadiDocumentosPrincipales::find()->select(['idradiDocumentoPrincipal'])
-                                ->where(['idRadiRadicado' => $Radicados['idRadiRadicado'], 'imagenPrincipalRadiDocumento' => Yii::$app->params['statusTodoText']['Activo']])
-                                ->limit(1)
-                                ->one();
-                            if ($plantillaCorrespondencia != null) {
-                                //$generarNuevoRadicado = true;
-
-                                if($request['isNewFiling']){
-                                    // $generarRadicado = RadicadosController::generarRadicado($Radicados, $infoUserLogued);
-                                    $generarRadicado = ['status' => true,'message' => 'Ok','errors' => [],'data' => $Radicados,];
-                                }
-                            }
-                        break;
-                    }
-
-                    $modelRadicadoGenerado = null;
-                    //if ($generarNuevoRadicado == true) {
-                    if($request['isNewFiling']) {
-
-                        if ($generarRadicado['status'] == false) {
-                            $transaction->rollBack();
-                            Yii::$app->response->statusCode = 200;
-                            $response = [
-                                'message' => Yii::t('app','errorValidacion'),
-                                'data' => $generarRadicado['errors'],
-                                'status' => Yii::$app->params['statusErrorValidacion'],
-                            ];
-                            return HelperEncryptAes::encrypt($response, true);
-                            
-                        } else {
-                            $modelRadicadoGenerado = $generarRadicado['data'];
-                        }
-                    }
-
-                    # Se consulta la plantilla cargada por medio de su id
-                    $modelPlantilla = RadiDocumentosPrincipales::find()->where([
-                        'idradiDocumentoPrincipal' => $request['data']['id']
-                    ])->one();
-
-                    if(!isset($modelPlantilla)){
-                        $transaction->rollBack();
-                        throw new NotFoundHttpException('The requested page does not exist.');
-                    }
-
-                    $HelperPlantillas= new HelperPlantillas($modelPlantilla->rutaRadiDocumentoPrincipal);
-                    $structure_word= $HelperPlantillas->convertToText();
-
-                    if(isset($structure_word['status'])){
-                        $transaction->rollBack();
-                        if(!$structure_word['status']){
-                            Yii::$app->response->statusCode = 200;
-                            $response = [
-                                'message' => Yii::t('app','errorValidacion'),
-                                'data' => ['error' => [$structure_word['message']]],
-                                'status' => Yii::$app->params['statusErrorValidacion'],
-                            ];
-                            return HelperEncryptAes::encrypt($response, true);
-                        }
-                    }
-
-                    # Valida las etiquetas que se reemplazarán al hacer combinación
-                    $match_correspondence = $HelperPlantillas->match_template($structure_word, $idRadiRadicado, $modelRadicadoGenerado);
-    
-                    # Se consulta el codigo de la dependencia para obtener la ruta del archivo
-                    $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $Radicados->idTrdDepeUserCreador]);
-                    $codigoGdTrdDependencia = $gdTrdDependencias->codigoGdTrdDependencia;
-
-                    $nombreArchivo = 'doc-'.$Radicados['numeroRadiRadicado'];
-    
-                    # Se almacena el archivo en la carpeta temporal
-                    $rutaPlantilla = Yii::getAlias('@webroot')                            
-                        . "/" . Yii::$app->params['bodegaRadicados']
-                        . "/" . date("Y")                            
-                        . "/" . $codigoGdTrdDependencia
-                        . "/tmp" 
-                    . "/" ;
-
-                    // Verificar que la carpeta exista y crearla en caso de no exista
-                    if (!file_exists($rutaPlantilla)) {
-                        if (!FileHelper::createDirectory($rutaPlantilla, $mode = 0775, $recursive = true)) {
-                            $rutaOk = false;
-                        }
-                    }
-
-                    /*** Validar creación de la carpeta***/
-                    if ($rutaOk == false) {
-                        $transaction->rollBack();
+                    /* validar tipo de archivo */
+                    if (!in_array($fileUpload->extension, $validationExtension)) {
                         Yii::$app->response->statusCode = 200;
                         $response = [
                             'message' => Yii::t('app','errorValidacion'),
-                            'data' => ['error' => [Yii::t('app','notPermissionsDirectory')]],
-                            //'data' => ['error' => ['No tiene permisos para ingresar al directorio']],
+                            //'data' => ['error' => [Yii::t('app','emptyJsonSend')]],
+                            'data' => ['error' => [ Yii::t('app','fileDonesNotCorrectFormat')]],
                             'status' => Yii::$app->params['statusErrorValidacion'],
                         ];
                         return HelperEncryptAes::encrypt($response, true);
                     }
-                    /*** Fin Validar creación de la carpeta***/
-  
-                    # Verificar si no existe mas documentos por ese radicado
-                    $RadiDocumentosPrincipales = RadiDocumentosPrincipales::find()->where([
-                        'idRadiRadicado' => $Radicados['idRadiRadicado'],
-                        'imagenPrincipalRadiDocumento' => Yii::$app->params['statusTodoText']['Activo']])
+                    /* Fin validar tipo de archivo */
+
+                $nombreRadiDocumentoPrincipal = $request['dataForm']['nameFile'];
+
+                /** Inicio Validar si el radicado ya tiene un documento firmado */
+                $idsRadis = [];
+                foreach ($request['ButtonSelectedData'] as $radi) {
+                    $idsRadis[] = $radi['id'];
+                }
+                $plantillaFirmada = null;
+                $plantillaFirmada = RadiDocumentosPrincipales::find()->select(['radiDocumentosPrincipales.idradiDocumentoPrincipal', 'radiDocumentosPrincipales.idRadiRadicado', 'radiRadicados.estadoRadiRadicado'])
+                    ->innerJoin('radiRadicados', 'radiDocumentosPrincipales.idRadiRadicado = radiRadicados.idRadiRadicado')
+                    ->where(['IN', 'radiDocumentosPrincipales.idRadiRadicado', $idsRadis])
+                    ->andWhere(['<>', 'radiRadicados.estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'RespuestaParcial')])
+                    ->andWhere(['or',
+                        ['radiDocumentosPrincipales.estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['Firmado']],
+                        ['radiDocumentosPrincipales.estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['procesandoFirma']]
+                    ])
+                    ->limit(1)
                     ->one();
 
-                    # El nombre del archivo cargado queda en mayuscula.
-                    $nombreValido = trim(strtoupper($modelPlantilla->nombreRadiDocumentoPrincipal));
+                if($plantillaFirmada != null) {
+                    $modelRadicado = RadiRadicados::find()->where(['idRadiRadicado' => $plantillaFirmada->idRadiRadicado])->one();
 
-                    # Se crea un nuevo registro del documento con extensión docx
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app','errorValidacion'),
+                        'data' => ['error' => [ Yii::t('app','errUploadRadiWithSing', ['numRadi' => $modelRadicado->numeroRadiRadicado])]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                /** Fin Validar si el radicado ya tiene un documento firmado */
+
+                $arrayRadiOrConsecutive = [];
+
+                foreach($request['ButtonSelectedData'] as $key => $radicados) {
+                    $idRadiRadicado = $radicados['id'];
+                    # Se agrupa todos los radicados seleccionados para notificacion
+                    $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
+
+                    $idRadiSeleccionados[] = $Radicados['numeroRadiRadicado'];
+
+                    $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $Radicados->idTrdDepeUserCreador]);
+                    $codigoGdTrdDependencia = $gdTrdDependencias->codigoGdTrdDependencia;
+
+                    $rutaOk = true; // ruta base de la carpeta existente
+
+                    $nombreArchivo = 'doc-'. $Radicados['numeroRadiRadicado'];
+
+                    $pathPlantilla = date("Y") . "/" . $codigoGdTrdDependencia . "/" . "tmp";
+
+                    // Verificar que la carpeta exista y crearla en caso de que no exista
+                    $createDirectoryResponse = HelperBodega::createDirectory($pathPlantilla);
+                    if (!$createDirectoryResponse['status']) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => $createDirectoryResponse['errors'],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+
+                    $transaction = Yii::$app->db->beginTransaction(); //Inicio de la transacción
+
+                    $nombreValido = trim(strtoupper($nombreRadiDocumentoPrincipal));
+
+                    /*** Guardar en base de datos la info del documento ***/
                     $model = new RadiDocumentosPrincipales;
 
                     $model->idRadiRadicado                  = $idRadiRadicado;
                     $model->idUser                          = Yii::$app->user->identity->id;
                     $model->nombreRadiDocumentoPrincipal    = $nombreValido;
-                    $model->rutaRadiDocumentoPrincipal      = $rutaPlantilla;
-                    $model->extensionRadiDocumentoPrincipal = 'docx';
-                    $model->imagenPrincipalRadiDocumento    = Yii::$app->params['statusTodoText']['Activo'];
-                    $model->tamanoRadiDocumentoPrincipal    = $modelPlantilla->tamanoRadiDocumentoPrincipal;
-                    $model->creacionRadiDocumentoPrincipal  = date("Y-m-d H:i:s");
-                    $model->estadoRadiDocumentoPrincipal    = Yii::$app->params['statusDocsPrincipales']['Combinado'];
+                    $model->rutaRadiDocumentoPrincipal      = $pathPlantilla;
+                    $model->extensionRadiDocumentoPrincipal = $fileUpload->extension;
+                    
+                    if(!isset($request['dataForm']['diasTermino'])){  $request['dataForm']['diasTermino'] = 15; }
 
-                    # Si se genera nuevo numero radicado será agregado como el numero asociado(respuesta).
-                    if(isset($modelRadicadoGenerado) && $modelRadicadoGenerado != null && $modelRadicadoGenerado != ''){
-                        $model->idRadiRespuesta = $modelRadicadoGenerado->idRadiRadicado;                        
-                    } else { // Sino se agrega el id del radicado inicial
-                        $model->idRadiRespuesta = $idRadiRadicado;
-                    }
-
-                    # Si ya hay un documento con imagen principal, los demas registros quedarán inactivos
-                    if(isset($RadiDocumentosPrincipales)){
-                        $model->imagenPrincipalRadiDocumento = Yii::$app->params['statusTodoText']['Inactivo'];
-                    }
+                    $tamano = $fileUpload->size / 1000;
+                    $model->tamanoRadiDocumentoPrincipal = '' . $tamano . ' KB';
 
                     /** Procesar el errores de la fila */
-                    if ($model->save()) {
-
-                        $i = 1;
-                        # almacenar numero de firmas
-                        foreach($structure_word as $campo => $value){
-                            if($campo == "firma#{$i}"){
-
-                                $idradiDocPrincipal = $model->getPrimaryKey();
-
-                                $firmasMultiples = GdFirmasMultiples::find()->where(['idradiDocPrincipal' => $idradiDocPrincipal, 'firmaGdFirmaMultiple' => $campo])->one();
-
-                                if(!isset($firmasMultiples)){
-                                    $firmasMultiples = new GdFirmasMultiples();
-                                }
-
-                                $firmasMultiples->idradiDocPrincipal = $idradiDocPrincipal;
-                                $firmasMultiples->firmaGdFirmaMultiple = $campo.", "."nombreFirma#{$i}";
-                                $firmasMultiples->estadoGdFirmaMultiple = Yii::$app->params['statusDocsPrincipales']['Combinado'];
-                                $firmasMultiples->creacionGdFirmaMultiple = date("Y-m-d");
-
-                                if(!$firmasMultiples->save()){
-
-                                    $transaction->rollBack();
-                                    Yii::$app->response->statusCode = 200;
-                                    $response = [
-                                        'message' => Yii::t('app','errorValidacion'),
-                                        'data' => $firmasMultiples->getErrors(),
-                                        'status' => Yii::$app->params['statusErrorValidacion'],
-                                    ];
-                                    return HelperEncryptAes::encrypt($response, true);
-                                }
-
-                                
-                                $i++;
-                            }
-                        }
-
-                    }else{ 
-
+                    if (!$model->save()) {
                         $transaction->rollBack();
                         Yii::$app->response->statusCode = 200;
                         $response = [
                             'message' => Yii::t('app','errorValidacion'),
                             'data' => $model->getErrors(),
+                            'dataUpdate' => [],
                             'status' => Yii::$app->params['statusErrorValidacion'],
                         ];
                         return HelperEncryptAes::encrypt($response, true);
                     }
-                    /******* Fin Procesar el errores de la fila  ******/
+                    /*** Fin Consultar si es un registro nuevo ***/
 
-                    #Nombre del archivo
                     $nombreArchivo = $nombreArchivo.'-'.$model->idradiDocumentoPrincipal;
 
-                    # Id del documento principal
-                    $idDoc =  $model->idradiDocumentoPrincipal;
-                    
-                    # Nueva ubicación para la plantilla combinada
-                    $rutaPdfCombinacion = Yii::getAlias('@webroot')                            
-                        . "/" . Yii::$app->params['bodegaRadicados']
-                        . "/" . date("Y")                            
-                        . "/" . $codigoGdTrdDependencia
-                        . "/" ;
+                    // validar signo '/' en el nombre para no crear nuevos directorios
+                    $rutaCgPlantilla = $pathPlantilla . '/' . $nombreArchivo . '.' . $fileUpload->extension;
 
-                    /** Validar si se generó un nuevo radicado en el proceso */
-                    if ($modelRadicadoGenerado != null) {
-                        $numRadiBarcode = $modelRadicadoGenerado->numeroRadiRadicado;
-                    } else {
-                        $numRadiBarcode = $Radicados['numeroRadiRadicado'];
-                    }
+                    # Nombre del archivo que se esta cargando al cual se le establece un nombre estandar + id sin eliminar el tempFile
+                    $uploadExecute = HelperBodega::saveUploadedFile($pathPlantilla, $nombreArchivo . '.' . $fileUpload->extension, $fileUpload);
 
-                    # Realiza el reemplazo de las etiquetas con la plantilla cargada.
-                    $TemplateProcessor = $HelperPlantillas->TemplateProcessor($match_correspondence, $nombreArchivo, $rutaPlantilla, $rutaPdfCombinacion, false, null, $numRadiBarcode);
-                    if($TemplateProcessor == false){
+                    if (!$uploadExecute) {
                         $transaction->rollBack();
+                        
+                        $errorMessage = 'Error al momento de almacenar el documento, por favor contactar al administrador del sistema';
                         Yii::$app->response->statusCode = 200;
                         $response = [
                             'message' => Yii::t('app','errorValidacion'),
-                            'data' => ['error' => [Yii::t('app','fileNotProcessed')]],
+                            'data' => [$errorMessage],
                             'status' => Yii::$app->params['statusErrorValidacion'],
                         ];
                         return HelperEncryptAes::encrypt($response, true);
                     }
 
-                    # Se actualiza la ruta con la combinación del archivo
-                    $upModel = RadiDocumentosPrincipales::findOne(['idradiDocumentoPrincipal' => $idDoc]);
-                    $upModel->rutaRadiDocumentoPrincipal   = $rutaPdfCombinacion.''.$nombreArchivo.'.docx';
+                    $transaction->commit();
+
+                    $upModel = RadiDocumentosPrincipales::findOne(['idradiDocumentoPrincipal' => $model->idradiDocumentoPrincipal]);
+                    $upModel->rutaRadiDocumentoPrincipal = $rutaCgPlantilla;
 
                     /** Procesar el errores de la fila */
                     if (!$upModel->save()) {
@@ -6666,60 +7208,33 @@ class TransaccionesController extends Controller
                         return HelperEncryptAes::encrypt($response, true);
                     }
 
-                    if ($isRadiTemporal) {
-                        $msgRadiPrincipal = ', al consecutivo temporal principal ';
+                    // Se retorna el estado de cada registro
+                    if ($isMassive) {
+                        $idInitialList = $radicados['idInitialList'] ?? 0;
+                        $dataResponse[] = array(
+                            'id' =>  $radicados['id'],
+                            'idInitialList' => $idInitialList * 1,
+                            'idRadiDocumentoPrincipal' => $model->idradiDocumentoPrincipal,
+                            'nameFile' => $nameFile
+                        );
                     } else {
-                        $msgRadiPrincipal = ', al radicado principal ';
+                        $idInitialList = $radicados['idInitialList'] ?? 0;
+                        $dataResponse[] = array(
+                            'id' =>  $radicados['id'],
+                            'idInitialList' => $idInitialList * 1,
+                            'status' => Yii::$app->params['statusTodoText']['Activo'],
+                            'statusText' =>  Yii::t('app', 'statusTodoNumber')[Yii::$app->params['statusTodoText']['Activo']],  
+                        );
                     }
 
-                    $observacion = Yii::$app->params['eventosLogTextRadicado']['correspondenceMatch']. $nombreValido. " con id $model->idradiDocumentoPrincipal" . $msgRadiPrincipal .$Radicados['numeroRadiRadicado'];
-
-                    if(isset($modelRadicadoGenerado) && $modelRadicadoGenerado != null & $modelRadicadoGenerado != ''){
-                        $observacion .= ' y al consecutivo temporal asociado ' . $modelRadicadoGenerado->numeroRadiRadicado;
+                    if ((boolean) $Radicados->isRadicado == true) {
+                        $radiOrConsecutive = ' al radicado ';
+                        $arrayRadiOrConsecutive[] = 'radicado';
+                    } else {
+                        $radiOrConsecutive = ' al consecutivo temporal ';
+                        $arrayRadiOrConsecutive[] = 'consecutivo';
                     }
 
-                    /**
-                     * sguarin Cambios para diferenciar estado combinacion de correspondencia sin firmas
-                    */
-
-                    //Consulta del id del radiDocprincipal para hacer busqueda
-                    $idradiDocPrincipal2 = $model->idradiDocumentoPrincipal;
-
-                    //Contar si el documento tiene firmas
-                    $busquedaFirmas = GdFirmasMultiples::find()->where(['idradiDocPrincipal' => $idradiDocPrincipal2])->count();
-                
-                    //Si no tiene firmas hacer lo siguiente
-                    if ($busquedaFirmas < 1 ) {
-                        
-                        //Cambio de estado y guardar
-                        $model->estadoRadiDocumentoPrincipal = Yii::$app->params['statusDocsPrincipales']['CombinadoSinFirmas'];
-                        $model->save();
-                    }
-
-                    /**
-                     * sguarin Cambios para diferenciar estado combinacion de correspondencia sin firmas
-                    */
-
-                    //Consulta del id del radiDocprincipal para hacer busqueda
-                    $idradiDocPrincipal2 = $model->idradiDocumentoPrincipal;
-                    // return $idradiDocPrincipal;
-
-                    //Contar si el documento tiene firmas
-                    $busquedaFirmas = GdFirmasMultiples::find()
-                    ->where(['idradiDocPrincipal' => $idradiDocPrincipal2])
-                    ->count();
-                
-                    //Si no tiene firmas hacer lo siguiente
-                    if ($busquedaFirmas < 1 ) {
-                        
-                        //Cambio de estado y guardar
-                        $model->estadoRadiDocumentoPrincipal    = Yii::$app->params['statusDocsPrincipales']['CombinadoSinFirmas'];
-                        $model->save();
-                    }
-
-                    /**
-                     * sguarin fin de cambios
-                    */
 
                     /***    Log de Radicados  ***/
                     HelperLog::logAddFiling(
@@ -6727,66 +7242,1204 @@ class TransaccionesController extends Controller
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $model->idRadiRadicado, //Id radicado
                         $idTransacion,
-                        $observacion, //texto para almacenar en el evento
+                        Yii::$app->params['eventosLogTextRadicado']['cargaPlantilla'].' '.$nombreValido. $radiOrConsecutive .$Radicados['numeroRadiRadicado'], //texto para almacenar en el evento
                         $model,
                         array() //No validar estos campos
                     );
                     /***  Fin  Log de Radicados  ***/ 
+                    
 
                 }
-
-                $implodeRadicados = implode(', ',$idRadiSeleccionados);
-                $observacionFiling =  Yii::t('app', 'correspondenceMatch').' '.$nombreValido; 
-
-                if(count($idRadiSeleccionados) > 1){
-                    if ($isRadiTemporal) {
-                        $observacionFiling = $observacionFiling.' '.Yii::t('app', 'MatchAllTmp').' '.$implodeRadicados . Yii::t('app', 'msgRememberSing');
-                    } else {
-                        $observacionFiling = $observacionFiling.' '.Yii::t('app', 'MatchAll').' '.$implodeRadicados;
-                    }
-                }else{
-                    if ($isRadiTemporal) {
-                        $observacionFiling = $observacionFiling.' '.Yii::t('app', 'MatchOneTmp').' '.$implodeRadicados . Yii::t('app', 'msgRememberSing');
-                    } else {
-                        $observacionFiling = $observacionFiling.' '.Yii::t('app', 'MatchOne').' '.$implodeRadicados;
-                    }
-                }
-
-                /***    Log de Auditoria  ***/
-                HelperLog::logAdd(
-                    false,
-                    Yii::$app->user->identity->id, //Id user
-                    Yii::$app->user->identity->username, //username
-                    Yii::$app->controller->route, //Modulo
-                    $observacionFiling,
-                    [],
-                    [], //Data
-                    array() //No validar estos campos
-                );
-                /***    Log de Auditoria  ***/
-
-                $transaction->commit();
-                $response = [
-                    'message' => $observacionFiling,
-                    'data' => $dataResponse ?? false,
-                    'status' => 200,
-                ];
-
-                Yii::$app->response->statusCode = 200;
-                return HelperEncryptAes::encrypt($response, true);
 
             } else {
-
                 Yii::$app->response->statusCode = 200;
                 $response = [
-                    'message' => Yii::t('app','errorValidacion'),
-                    'data' => ['error' => [Yii::t('app','emptyJsonSend')]],
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => Yii::t('app', 'enterFile')],
                     'status' => Yii::$app->params['statusErrorValidacion'],
                 ];
                 return HelperEncryptAes::encrypt($response, true);
             }
 
+            $implodeRadi = implode(', ',$idRadiSeleccionados);
+
+            if(count($idRadiSeleccionados) > 1){
+                if (in_array('radicado', $arrayRadiOrConsecutive) && in_array('consecutivo', $arrayRadiOrConsecutive)) {
+                    $msjRadicados =  Yii::t('app','MasiveRadiAll', ['numRadi' => $implodeRadi]);
+                } elseif (in_array('radicado', $arrayRadiOrConsecutive)) {
+                    $msjRadicados =  Yii::t('app','MasiveRadi', ['numRadi' => $implodeRadi]);
+                } elseif (in_array('consecutivo', $arrayRadiOrConsecutive)) {
+                    $msjRadicados =  Yii::t('app','MasiveRadiTmp', ['numRadi' => $implodeRadi]);
+                }
+            } else {
+                if (in_array('radicado', $arrayRadiOrConsecutive)) {
+                    $msjRadicados =  Yii::t('app','OneRadi', ['numRadi' => $implodeRadi]);
+                } else {
+                    $msjRadicados =  Yii::t('app','OneRadiTmp', ['numRadi' => $implodeRadi]);
+                }
+            }
+
+            if(!isset($nombreValido)){
+                $nombreRadiDocumentoPrincipal = $request['dataForm']['nameFile'];
+                $nombreValido = trim(strtoupper($nombreRadiDocumentoPrincipal));
+            }
+
+            $observacion = Yii::t('app','cargaPlantilla', [
+                'nombrePlantilla' => $nombreValido,
+                'msjRadicados' => $msjRadicados
+            ]);
+
+            /***    Log de Auditoria  ***/
+            HelperLog::logAdd(
+                false,
+                Yii::$app->user->identity->id, //Id user
+                Yii::$app->user->identity->username, //username
+                Yii::$app->controller->route, //Modulo
+                $observacion,
+                [], //DataOld
+                [], //[$model], //Data
+                array() //No validar estos campos
+            );
+            /***    Fin log Auditoria   ***/
+
+            if ($isMassive) {
+                return ['dataResponse' => $dataResponse ?? false];
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' =>  $observacion,
+                    'dataResponse' => $dataResponse ?? false,
+                    'status' => 200,
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
         } else {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    public static function execLoadFormatRespuestaParcial($request, $isMassive = false, $fileUploadTemplateMassive = null, $nameFile = '') 
+    {
+
+        if (!empty($request)) {
+            /*** Inicio desencriptación GET ***/ //La solicitud es por metodo post pero se utilizan los parametros de la url
+            if (!$isMassive) {
+                $decrypted = HelperEncryptAes::decryptGET($request, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+                    $fileUpload = UploadedFile::getInstanceByName('fileUpload');
+                } else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'status' => Yii::$app->params['statusErrorEncrypt']
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+
+            } else {
+                $request = $request;
+                $fileUpload = $fileUploadTemplateMassive;
+            }
+            /*** Fin desencriptación GET ***/
+
+            /** Validar si cargo un archivo subido **/
+            if(isset($fileUpload->error) && $fileUpload->error === 1) {
+
+                $uploadMaxFilesize = ini_get('upload_max_filesize');
+
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app','errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'uploadMaxFilesize', [
+                        'uploadMaxFilesize' => $uploadMaxFilesize
+                    ])]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+
+            }
+
+            if($fileUpload) {
+
+                /**Valida el tamaño del archivo establecido en orfeo */
+                $resultado = HelperFiles::validateCgTamanoArchivo($fileUpload);
+
+                if(!$resultado['ok']){
+                    $orfeoMaxFileSize = $resultado['data']['orfeoMaxFileSize'];
+
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app','errorValidacion'),
+                        'data' => ['error' => [Yii::t('app', 'orfeoMaxFileSize', [
+                            'orfeoMaxFileSize' => $orfeoMaxFileSize
+                            ])]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                /** Fin de validación */
+
+                $rutaOk = true;
+                $idRadiSeleccionados = []; // Array de radicados seleccionados en el form
+
+                # Consulta la accion de la transaccion de estado rechazado para obtener su id
+                $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'respuestaParcial']);
+                $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+
+                    $validationExtension = ['docx','doc','odt'];
+
+                    /* validar tipo de archivo */
+                    if (!in_array($fileUpload->extension, $validationExtension)) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app','errorValidacion'),
+                            //'data' => ['error' => [Yii::t('app','emptyJsonSend')]],
+                            'data' => ['error' => [ Yii::t('app','fileDonesNotCorrectFormat')]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                    /* Fin validar tipo de archivo */
+
+                $nombreRadiDocumentoPrincipal = $request['dataForm']['nameFile'];
+
+                /** Inicio Validar si el radicado ya tiene un documento firmado */
+                $idsRadis = [];
+                foreach ($request['ButtonSelectedData'] as $radi) {
+                    $idsRadis[] = $radi['id'];
+                }
+
+                $plantillaFirmada = null;
+                $plantillaFirmada = RadiDocumentosPrincipales::find()->select(['radiDocumentosPrincipales.idradiDocumentoPrincipal', 'radiDocumentosPrincipales.idRadiRadicado', 'radiRadicados.estadoRadiRadicado'])
+                    ->innerJoin('radiRadicados', 'radiDocumentosPrincipales.idRadiRadicado = radiRadicados.idRadiRadicado')
+                    ->where(['IN', 'radiDocumentosPrincipales.idRadiRadicado', $idsRadis])
+                    ->andWhere(['<>', 'radiRadicados.estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'RespuestaParcial')])
+                    ->andWhere(['or',
+                        ['radiDocumentosPrincipales.estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['Firmado']],
+                        ['radiDocumentosPrincipales.estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['procesandoFirma']]
+                    ])
+                    ->limit(1)
+                    ->one();
+
+                if($plantillaFirmada != null) {
+                    $modelRadicado = RadiRadicados::find()->where(['idRadiRadicado' => $plantillaFirmada->idRadiRadicado])->one();
+
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app','errorValidacion'),
+                        'data' => ['error' => [ Yii::t('app','errUploadRadiWithSing', ['numRadi' => $modelRadicado->numeroRadiRadicado])]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                /** Fin Validar si el radicado ya tiene un documento firmado */
+
+                $arrayRadiOrConsecutive = [];
+
+                foreach($request['ButtonSelectedData'] as $key => $radicados) {
+                    $idRadiRadicado = $radicados['id'];
+                    # Se agrupa todos los radicados seleccionados para notificacion
+                    $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
+
+                    $idRadiSeleccionados[] = $Radicados['numeroRadiRadicado'];
+
+                    $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $Radicados->idTrdDepeUserCreador]);
+                    $codigoGdTrdDependencia = $gdTrdDependencias->codigoGdTrdDependencia;
+
+                    $rutaOk = true; // ruta base de la carpeta existente
+
+                    $nombreArchivo = 'doc-'.$Radicados['numeroRadiRadicado'];
+
+                    $pathPlantilla = date("Y") . "/" . $codigoGdTrdDependencia . "/" . "tmp/";
+
+                    // Verificar que la carpeta exista y crearla en caso de que no exista
+                    $createDirectoryResponse = HelperBodega::createDirectory($pathPlantilla);
+                    if (!$createDirectoryResponse['status']) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => $createDirectoryResponse['errors'],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+
+                    $transaction = Yii::$app->db->beginTransaction(); //Inicio de la transacción
+
+                    $nombreValido = trim(strtoupper($nombreRadiDocumentoPrincipal));
+
+                    /*** Guardar en base de datos la info del documento ***/
+                    $model = new RadiDocumentosPrincipales;
+
+                    $model->idRadiRadicado                  = $idRadiRadicado;
+                    $model->idUser                          = Yii::$app->user->identity->id;
+                    $model->nombreRadiDocumentoPrincipal    = $nombreValido;
+                    $model->rutaRadiDocumentoPrincipal      = $pathPlantilla;
+                    $model->extensionRadiDocumentoPrincipal = $fileUpload->extension;
+
+                    if($request['dataForm']['diasTermino']){
+                        $days = ' + ' . $request['dataForm']['diasTermino'] . ' days';
+                        $Radicados->estadoRadiRadicado = CgEstados::findOne(['clave' => 'RespuestaParcial'])->estado;
+                        $Radicados->fechaVencimientoRadiRadicados = date('Y-m-d', strtotime($Radicados->fechaVencimientoRadiRadicados. $days));
+                        $Radicados->save();
+                    }else{
+                        $model->imagenPrincipalRadiDocumento    = Yii::$app->params['statusTodoText']['Inactivo'];
+                    }
+
+                    $tamano = $fileUpload->size / 1000;
+                    $model->tamanoRadiDocumentoPrincipal = '' . $tamano . ' KB';
+
+                    /** Procesar el errores de la fila */
+                    if (!$model->save()) {
+                        $transaction->rollBack();
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app','errorValidacion'),
+                            'data' => $model->getErrors(),
+                            'dataUpdate' => [],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                    /*** Fin Consultar si es un registro nuevo ***/
+
+                    $nombreArchivo = $nombreArchivo.'-'.$model->idradiDocumentoPrincipal;
+
+                    // validar signo '/' en el nombre para no crear nuevos directorios
+                    $rutaCgPlantilla = $pathPlantilla . $nombreArchivo . '.' . $fileUpload->extension;
+
+                    # Nombre del archivo que se esta cargando al cual se le establece un nombre estandar + id sin eliminar el tempFile
+                    $uploadExecute = HelperBodega::saveUploadedFile($pathPlantilla, $nombreArchivo . '.' . $fileUpload->extension, $fileUpload);
+
+                    $transaction->commit();
+
+                    $upModel = RadiDocumentosPrincipales::findOne(['idradiDocumentoPrincipal' => $model->idradiDocumentoPrincipal]);
+                    $upModel->rutaRadiDocumentoPrincipal   = $rutaCgPlantilla;
+
+                    /** Procesar el errores de la fila */
+                    if (!$upModel->save()) {
+                        $transaction->rollBack();
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app','errorValidacion'),
+                            'data' => $upModel->getErrors(),
+                            'dataUpdate' => [],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+
+                    // Se retorna el estado de cada registro
+                    if ($isMassive) {
+                        $idInitialList = $radicados['idInitialList'] ?? 0;
+                        $dataResponse[] = array(
+                            'id' =>  $radicados['id'],
+                            'idInitialList' => $idInitialList * 1,
+                            'idRadiDocumentoPrincipal' => $model->idradiDocumentoPrincipal,
+                            'nameFile' => $nameFile
+                        );
+                    } else {
+                        $idInitialList = $radicados['idInitialList'] ?? 0;
+                        $dataResponse[] = array(
+                            'id' =>  $radicados['id'],
+                            'idInitialList' => $idInitialList * 1,
+                            'status' => Yii::$app->params['statusTodoText']['Activo'],
+                            'statusText' =>  Yii::t('app', 'statusTodoNumber')[Yii::$app->params['statusTodoText']['Activo']],  
+                        );
+                    }
+
+                    if ((boolean) $Radicados->isRadicado == true) {
+                        $radiOrConsecutive = ' al radicado ';
+                        $arrayRadiOrConsecutive[] = 'radicado';
+                    } else {
+                        $radiOrConsecutive = ' al consecutivo temporal ';
+                        $arrayRadiOrConsecutive[] = 'consecutivo';
+                    }
+
+
+
+                    $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'respuestaParcial']);
+                    $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+                    /***    Log de Radicados dias de vencimiento  ***/
+                    HelperLog::logAddFiling(
+                        Yii::$app->user->identity->id, //Id user
+                        Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                        $model->idRadiRadicado, //Id radicado
+                        $idTransacion,
+                        Yii::$app->params['eventosLogTextRadicado']['createTemplete'].' '.$nombreValido. $radiOrConsecutive .$Radicados['numeroRadiRadicado'], //texto para almacenar en el evento
+                        $model,
+                        array() //No validar estos campos
+                    );
+                    /***  Fin  Log de Radicados  ***/
+
+
+                }
+
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => Yii::t('app', 'enterFile')],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+            $implodeRadi = implode(', ',$idRadiSeleccionados);
+
+            if(count($idRadiSeleccionados) > 1){
+                if (in_array('radicado', $arrayRadiOrConsecutive) && in_array('consecutivo', $arrayRadiOrConsecutive)) {
+                    $msjRadicados =  Yii::t('app','MasiveRadiAll', ['numRadi' => $implodeRadi]);
+                } elseif (in_array('radicado', $arrayRadiOrConsecutive)) {
+                    $msjRadicados =  Yii::t('app','MasiveRadi', ['numRadi' => $implodeRadi]);
+                } elseif (in_array('consecutivo', $arrayRadiOrConsecutive)) {
+                    $msjRadicados =  Yii::t('app','MasiveRadiTmp', ['numRadi' => $implodeRadi]);
+                }
+            } else {
+                if (in_array('radicado', $arrayRadiOrConsecutive)) {
+                    $msjRadicados =  Yii::t('app','OneRadi', ['numRadi' => $implodeRadi]);
+                } else {
+                    $msjRadicados =  Yii::t('app','OneRadiTmp', ['numRadi' => $implodeRadi]);
+                }
+            }
+
+            if(!isset($nombreValido)){
+                $nombreRadiDocumentoPrincipal = $request['dataForm']['nameFile'];
+                $nombreValido = trim(strtoupper($nombreRadiDocumentoPrincipal));
+            }
+
+            $observacion = Yii::t('app','cargaPlantilla', [
+                'nombrePlantilla' => $nombreValido,
+                'msjRadicados' => $msjRadicados
+            ]);
+
+            /***    Log de Auditoria  ***/
+            HelperLog::logAdd(
+                false,
+                Yii::$app->user->identity->id, //Id user
+                Yii::$app->user->identity->username, //username
+                Yii::$app->controller->route, //Modulo
+                $observacion,
+                [], //DataOld
+                [], //[$model], //Data
+                array() //No validar estos campos
+            );
+            /***    Fin log Auditoria   ***/
+
+            if ($isMassive) {
+                return ['dataResponse' => $dataResponse ?? false];
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' =>  $observacion,
+                    'dataResponse' => $dataResponse ?? false,
+                    'status' => 200,
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+        } else {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    /**
+     *  Transaccion Cargar Plantillas
+     * @param array ButtonSelectedData
+     * @param string dataForm[nameFile]
+     * @return array message success
+     */
+    public function actionLoadFormat($request) 
+    {
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+            return $this->execLoadFormat($request);
+        } else {
+            self::FunctionLogUsers();
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    public function actionLoadFormatRespuestaParcial($request) 
+    {
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+            return $this->execLoadFormatRespuestaParcial($request);
+        } else {
+            self::FunctionLogUsers();
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    public static function execCorrespondenceMatch($request, $isMassive = false, $isExpress= false) 
+    {
+        if (!empty($request)) {
+            if ($isMassive || $isExpress ) {
+                $request = $request;
+            } else {
+                //*** Inicio desencriptación POST ***//
+                $decrypted = HelperEncryptAes::decrypt($request, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+                } else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                //*** Fin desencriptación POST ***//
+            }
+
+
+
+            /** Consultar información del usuario logueado */
+            $tablaUser = User::tableName() . ' AS U';
+            $tablaUserDetalles = UserDetalles::tableName() . ' AS UD';
+
+            $infoUserLogued = (new \yii\db\Query())
+                ->select(['U.id', 'U.username', 'U.idGdTrdDependencia', 'UD.nombreUserDetalles', 'UD.apellidoUserDetalles', ])
+                ->from($tablaUser);
+                // ->innerJoin($tablaUserDetalles, '`u`.`id` = `ud`.`idUser`')
+                $infoUserLogued = HelperQueryDb::getQuery('innerJoinAlias', $infoUserLogued, $tablaUserDetalles, ['U' => 'id', 'UD' => 'idUser']);
+                $infoUserLogued = $infoUserLogued->where(['U.id' => Yii::$app->user->identity->id])
+            ->one();
+
+            /** Validar archivo**/
+            $rutaOk = true;
+            $idRadiSeleccionados = []; // Array de radicados seleccionados en el form
+            $dataResponse = [];
+
+            # Consulta la accion de la transaccion de combinación de correspondencia
+            $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'correspondenceMatch']);
+            $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+
+            $transaction = Yii::$app->db->beginTransaction(); //Inicio de la transacción
+
+            $isRadiTemporal = false;
+
+            /** Consulta a la configuración general */
+            $modelCgGeneral = CgGeneral::find()
+                ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])
+                ->one();
+
+            foreach($request['ButtonSelectedData'] as $key => $radicado) {
+
+                $idRadiRadicado = $radicado['id'];
+                # Se agrupa todos los radicados seleccionados para notificacion
+                $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
+
+                if ($Radicados->isRadicado == false || $Radicados->isRadicado == 0) {
+                    $isRadiTemporal = true;
+                }
+                $idRadiSeleccionados[] = $Radicados['numeroRadiRadicado'];
+
+                //$generarNuevoRadicado = false;
+
+                # Se valida el tipo de radicado segun el flujo del proceso, (Si el radicado es de entrada o pqrs se debe generar el Radicado de salida)
+                # Si 'isNewFiling' es TRUE va a generar el nuevo numero de radicado, de lo contrario se asigna el radicado padre
+
+                switch($Radicados->idCgTipoRadicado) {
+                    # Entrada
+                    case Yii::$app->params['idCgTipoRadicado']['radiEntrada']:
+                        //$generarNuevoRadicado = true;
+
+                        if($request['isNewFiling']){
+                            $generarRadicado = RadicadosController::generarRadicado($Radicados, $infoUserLogued, Yii::$app->params['idCgTipoRadicado']['radiSalida']);
+                            //VALIDA SI ES NUEVO REMITENTE Y ACTUALIZA VALORES EN RADIREMITENTES Y CLIENTES 
+                            if ($generarRadicado['data']['idRadiRadicado']){
+                                $idRdiRadicadoOut = $generarRadicado['data']['idRadiRadicado'];
+                            }
+                        }
+
+                    break;
+
+                    # Pqrsd
+                    case Yii::$app->params['idCgTipoRadicado']['radiPqrs']:
+                        if($request['isNewFiling']){
+                            $generarRadicado = RadicadosController::generarRadicado($Radicados, $infoUserLogued, Yii::$app->params['idCgTipoRadicado']['radiSalida']);
+                            $idRdiRadicadoOut = $generarRadicado['data']['idRadiRadicado'];
+                        }
+                    break;
+
+                    // Resoluciones
+                    case $modelCgGeneral->resolucionesIdCgGeneral:
+                        if (!$Radicados->radiRadicadosResoluciones) {
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app','errorValidacion'),
+                                'data' => ['error' => [Yii::t('app','errorSinDetalleResoluciones')]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+
+                        } else {
+                            /** Validar si el radicado ya posee una plantilla con combinación de correspondencia, en este caso se debe generar un nuevo número de radicado */
+                            $plantillaCorrespondencia = RadiDocumentosPrincipales::find()->select(['idradiDocumentoPrincipal'])
+                                ->where(['idRadiRadicado' => $Radicados['idRadiRadicado'], 'imagenPrincipalRadiDocumento' => Yii::$app->params['statusTodoText']['Activo']])
+                                ->limit(1)
+                                ->one();
+
+                            if ($plantillaCorrespondencia != null) {
+                                if($request['isNewFiling']){
+                                    $generarRadicado = RadicadosController::generarRadicado($Radicados, $infoUserLogued);
+                                }
+                            }
+                        }
+                    break;
+
+                    # Salida, Comunicaciones Internas .....
+                    default:
+                        /** Validar si el radicado ya posee una plantilla con combinación de correspondencia, en este caso se debe generar un nuevo número de radicado */
+                        $plantillaCorrespondencia = RadiDocumentosPrincipales::find()->select(['idradiDocumentoPrincipal'])
+                            ->where(['idRadiRadicado' => $Radicados['idRadiRadicado'], 'imagenPrincipalRadiDocumento' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->limit(1)
+                            ->one();
+                        if ($plantillaCorrespondencia != null) {
+
+                            if($request['isNewFiling']){
+                                $generarRadicado = ['status' => true,'message' => 'Ok','errors' => [],'data' => $Radicados,];
+                            }
+                        }
+                    break;
+                }
+
+                $modelRadicadoGenerado = null;
+                if($request['isNewFiling']) {
+
+                    if ($generarRadicado['status'] == false) {
+                        $transaction->rollBack();
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app','errorValidacion'),
+                            'data' => $generarRadicado['errors'],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+
+                    } else {
+                        $modelRadicadoGenerado = $generarRadicado['data'];
+                    }
+                }
+                # Se consulta la plantilla cargada por medio de su id
+                $modelPlantilla = RadiDocumentosPrincipales::find()->where([
+                    'idradiDocumentoPrincipal' => $isMassive || $isExpress ? $radicado['idRadiDocumentoPrincipal'] : $request['data']['id']
+                ])->one();
+
+                if(!isset($modelPlantilla)){
+                    $transaction->rollBack();
+                    throw new NotFoundHttpException('The requested page does not exist.');
+                }
+
+                $helperPlantillas= new HelperPlantillas($modelPlantilla->rutaRadiDocumentoPrincipal);
+                $structure_word= $helperPlantillas->convertToText();
+
+                if(isset($structure_word['status'])){
+                    $transaction->rollBack();
+                    if(!$structure_word['status']){
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app','errorValidacion'),
+                            'data' => ['error' => [$structure_word['message']]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                }
+
+
+                //Se verifica si llega destinatario diferente
+                $modelDestinatario = '';
+                if(!empty($request['dataDestinatario'])){
+
+
+                    //insert del nuevo destinatario
+                    $modelDestinatario = new RadiDestinatarios;
+
+                    $modelDestinatario->idRadiRadicado                  = $idRadiRadicado;
+                    $modelDestinatario->destinatario                    = $request['dataDestinatario'][0]['destinatario'];
+                    $modelDestinatario->direccionDestinatario           = $request['dataDestinatario'][1]['direccionCliente'];
+                    $modelDestinatario->idNivelGeografico1              = $request['dataDestinatario'][2]['idNivelGeografico1'];
+                    $modelDestinatario->idNivelGeografico2              = $request['dataDestinatario'][3]['idNivelGeografico2'];
+                    $modelDestinatario->idNivelGeografico3              = $request['dataDestinatario'][4]['idNivelGeografico3'];
+                    if ($modelDestinatario->save()) {
+                        // Guardado exitoso
+                        $variableDestinatario = $modelDestinatario->destinatario;
+                        // Puedes hacer otras operaciones con $variableDestinatario si es necesario
+                    }
+
+                }
+
+
+
+                # Valida las etiquetas que se reemplazarán al hacer combinación
+                $match_correspondence = $helperPlantillas->match_template($structure_word, $idRadiRadicado, $modelRadicadoGenerado, $modelDestinatario);
+
+                # Se consulta el codigo de la dependencia para obtener la ruta del archivo
+                $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $Radicados->idTrdDepeUserCreador]);
+                $codigoGdTrdDependencia = $gdTrdDependencias->codigoGdTrdDependencia;
+
+                $nombreArchivo = 'doc-' . $Radicados['numeroRadiRadicado'];
+
+                # Se almacena el archivo en la carpeta temporal
+                $rutaPlantilla = date("Y") . "/" . $codigoGdTrdDependencia . "/tmp/";
+
+                // Verificar que la carpeta exista y crearla en caso de que no exista
+                $createDirectoryResponse = HelperBodega::createDirectory($rutaPlantilla);
+                if (!$createDirectoryResponse['status']) {
+                    $transaction->rollBack();
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => $createDirectoryResponse['errors'],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+
+                # Verificar si no existe mas documentos por ese radicado
+                $RadiDocumentosPrincipales = RadiDocumentosPrincipales::find()->where([
+                    'idRadiRadicado' => $Radicados['idRadiRadicado'],
+                    'imagenPrincipalRadiDocumento' => Yii::$app->params['statusTodoText']['Activo']
+                ])->one();
+
+                # El nombre del archivo cargado queda en mayuscula.
+                $nombreValido = trim(strtoupper($modelPlantilla->nombreRadiDocumentoPrincipal));
+
+                # Se crea un nuevo registro del documento con extensión docx
+                $model = new RadiDocumentosPrincipales;
+
+                $model->idRadiRadicado                  = $idRadiRadicado;
+                $model->idUser                          = Yii::$app->user->identity->id;
+                $model->nombreRadiDocumentoPrincipal    = $nombreValido;
+                $model->rutaRadiDocumentoPrincipal      = $rutaPlantilla;
+                $model->extensionRadiDocumentoPrincipal = 'docx';
+                $model->imagenPrincipalRadiDocumento    = Yii::$app->params['statusTodoText']['Activo'];
+                $model->tamanoRadiDocumentoPrincipal    = $modelPlantilla->tamanoRadiDocumentoPrincipal;
+                $model->creacionRadiDocumentoPrincipal  = date("Y-m-d H:i:s");
+                $model->estadoRadiDocumentoPrincipal    = Yii::$app->params['statusDocsPrincipales']['Combinado'];
+
+                # Si se genera nuevo numero radicado será agregado como el numero asociado(respuesta).
+                if(isset($modelRadicadoGenerado) && $modelRadicadoGenerado != null && $modelRadicadoGenerado != ''){
+                    $model->idRadiRespuesta = $modelRadicadoGenerado->idRadiRadicado;
+                } else { // Sino se agrega el id del radicado inicial
+                    $model->idRadiRespuesta = $idRadiRadicado;
+                }
+               
+
+                # Si ya hay un documento con imagen principal, los demas registros quedarán inactivos
+                if(isset($RadiDocumentosPrincipales)){
+                    $model->imagenPrincipalRadiDocumento = Yii::$app->params['statusTodoText']['Inactivo'];
+                }
+
+                /** Procesar el errores de la fila */
+                if ($model->save()) {
+
+                    # almacenar numero de firmas
+                    foreach($structure_word as $campo => $value){
+                        if(str_starts_with($campo, "firma#")){
+                            $i = substr($campo, 6);
+                            $idradiDocPrincipal = $model->getPrimaryKey();
+
+                            $firmasMultiples = GdFirmasMultiples::find()->where(['idradiDocPrincipal' => $idradiDocPrincipal, 'firmaGdFirmaMultiple' => $campo])->one();
+
+                            if(!isset($firmasMultiples)){
+                                $firmasMultiples = new GdFirmasMultiples();
+                            }
+
+                            $firmasMultiples->idradiDocPrincipal = $idradiDocPrincipal;
+                            $firmasMultiples->firmaGdFirmaMultiple = $campo.", "."nombreFirma#{$i}";
+                            $firmasMultiples->estadoGdFirmaMultiple = Yii::$app->params['statusDocsPrincipales']['Combinado'];
+                            $firmasMultiples->creacionGdFirmaMultiple = date("Y-m-d");
+
+                            if(!$firmasMultiples->save()){
+
+                                $transaction->rollBack();
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app','errorValidacion'),
+                                    'data' => $firmasMultiples->getErrors(),
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+                        }
+                    }
+
+                } else {
+
+                    $transaction->rollBack();
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app','errorValidacion'),
+                        'data' => $model->getErrors(),
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                /******* Fin Procesar el errores de la fila  ******/
+
+                #Nombre del archivo
+                $nombreArchivo = $nombreArchivo.'-'.$model->idradiDocumentoPrincipal;
+
+                # Id del documento principal
+                $idDoc =  $model->idradiDocumentoPrincipal;
+
+                # Nueva ubicación para la plantilla combinada
+                $rutaPdfCombinacion = date("Y"). "/" . $codigoGdTrdDependencia;
+
+                /** Validar si se generó un nuevo radicado en el proceso */
+                if ($modelRadicadoGenerado != null) {
+                    $numRadiBarcode = $modelRadicadoGenerado->numeroRadiRadicado;
+                } else {
+                    $numRadiBarcode = $Radicados['numeroRadiRadicado'];
+                }
+
+                # Realiza el reemplazo de las etiquetas con la plantilla cargada.
+                $TemplateProcessor = $helperPlantillas->TemplateProcessor($match_correspondence, $nombreArchivo, $rutaPlantilla, $rutaPdfCombinacion, false, null, $numRadiBarcode);
+              
+                if($TemplateProcessor == false){
+                    $transaction->rollBack();
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app','errorValidacion'),
+                        'data' => ['error' => [Yii::t('app','fileNotProcessed')]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+
+                # Se actualiza la ruta con la combinación del archivo
+                $upModel = RadiDocumentosPrincipales::findOne(['idradiDocumentoPrincipal' => $idDoc]);
+                $upModel->rutaRadiDocumentoPrincipal = $rutaPdfCombinacion . '/' . $nombreArchivo . '.docx';
+
+                /** Procesar el errores de la fila */
+                if (!$upModel->save()) {
+                    $transaction->rollBack();
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app','errorValidacion'),
+                        'data' => $upModel->getErrors(),
+                        'dataUpdate' => [],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+
+                if ($isRadiTemporal) {
+                    $msgRadiPrincipal = ', al consecutivo temporal principal ';
+                } else {
+                    $msgRadiPrincipal = ', al radicado principal ';
+                }
+
+                $observacion = Yii::$app->params['eventosLogTextRadicado']['correspondenceMatch']. $nombreValido. " con id $model->idradiDocumentoPrincipal" . $msgRadiPrincipal .$Radicados['numeroRadiRadicado'];
+
+                if(isset($modelRadicadoGenerado) && $modelRadicadoGenerado != null & $modelRadicadoGenerado != ''){
+                    $observacion .= ' y al consecutivo temporal asociado ' . $modelRadicadoGenerado->numeroRadiRadicado;
+                }
+                if(isset($variableDestinatario)){
+                    $observacion .= '.  Para el destinatario '. $variableDestinatario . ' diferente al remitente.  ';
+                }
+
+
+
+                /**
+                 * sguarin Cambios para diferenciar estado combinacion de correspondencia sin firmas
+                */
+
+                //Consulta del id del radiDocprincipal para hacer busqueda
+                $idradiDocPrincipal2 = $model->idradiDocumentoPrincipal;
+
+                //Contar si el documento tiene firmas
+                $busquedaFirmas = GdFirmasMultiples::find()->where(['idradiDocPrincipal' => $idradiDocPrincipal2])->count();
+
+                //Si no tiene firmas hacer lo siguiente
+                if ($busquedaFirmas < 1 ) {
+                    //Cambio de estado y guardar
+                    $model->estadoRadiDocumentoPrincipal = Yii::$app->params['statusDocsPrincipales']['CombinadoSinFirmas'];
+                    $model->save();
+                }
+
+                /**
+                 * sguarin Cambios para diferenciar estado combinacion de correspondencia sin firmas
+                */
+
+                //Consulta del id del radiDocprincipal para hacer busqueda
+                $idradiDocPrincipal2 = $model->idradiDocumentoPrincipal;
+                // return $idradiDocPrincipal;
+
+                //Contar si el documento tiene firmas
+                $busquedaFirmas = GdFirmasMultiples::find()
+                ->where(['idradiDocPrincipal' => $idradiDocPrincipal2])
+                ->count();
+
+                //Si no tiene firmas hacer lo siguiente
+                if ($busquedaFirmas < 1 ) {
+                    //Cambio de estado y guardar
+                    $model->estadoRadiDocumentoPrincipal    = Yii::$app->params['statusDocsPrincipales']['CombinadoSinFirmas'];
+                    $model->save();
+                }
+
+                /**
+                 * sguarin fin de cambios
+                */
+
+                /***    Log de Radicados  ***/
+                HelperLog::logAddFiling(
+                    Yii::$app->user->identity->id, //Id user
+                    Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                    $model->idRadiRadicado, //Id radicado
+                    $idTransacion,
+                    $observacion, //texto para almacenar en el evento
+                    $model,
+                    array() //No validar estos campos
+                );
+                /***  Fin  Log de Radicados  ***/ 
+
+                //Se valida si es un radicado de entrada  para el log de creacion al radicado de salida generado
+                if($Radicados->idCgTipoRadicado == Yii::$app->params['idCgTipoRadicado']['radiEntrada'] && (isset($modelRadicadoGenerado) && $modelRadicadoGenerado->idRadiRadicado !== null) ){
+                    $usuarioslog = ''; $dependenciaslog = '';
+                    $infoRadicados = RadiRadicados::findOne(['idRadiRadicado' => $modelRadicadoGenerado->idRadiRadicado]);
+               
+                    $usuarioresponsables = RadiResponsables::find()->where(['idRadiRadicado'=> $infoRadicados->idRadiRadicado])->all();
+                    $usuarioInfoCreador = UserDetalles::findOne(['idUser'=> $infoRadicados->user_idCreador]);
+                    foreach ($usuarioresponsables as $usuarioresponsable) {
+                        $usuarioslog .= ' - '.$usuarioresponsable->userIdTramitador->userDetalles->nombreUserDetalles.' '.$usuarioresponsable->userIdTramitador->userDetalles->apellidoUserDetalles;
+                        $dependenciaslog .= ' - '. $usuarioresponsable->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
+                    }
+
+                    $observationFiling =  Yii::$app->params['eventosLogTextRadicado']['New'];
+                    $observationFiling .= ' con los siguientes datos: Usuarios tramitadores: '.$usuarioslog;
+                    $observationFiling .= ', Dependencia/s tramitadora/s: '.$dependenciaslog;
+                    $observationFiling .= ', Usuario creador: '.$usuarioInfoCreador->nombreUserDetalles.' '.$usuarioInfoCreador->apellidoUserDetalles;
+                    $idTransacionsalida = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'add']);
+    
+                    /***    Log de Creacion Radicado Salida ***/
+                    HelperLog::logAddFiling(
+                        Yii::$app->user->identity->id, //Id user
+                        Yii::$app->user->identity->idGdTrdDependencia,
+                        $modelRadicadoGenerado->idRadiRadicado, //Id radicado
+                        $idTransacionsalida->idCgTransaccionRadicado,
+                        $observationFiling, //observación
+                        $modelRadicadoGenerado,
+                        array() //No validar estos campos
+                    );
+
+                }
+   
+            }
+
+            //se asocia la respuesta a todos los radicados asociados
+            $arrayRadicadosAsociados = [];
+            $radiAsociados = RadiRadicadosAsociados::find()->where(['idRadiCreado' => $idRadiRadicado])->all();
+
+            foreach($radiAsociados as $key => $value){
+                array_push($arrayRadicadosAsociados,$value['idRadiAsociado']);
+            }           
+            
+            foreach($arrayRadicadosAsociados as $idRadiAsociado ){
+
+                if(isset($modelRadicadoGenerado)){
+                    if ($idRadiAsociado != $modelRadicadoGenerado->idRadiRadicado && $idRadiAsociado !=  $idRadiRadicado ) {
+                        $modelRadiAsociado = new RadiRadicadosAsociados();
+                        $modelRadiAsociado->idRadiAsociado = $modelRadicadoGenerado->idRadiRadicado;
+                        $modelRadiAsociado->idRadiCreado = $idRadiAsociado;
+                        $modelRadiAsociado->save();
+                                                                                       
+                    }
+                }
+                
+                //Se valida si es un radicado de entrada  para el log de creacion al radicado de salida generado
+                if($Radicados->idCgTipoRadicado == Yii::$app->params['idCgTipoRadicado']['radiEntrada'] && (isset($modelRadicadoGenerado) && $modelRadicadoGenerado->idRadiRadicado !== null) ){
+                    $usuarioslog = ''; $dependenciaslog = '';
+                    $infoRadicados = RadiRadicados::findOne(['idRadiRadicado' => $modelRadicadoGenerado->idRadiRadicado]);
+
+                    $usuarioresponsables = RadiResponsables::find()->where(['idRadiRadicado'=> $infoRadicados->idRadiRadicado])->all();
+                    $usuarioInfoCreador = UserDetalles::findOne(['idUser'=> $infoRadicados->user_idCreador]);
+                    foreach ($usuarioresponsables as $usuarioresponsable) {
+                        $usuarioslog .= ' - '.$usuarioresponsable->userIdTramitador->userDetalles->nombreUserDetalles.' '.$usuarioresponsable->userIdTramitador->userDetalles->apellidoUserDetalles;
+                        $dependenciaslog .= ' - '. $usuarioresponsable->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
+                    }
+
+                    $observationFiling =  Yii::$app->params['eventosLogTextRadicado']['New'];
+                    $observationFiling .= ' con los siguientes datos: Usuarios tramitadores: '.$usuarioslog;
+                    $observationFiling .= ', Dependencia/s tramitadora/s: '.$dependenciaslog;
+                    $observationFiling .= ', Usuario creador: '.$usuarioInfoCreador->nombreUserDetalles.' '.$usuarioInfoCreador->apellidoUserDetalles;
+                    $idTransacionsalida = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'add']);
+
+                    /***    Log de Creacion Radicado Salida ***/
+                    HelperLog::logAddFiling(
+                        Yii::$app->user->identity->id, //Id user
+                        Yii::$app->user->identity->idGdTrdDependencia,
+                        $modelRadicadoGenerado->idRadiRadicado, //Id radicado
+                        $idTransacionsalida->idCgTransaccionRadicado,
+                        $observationFiling, //observación
+                        $modelRadicadoGenerado,
+                        array() //No validar estos campos
+                    );
+
+                }
+
+            }
+
+            //se asocia la respuesta a todos los radicados asociados
+            $arrayRadicadosAsociados = [];
+            $radiAsociados = RadiRadicadosAsociados::find()->where(['idRadiCreado' => $idRadiRadicado])->all();
+
+            foreach($radiAsociados as $key => $value){
+                array_push($arrayRadicadosAsociados,$value['idRadiAsociado']);
+            }
+
+
+
+            foreach($arrayRadicadosAsociados as $idRadiAsociado ){
+                if ($idRadiAsociado != $modelRadicadoGenerado->idRadiRadicado && $idRadiAsociado !=  $idRadiRadicado ) {
+                    $modelRadiAsociado = new RadiRadicadosAsociados();
+                    $modelRadiAsociado->idRadiAsociado = $modelRadicadoGenerado->idRadiRadicado;
+                    $modelRadiAsociado->idRadiCreado = $idRadiAsociado;
+                    $modelRadiAsociado->save();
+
+                }
+            }
+            
+
+            $implodeRadicados = implode(', ',$idRadiSeleccionados);
+            $observacionFiling =  Yii::t('app', 'correspondenceMatch').' '.$nombreValido; 
+
+            if(count($idRadiSeleccionados) > 1) {
+                if ($isRadiTemporal) {
+                    $observacionFiling = $observacionFiling.' '.Yii::t('app', 'MatchAllTmp').' '.$implodeRadicados . Yii::t('app', 'msgRememberSing');
+                } else {
+                    $observacionFiling = $observacionFiling.' '.Yii::t('app', 'MatchAll').' '.$implodeRadicados;
+                }
+            } else {
+                if ($isRadiTemporal) {
+                    $observacionFiling = $observacionFiling.' '.Yii::t('app', 'MatchOneTmp').' '.$implodeRadicados . Yii::t('app', 'msgRememberSing');
+                } else {
+                    $observacionFiling = $observacionFiling.' '.Yii::t('app', 'MatchOne').' '.$implodeRadicados;
+                }
+            }
+
+
+            /***    Log de Auditoria  ***/
+            HelperLog::logAdd(
+                false,
+                Yii::$app->user->identity->id, //Id user
+                Yii::$app->user->identity->username, //username
+                Yii::$app->controller->route, //Modulo
+                $observacionFiling,
+                [],
+                [], //Data
+                array() //No validar estos campos
+            );
+            /***    Log de Auditoria  ***/
+
+            $transaction->commit();
+            $response = [
+                'message' => $observacionFiling,
+                'data' => $dataResponse ?? false,
+                'status' => 200,
+            ];
+
+            Yii::$app->response->statusCode = 200;
+            return HelperEncryptAes::encrypt($response, true);
+
+        } else {
+
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app','errorValidacion'),
+                'data' => ['error' => [Yii::t('app','emptyJsonSend')]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    public static function correspondenceMatchAttachment($request, $modelRadiDocumento) 
+    {
+        if (!empty($request)) {
+            $modelRadiRadicado = $request;  
+            $idRadiRadicado = $modelRadiRadicado->idRadiRadicado;  
+            
+            /** Validar archivo**/
+            $rutaOk = true;
+
+            # Consulta la accion de la transaccion de combinación de correspondencia
+            $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'correspondenceMatch']);
+            $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+
+            $transaction = Yii::$app->db->beginTransaction(); //Inicio de la transacción
+
+            $isRadiTemporal = false;
+
+            /** Consulta a la configuración general */
+            $modelCgGeneral = CgGeneral::find()->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])->one();
+            
+            # Se consulta la plantilla cargada por medio de su id
+            $modelPlantilla = RadiDocumentos::find()->where(['idRadiDocumento' => $modelRadiDocumento->idRadiDocumento])->one();
+
+            if(!isset($modelPlantilla)){
+                $transaction->rollBack();
+                throw new NotFoundHttpException('The requested page does not exist.');
+            }
+
+            // Se construye ruta del documento pqrs almacenado 
+            $templatePath = "{$modelPlantilla->rutaRadiDocumento}/{$modelPlantilla->nombreRadiDocumento}";
+
+            $rutaPlantilla = Yii::getAlias('@webroot') . "/tmp";
+            
+            $helperPlantillas= new HelperPlantillas($templatePath);
+            $structure_word= $helperPlantillas->convertToText();
+
+            if(isset($structure_word['status'])){
+                $transaction->rollBack();
+                if(!$structure_word['status']){
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app','errorValidacion'),
+                        'data' => ['error' => [$structure_word['message']]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+            }
+
+            # Valida las etiquetas que se reemplazarán al hacer combinación
+            $match_correspondence = $helperPlantillas->match_template($structure_word, $idRadiRadicado, $modelRadiRadicado);
+
+            # Se consulta el codigo de la dependencia para obtener la ruta del archivo
+            $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $modelRadiRadicado->idTrdDepeUserCreador]);
+            $codigoGdTrdDependencia = $gdTrdDependencias->codigoGdTrdDependencia;
+
+            $nombreArchivo = explode('.', $modelRadiDocumento->nombreRadiDocumento)[0];
+
+            # Se almacena el archivo en la carpeta temporal
+            $rutaPlantilla = date("Y") . "/" . $codigoGdTrdDependencia . "/";
+           
+            // Verificar que la carpeta exista y crearla en caso de que no exista
+            $createDirectoryResponse = HelperBodega::createDirectory($rutaPlantilla);
+            if (!$createDirectoryResponse['status']) {
+                $transaction->rollBack();
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => $createDirectoryResponse['errors'],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+            # El nombre del archivo cargado queda en mayuscula.
+            $nombreValido = trim(strtoupper($modelPlantilla->descripcionRadiDocumento));
+
+            # Realiza el reemplazo de las etiquetas con la plantilla cargada.
+            $TemplateProcessor = $helperPlantillas->TemplateProcessorAttachment($match_correspondence, $nombreArchivo, $rutaPlantilla, $rutaPlantilla, false, null, '', $modelPlantilla->idRadiDocumento);
+            if($TemplateProcessor == false){
+                $transaction->rollBack();
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app','errorValidacion'),
+                    'data' => ['error' => [Yii::t('app','fileNotProcessed')]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+            foreach($structure_word as $campo => $value){
+                if(str_starts_with($campo, "firma#")){
+                    $i = substr($campo, 6);
+                    $idRadiDocumento = $modelPlantilla->getPrimaryKey();
+
+                    $firmasMultiples = GdFirmasMultiplesAnexos::find()->where(['idRadiDocumento' => $idRadiDocumento, 'firmaGdFirmaMultipleAnexos' => $campo])->one();
+
+                    if(!isset($firmasMultiples)){
+                        $firmasMultiples = new GdFirmasMultiplesAnexos();
+                    }
+
+                    $firmasMultiples->idRadiDocumento = $idRadiDocumento;
+                    $firmasMultiples->firmaGdFirmaMultipleAnexos = $campo.", "."nombreFirma#{$i}".", "."documento#{$i}".", "."fechaRevision#{$i}";
+                    $firmasMultiples->estadoGdFirmaMultipleAnexos = Yii::$app->params['statusDocsPrincipales']['Combinado'];
+                    $firmasMultiples->creacionGdFirmaMultipleAnexos = date("Y-m-d");
+
+                    if(!$firmasMultiples->save()){
+
+                        $transaction->rollBack();
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app','errorValidacion'),
+                            'data' => $firmasMultiples->getErrors(),
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                }
+            }
+            
+            $msgRadiPrincipal = ', al radicado principal ';    
+            $observacionFiling =  Yii::t('app', 'correspondenceMatch').' '.$nombreValido; 
+
+            $transaction->commit();
+            $response = [
+                'message' => $observacionFiling,
+                'data' => [],
+                'status' => true,
+            ];
+
+            return $response;
+
+        } else {
+
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app','errorValidacion'),
+                'data' => ['error' => [Yii::t('app','emptyJsonSend')]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return $response;
+        }
+    }
+
+    /**
+     *  Transaccion Combinación de Correspondencia
+     * @param array   ButtonSelectedData
+     * @param int     data[id]
+     * @return array message success 
+     */
+    public function actionCorrespondenceMatch() 
+    {
+        if(HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+            $jsonSend = Yii::$app->request->post('jsonSend');
+            return $this->execCorrespondenceMatch($jsonSend);
+        } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app','accessDenied')[1],
@@ -6802,7 +8455,8 @@ class TransaccionesController extends Controller
      * Firma física de documento
      * @param {$id} id del radicado principal
      */
-    protected function signDocumentPhysical($id) {
+    protected function signDocumentPhysical($id)
+    {
         $plantilla = RadiDocumentosPrincipales::find()->where(['idradiDocumentoPrincipal' => $id])->one();
 
         // Documento principal
@@ -6814,8 +8468,8 @@ class TransaccionesController extends Controller
 
         // Si hay un error al ejecutar el contructor del helper de plantillas
         // retorna un error de ejecución
-        if(isset($structure_word['status'])) {
-            if(!$structure_word['status']) {
+        if (isset($structure_word['status'])) {
+            if (!$structure_word['status']) {
                 return [
                     'status' => false,
                     'dataFile' => '',
@@ -6826,24 +8480,26 @@ class TransaccionesController extends Controller
             }
         }
 
+        $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'signingProcess']);
+        $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+
         $transaction = Yii::$app->db->beginTransaction();
         $radiplantilla = RadiRadicados::find()->where(['idRadiRadicado' => $plantilla->idRadiRespuesta])->one();
         $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $radiplantilla->idTrdDepeUserCreador]);
 
         if ((boolean) $radiplantilla->isRadicado == false) {
-            $modelCgNumeroRadicado = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => Yii::$app->params['statusTodoText']['Activo']]);
+            $modelCgNumeroRadicado = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
             $generateNumberFiling = RadicadosController::generateNumberFiling($radiplantilla->idCgTipoRadicado, $modelCgNumeroRadicado, $gdTrdDependencias, true);
 
-            $radiplantilla->isRadicado = 1;
+            $radiplantilla->isRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
             $radiplantilla->numeroRadiRadicado = $generateNumberFiling['numeroRadiRadicado'];
             $radiplantilla->creacionRadiRadicado = date("Y-m-d H:i:s");
-            $radiplantilla->user_idTramitador = Yii::$app->user->identity->id;
 
-            if(!$radiplantilla->save()){
+            if (!$radiplantilla->save()) {
                 $transaction->rollBack();
                 Yii::$app->response->statusCode = 200;
                 $response = [
-                    'message' => Yii::t('app','errorValidacion'),
+                    'message' => Yii::t('app', 'errorValidacion'),
                     'data' => $radiplantilla->getErrors(),
                     'dataUpdate' => [],
                     'status' => Yii::$app->params['statusErrorValidacion'],
@@ -6852,33 +8508,65 @@ class TransaccionesController extends Controller
             }
         }
 
+        $modelDestinatario = '';
+        if(!empty($request['dataDestinatario'])){
+
+
+            //insert del nuevo destinatario
+            $modelDestinatario = new RadiDestinatarios;
+
+            $modelDestinatario->idRadiRadicado                  = $radiplantilla->idRadiRadicado;
+            $modelDestinatario->destinatario                    = $request['dataDestinatario'][0]['destinatario'];
+            $modelDestinatario->direccionDestinatario           = $request['dataDestinatario'][1]['direccionCliente'];
+            $modelDestinatario->idNivelGeografico1              = $request['dataDestinatario'][2]['idNivelGeografico1'];
+            $modelDestinatario->idNivelGeografico2              = $request['dataDestinatario'][3]['idNivelGeografico2'];
+            $modelDestinatario->idNivelGeografico3              = $request['dataDestinatario'][4]['idNivelGeografico3'];
+            if ($modelDestinatario->save()) {
+                // Guardado exitoso
+                $variableDestinatario = $modelDestinatario->destinatario;
+                // Puedes hacer otras operaciones con $variableDestinatario si es necesario
+            }
+
+        }
+
         // Ejecuta combinación de correspondencia para agregar el
         // número de correspondencia temporal
-        $match_correspondence = $helperPlantillas->match_template($structure_word, $radiplantilla->idRadiRadicado);
+        $match_correspondence = $helperPlantillas->match_template($structure_word, $radiplantilla->idRadiRadicado, $radiplantilla);
         // Consulta de la información del radicado
         $radiplantilla = RadiRadicados::find()->where(['idRadiRadicado' => $radiplantilla->idRadiRadicado])->one();
         // Dependencia del usuario creador
         $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $radiplantilla->idTrdDepeUserCreador]);
         // Nombre del archivo
-        $nombreArchivo = 'doc-' . $radiplantilla->numeroRadiRadicado .'-'. $id;
+        $nombreArchivo = 'doc-' . $radiplantilla->numeroRadiRadicado . '-' . $id;
+
         // Ruta pdf combinación
-        $rutaPdfCombinacion = Yii::getAlias('@webroot'). "/" . Yii::$app->params['bodegaRadicados']. "/" . date("Y"). "/" . $gdTrdDependencias->codigoGdTrdDependencia. "/";
-        // Procesa el archivo para convertirlo en pdf
-        $templateProcessor = $helperPlantillas->TemplateProcessor($match_correspondence, $nombreArchivo, $plantilla->rutaRadiDocumentoPrincipal, $rutaPdfCombinacion, false, null, $radiplantilla->numeroRadiRadicado, $id ,false, true);
+        $rutaPdfCombinacion = date("Y") . "/" . $gdTrdDependencias->codigoGdTrdDependencia;
+
+        $trazabilidadRadicacionQR = Yii::$app->params['ipServer'] . 'login/' . str_replace(array('/', '+'), array('_', '-'), base64_encode($radiplantilla->idRadiRadicado));
+        $QRCodeTrazabilidadRadicacion = (new QrCode($trazabilidadRadicacionQR))->setSize(120)->setMargin(5);
+        $trazabilidadRadicacionDocumento = Yii::getAlias('@webroot') . "/tmp_docs/TrCr_" . date('Y-m-d-h-i-s') . '_trazabilidadRadicacionQR.png';
+        $QRCodeTrazabilidadRadicacion->writeFile($trazabilidadRadicacionDocumento);
+
+        // Procesa el archivo para convertirlo en pdf        
+        $templateProcessor = $helperPlantillas->TemplateProcessor($match_correspondence, $nombreArchivo, $plantilla->rutaRadiDocumentoPrincipal, $rutaPdfCombinacion, false, null, $radiplantilla->numeroRadiRadicado, $id, false, true, $trazabilidadRadicacionDocumento);
+
+        unlink($trazabilidadRadicacionDocumento);
+
         if (!$templateProcessor) {
             return [
                 'status' => false,
                 'dataFile' => '',
                 'depe' => '',
-                'dataError' => Yii::t('app','fileNotProcessed'),
+                'dataError' => Yii::t('app', 'fileNotProcessed'),
                 'fileName' => ''
             ];
         }
+
         // Guarda los datos de la plantilla
         $plantilla->extensionRadiDocumentoPrincipal = 'pdf';
-        $plantilla->rutaRadiDocumentoPrincipal   = $rutaPdfCombinacion .''. $nombreArchivo.'.pdf';
-        $plantilla->estadoRadiDocumentoPrincipal = Yii::$app->params['statusDocsPrincipales']['procesoFirmaFisica'];
-        if(!$plantilla->save()) {
+        $plantilla->rutaRadiDocumentoPrincipal = $rutaPdfCombinacion . '/' . $nombreArchivo . '.pdf';
+        $plantilla->estadoRadiDocumentoPrincipal = CgEstados::getCodigoEstado('statusDocsPrincipales', 'procesoFirmaFisica');
+        if (!$plantilla->save()) {
             return [
                 'status' => false,
                 'dataFile' => '',
@@ -6890,6 +8578,17 @@ class TransaccionesController extends Controller
 
         $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'signingProcess']);
         $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+        $idRadiRadicado = $plantilla->idRadiRadicado;
+        $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($idRadiRadicado, $idTransacion);
+        if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => $workflowValidation['workflow']['message'],                                   
+                'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
         // Nombre documento
         $nombreValido = trim(strtoupper($plantilla->nombreRadiDocumentoPrincipal));
         $observacion = Yii::$app->params['eventosLogTextRadicado']['procesoFirmaFisica'].' '.$nombreValido;
@@ -6933,7 +8632,7 @@ class TransaccionesController extends Controller
         }
 
         /*** Log de Radicados ***/
-        HelperLog::logAddFiling(
+        $workflowResponse = HelperLog::logAddFiling(
             Yii::$app->user->identity->id, //Id user
             Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
             $plantilla->idRadiRadicado, //Id radicado
@@ -6942,6 +8641,18 @@ class TransaccionesController extends Controller
             $radiplantilla,
             array() //No validar estos campos
         );
+         if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => $workflowResponse['workflow']['message'],
+                'data'    => ['error' => $workflowResponse['workflow']['message']],
+                'status'  => Yii::$app->params['statusErrorValidacion']
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
         /*** Fin Log de Radicados ***/
 
         $observacionFiling = Yii::$app->params['eventosLogTextRadicado']['procesoFirmaFisica'].' '.$nombreValido;
@@ -6959,7 +8670,7 @@ class TransaccionesController extends Controller
         );
         /***    Log de Auditoria  ***/
 
-        $dataFile = base64_encode(file_get_contents($rutaPdfCombinacion .''. $nombreArchivo.'.pdf'));
+        $dataFile = base64_encode(HelperBodega::download($rutaPdfCombinacion, $nombreArchivo.'.pdf'));
         $transaction->commit();
 
         return [
@@ -6972,14 +8683,12 @@ class TransaccionesController extends Controller
     }
 
     /**
-     *  Transaccion  Firmar Documento
-     * 
-     * @param array   ButtonSelectedData 
-     * 
-     * @return array message success 
+     * Transaccion  Firmar Documento
+     * @param array   ButtonSelectedData
+     * @return array message success
      */
-    public function actionSignDocument(){
-
+    public function actionSignDocument()
+    {
         if(HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
             
             $jsonSend = Yii::$app->request->post('jsonSend');
@@ -7000,528 +8709,1206 @@ class TransaccionesController extends Controller
                     return HelperEncryptAes::encrypt($response, true);
                 }
                 //*** Fin desencriptación POST ***//
+               
+                // Proceso para firma de documentos anexos PQRS
+                if (isset($request['isAttachment']) && $request['isAttachment'] === true) {
 
-                # Información del usuario logueado.
-                $modelUser = UserValidate::findOne(['id' => Yii::$app->user->identity->id]);
-
-                // Validacion de contraseña de usuario
-                if ($modelUser->ldap) {
-
-                    // Validacion usuario LDAP
-                    $loginLdap = HelperLdap::loginLdap($modelUser->username, $request['moduleForm']['passUser']);
-
-                    // Valida el usuario en el directorio activo
-                    if ($loginLdap['status'] == true) {
-
-                        $validPass = true;
-
-                    } else {
-                        Yii::$app->response->statusCode = 200;
-                        $response = [
-                            'message' => Yii::t('app', 'errorValidacion'),
-                            'data' => ['error' => [Yii::t('app', 'Incorrect username or password ldap')]],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ];
-                        return HelperEncryptAes::encrypt($response);
-                    }
-
-                } else {
-                    # Se valida que la contraseña del usuario en BD sea correcta
-                    $validPass = $modelUser->validatePassword($request['moduleForm']['passUser']);
-                }
-
-                if(!$validPass) {
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app','errorValidacion'),
-                        'data' => ['error' => [Yii::t('app', 'errorValidPassLoan')]],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-
-                /**
-                 * Inicia el proceso para la firma física
-                 */
-                if(Yii::$app->params['permissionSignedText']['physical'] === $request['selectedoption']) {
-                    $idradiDocumentoPrincipal = $request['ButtonSelectedData'][0]['id'];
-
-                    $resSignPhysical = $this->signDocumentPhysical($idradiDocumentoPrincipal);
-                    if($resSignPhysical['status']) {
-                        $userLogued = User::find()->select(['id', 'idGdTrdDependencia'])->where(['id' => Yii::$app->user->identity->id])->one();
-                        $userDetallesLogued = UserDetalles::find()->select(['nombreUserDetalles', 'apellidoUserDetalles', 'firma'])->where(['idUser' => $userLogued['id']])->one();
-
-                        $response = [
-                            'message' => Yii::t('app', 'sendEventProcesoFirmaFisica', [
-                                'numRadi' => $idradiDocumentoPrincipal,
-                                'user' => $userDetallesLogued['nombreUserDetalles'].' '.$userDetallesLogued['apellidoUserDetalles'],
-                                'depe' => $resSignPhysical['depe'] ?? Yii::t('app', 'depNotFound')
-                            ]),
-                            'data' => [],
-                            'dataFile' => $resSignPhysical['dataFile'],
-                            'fileName' => $resSignPhysical['fileName'],
-                            'status' => 200
-                        ];
-                    } else {
-                        $response = [
-                            'message' => Yii::t('app','errorValidacion'),
-                            'data' => ['error' => [$resSignPhysical['dataError']]],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                            'id' => $idradiDocumentoPrincipal
-                        ];
-                    }
-
-                    Yii::$app->response->statusCode = 200;
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-                /**
-                 * Fin del proceso para la firma física
-                 */
-
-                $userLogued = User::find()->select(['id', 'idGdTrdDependencia'])->where(['id' => Yii::$app->user->identity->id])->one();
-                $userDetallesLogued = UserDetalles::find()->select(['nombreUserDetalles', 'apellidoUserDetalles', 'firma'])->where(['idUser' => $userLogued['id']])->one();
-
-                if(Yii::$app->params['permissionSignedText']['mechanical'] == $request['selectedoption']) {
-
-                    $firmaDocumento = $userDetallesLogued['firma'];
-
-                    if(!isset($firmaDocumento) || !file_exists($firmaDocumento)){
-                        Yii::$app->response->statusCode = 200;
-                        $response = [
-                            'message' => Yii::t('app','errorValidacion'),
-                            'data' => ['error' => [Yii::t('app','notHaveSignature')]],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ];
-                        return HelperEncryptAes::encrypt($response, true);
-                    }
-                }
-
-                $transaction = Yii::$app->db->beginTransaction();
-                # Consulta la accion de la transaccion de estado rechazado para obtener su id
-                $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'signDocument']);
-                $idTransacion = $modelTransacion->idCgTransaccionRadicado;
-                $idRadiSeleccionados = [];
-
-                foreach($request['ButtonSelectedData'] as $key => $documentoPrincipal){
-                    
-                    /** Consultar datos del Documento principal */
-                    $idradiDocumentoPrincipal = $documentoPrincipal['id'];
-
-                    # validar que el mismo usuario no firme 2 veces
-                    $firmado = GdFirmasMultiples::find()->where(['idradiDocPrincipal' => $idradiDocumentoPrincipal, 'userGdFirmaMultiple' => Yii::$app->user->identity->id])->one();
-
-                    if(isset($firmado)){
-
-                        $userDetalles = UserDetalles::find()->where(['idUser' => Yii::$app->user->identity->id])->one();
-
-                        Yii::$app->response->statusCode = 200;
-                        $response = [
-                            'message' => Yii::t('app','errorValidacion'),
-                            'data' => ['error' => [Yii::t('app','signedDocument', [
-                                'doc' => $documentoPrincipal['nombreRadiDocumentoPrincipal'],
-                                'user' => $userDetalles->nombreUserDetalles.' '.$userDetalles->apellidoUserDetalles
-                            ])]],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ];
-                        return HelperEncryptAes::encrypt($response, true);
-                    }
-
-
-                    $plantilla = RadiDocumentosPrincipales::find()->where([
-                        'idradiDocumentoPrincipal' => $idradiDocumentoPrincipal,
-                    ])->one();
-                    /** Fin Generar radicado de plantilla actual */
-                    $radiplantilla = RadiRadicados::find()->where(['idRadiRadicado' => $plantilla->idRadiRespuesta])->one();
-
-                    $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $radiplantilla->idTrdDepeUserCreador]);
-
-                    if ((boolean) $radiplantilla->isRadicado == false) {
-                        
-                        $countFirmasFaltantes = GdFirmasMultiples::find()
-                            ->where(['idradiDocPrincipal' => $idradiDocumentoPrincipal])
-                            ->andWhere(['<>', 'estadoGdFirmaMultiple', Yii::$app->params['statusDocsPrincipales']['Firmado']])
-                            ->count();
-
-                        if ($countFirmasFaltantes == 1 || $countFirmasFaltantes == 0) {
-                            $modelCgNumeroRadicado = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => Yii::$app->params['statusTodoText']['Activo']]);
-                            $generateNumberFiling = RadicadosController::generateNumberFiling($radiplantilla->idCgTipoRadicado, $modelCgNumeroRadicado, $gdTrdDependencias, true);
-
-                            $radiplantilla->isRadicado = 1;
-                            $radiplantilla->numeroRadiRadicado = $generateNumberFiling['numeroRadiRadicado'];
-                            $radiplantilla->creacionRadiRadicado = date("Y-m-d H:i:s");
-                            $radiplantilla->user_idTramitador = Yii::$app->user->identity->id;
-                            if(!$radiplantilla->save()){
-                                $transaction->rollBack();
-                                Yii::$app->response->statusCode = 200;
-                                $response = [
-                                    'message' => Yii::t('app','errorValidacion'),
-                                    'data' => $radiplantilla->getErrors(),
-                                    'dataUpdate' => [],
-                                    'status' => Yii::$app->params['statusErrorValidacion'],
-                                ];
-                                return HelperEncryptAes::encrypt($response, true);
+                    if ($request['moduleForm']['isMassive']) {
+                       
+                        $request['ButtonSelectedData'] = [];
+                        $radiRadicadosModel = RadiRadicados::find()
+                            ->where(['esMasivoRadiRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+                            ->andWhere(['isRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')])
+                            ->all();
+                        $prueba = [];
+                        foreach ($radiRadicadosModel as $key => $value) {
+                            $radiDocumentosPrincipalesModel = RadiDocumentosPrincipales::find()
+                                ->where(['idRadiRadicado' => $value->idRadiRadicado])
+                                ->andWhere(['imagenPrincipalRadiDocumento' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+                                ->one();
+                            if ($radiDocumentosPrincipalesModel) {
+                                $request['ButtonSelectedData'][] = array(
+                                    'id' => $radiDocumentosPrincipalesModel->idradiDocumentoPrincipal,
+                                    'nombreRadiDocumentoPrincipal' => $radiDocumentosPrincipalesModel->nombreRadiDocumentoPrincipal
+                                );
                             }
-
                         }
-                    }
-                    /** Fin Generar radicado de plantilla actual */
-
-                    if ($plantilla == null) {
-                        $transaction->rollBack();
-                        throw new NotFoundHttpException(Yii::t('app', 'notFoundHttpException'));
-                    }
-                    /** Fin Consultar Datos del Documento principal */
-
-                    $idRadiRadicado = $plantilla->idRadiRadicado;
-
-                    # Se agrupa todos los radicados seleccionados para notificacion
-                    $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
-                    $idRadiSeleccionados[] = $Radicados['numeroRadiRadicado'];
-                    
-                    /** Validar si el documento ya está firmado */
-                    if ($plantilla->estadoRadiDocumentoPrincipal ==  Yii::$app->params['statusDocsPrincipales']['Firmado']) {
-                        $transaction->rollBack();
-                        Yii::$app->response->statusCode = 200;
-                        $response = [
-                            'message' => Yii::t('app','errorValidacion'),
-                            'data' => ['error' => [Yii::t('app','errorDocumentFirmado')]],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ];
-                        return HelperEncryptAes::encrypt($response, true);
-                    }
-
-                    /** Validar si es una plantilla con cominación de correspondencia o está en proceso de firma */
-                    if ( $plantilla->estadoRadiDocumentoPrincipal != Yii::$app->params['statusDocsPrincipales']['Combinado'] && $plantilla->estadoRadiDocumentoPrincipal !=  Yii::$app->params['statusDocsPrincipales']['procesandoFirma']) {
-                        $transaction->rollBack();
-                        Yii::$app->response->statusCode = 200;
-                        $response = [
-                            'message' => Yii::t('app','errorValidacion'),
-                            'data' => ['error' => [Yii::t('app','notfoundCorrespondence',['numRadi' => $Radicados['numeroRadiRadicado']])]],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ];
-                        return HelperEncryptAes::encrypt($response, true);
-                    }
-
-                    /** Validar si es el usuario tramitador  */
-                    if($Radicados['user_idTramitador'] != Yii::$app->user->identity->id){
-                        $transaction->rollBack();
-                        Yii::$app->response->statusCode = 200;
-                        $response = [
-                            'message' => Yii::t('app','errorValidacion'),
-                            'data' => ['error' => [Yii::t('app','notfoundTramitador',['numRadi' => $Radicados['numeroRadiRadicado']])]],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ];
-                        return HelperEncryptAes::encrypt($response, true);
-                    }
-
-                    # remplaza la ruta de la combinacion de corespondencia (pdf) por la copia temporal en (docx)
-                   // $file_temp_docx = str_replace("/doc-","/tmp/doc-",$plantilla->rutaRadiDocumentoPrincipal);
-                    $file_temp_docx = $plantilla->rutaRadiDocumentoPrincipal; //Cambio
-                    //$file_temp_docx = str_replace(".pdf",".docx",$file_temp_docx);
-
-                    $HelperPlantillas = new HelperPlantillas($file_temp_docx);
-                    $structure_word = $HelperPlantillas->convertToText();
-
-                    if(isset($structure_word['status'])){
-                        if(!$structure_word['status']){
-                            $transaction->rollBack();
-                            Yii::$app->response->statusCode = 200;
+                        if (empty($request['ButtonSelectedData'])) {
+                            Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
                             $response = [
-                                'message' => Yii::t('app','errorValidacion'),
-                                'data' => ['error' => [$structure_word['message']]],
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => ['error' => "Solo permite radicar masivamente radicados de tipo salida"],
                                 'status' => Yii::$app->params['statusErrorValidacion'],
                             ];
                             return HelperEncryptAes::encrypt($response, true);
                         }
-                    }   
+                    }
 
-                    # Obtiene el codigo de dependencia para consulta la ruta del archivo
-                    $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $Radicados->idTrdDepeUserCreador]);
-                    $codigoGdTrdDependencia = $gdTrdDependencias->codigoGdTrdDependencia;
+                    # Información del usuario logueado.
+                    $modelUser = UserValidate::findOne(['id' => Yii::$app->user->identity->id]);
+    
+                    // Validacion de contraseña de usuario
+                    if ($modelUser->ldap) {
+    
+                        // Validacion usuario LDAP
+                        $loginLdap = HelperLdap::loginLdap($modelUser->username, $request['moduleForm']['passUser']);
+    
+                        // Valida el usuario en el directorio activo
+                        if ($loginLdap['status'] == true) {
+    
+                            $validPass = true;
+    
+                        } else {
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => ['error' => [Yii::t('app', 'Incorrect username or password ldap')]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response);
+                        }
+    
+                    } else {
+                        # Se valida que la contraseña del usuario en BD sea correcta
+                        $validPass = $modelUser->validatePassword($request['moduleForm']['passUser']);
+                    }
+    
+                    if(!$validPass) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app','errorValidacion'),
+                            'data' => ['error' => [Yii::t('app', 'errorValidPassLoan')]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+    
+                    /**
+                     * Inicia el proceso para la firma física
+                     */
+                    
+                    if(Yii::$app->params['permissionSignedText']['physical'] === $request['selectedoption']) {
+    
+                        if ($request['moduleForm']['isMassive']) {
+                            foreach($request['ButtonSelectedData'] as $key => $documentoPrincipal) {
+                                $idradiDocumentoPrincipal = $documentoPrincipal['id'];
+                                $resSignPhysical = $this->signDocumentPhysical($idradiDocumentoPrincipal);
+                            }
+                        } else {
+                            $idradiDocumentoPrincipal = $request['ButtonSelectedData'][0]['id'];
+                            $resSignPhysical = $this->signDocumentPhysical($idradiDocumentoPrincipal);
+                        }
+                        
+                        if($resSignPhysical['status']) {
+                            $userLogued = User::find()->select(['id', 'idGdTrdDependencia'])->where(['id' => Yii::$app->user->identity->id])->one();
+                            $userDetallesLogued = UserDetalles::find()->select(['nombreUserDetalles', 'apellidoUserDetalles', 'firma'])->where(['idUser' => $userLogued['id']])->one();
+    
+                            $response = [
+                                'message' => Yii::t('app', 'sendEventProcesoFirmaFisica', [
+                                    'numRadi' => $idradiDocumentoPrincipal,
+                                    'user' => $userDetallesLogued['nombreUserDetalles'].' '.$userDetallesLogued['apellidoUserDetalles'],
+                                    'depe' => $resSignPhysical['depe'] ?? Yii::t('app', 'depNotFound')
+                                ]),
+                                'data' => [],
+                                'dataFile' => $resSignPhysical['dataFile'],
+                                'fileName' => $resSignPhysical['fileName'],
+                                'status' => 200
+                            ];
+                        } else {
+                            $response = [
+                                'message' => Yii::t('app','errorValidacion'),
+                                'data' => ['error' => [$resSignPhysical['dataError']]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                                'id' => $idradiDocumentoPrincipal
+                            ];
+                        }
+    
+                        Yii::$app->response->statusCode = 200;
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                   
+                    /**
+                     * Fin del proceso para la firma física
+                     */
+    
+                    $userLogued = User::find()->select(['id', 'idGdTrdDependencia'])->where(['id' => Yii::$app->user->identity->id])->one();
+                    $userDetallesLogued = UserDetalles::find()->select(['nombreUserDetalles', 'apellidoUserDetalles', 'firma'])->where(['idUser' => $userLogued['id']])->one();
+    
+                    if(Yii::$app->params['permissionSignedText']['mechanical'] == $request['selectedoption']) {
+    
+                        $firmaDocumento = $userDetallesLogued['firma'];
+    
+                        if(!isset($firmaDocumento) || !file_exists($firmaDocumento)){
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app','errorValidacion'),
+                                'data' => ['error' => [Yii::t('app','notHaveSignature')]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+                    }
+    
+                    $transaction = Yii::$app->db->beginTransaction();
+                    # Consulta la accion de la transaccion de estado rechazado para obtener su id
+                    $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'signDocument']);
+                    $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+                  
+                    $idRadiSeleccionados = [];
+                    
+                    foreach ($request['ButtonSelectedData'] as $key => $documento) {
+    
+                        /** Consultar datos del Documento principal */
+                        $idRadiDocumento = $documento['id'];
 
-                    $numRadiTmp = $Radicados->numeroRadiRadicado;
+                        # validar que el mismo usuario no firme 2 veces
+                        $firmado = GdFirmasMultiplesAnexos::find()->where(['idRadiDocumento' => $idRadiDocumento, 'userGdFirmaMultipleAnexos' => Yii::$app->user->identity->id])->one();
 
-                    /** Inicio Generar Número de radicado al padre */
-                    if ((boolean) $Radicados->isRadicado == false) {
+                        if (isset($firmado)) {
+    
+                            $userDetalles = UserDetalles::find()->where(['idUser' => Yii::$app->user->identity->id])->one();
 
-                        $countFirmasFaltantes = GdFirmasMultiples::find()
-                            ->where(['idradiDocPrincipal' => $idradiDocumentoPrincipal])
-                            ->andWhere(['<>', 'estadoGdFirmaMultiple', Yii::$app->params['statusDocsPrincipales']['Firmado']])
-                            ->count();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => [
+                                    'error' => [
+                                        Yii::t('app', 'signedDocument', [
+                                            'doc' => $documento['nombre'],
+                                            'user' => $userDetalles->nombreUserDetalles . ' ' . $userDetalles->apellidoUserDetalles
+                                        ])
+                                    ]
+                                ],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+    
+                        $plantilla = RadiDocumentos::find()->where(['idRadiDocumento' => $idRadiDocumento])->one();
+                       
+                        /** Fin Generar radicado de plantilla actual */
+                        if ($plantilla == null) {
+                            $transaction->rollBack();
+                            throw new NotFoundHttpException(Yii::t('app', 'notFoundHttpException'));
+                        }
+                        /** Fin Consultar Datos del Documento principal */
+    
+                        $idRadiRadicado = $plantilla->idRadiRadicado;
 
-                        if ($countFirmasFaltantes == 1 || $countFirmasFaltantes == 0) {
+                        # Se agrupa todos los radicados seleccionados para notificacion
+                        $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
+                        $userresponsable = RadiResponsables::findOne(['idRadiRadicado' => $Radicados->idRadiRadicado]);
+                        $idRadiSeleccionados[] = $Radicados->numeroRadiRadicado;
 
-                            $modelCgNumeroRadicado = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => Yii::$app->params['statusTodoText']['Activo']]);
-                            $generateNumberFiling = RadicadosController::generateNumberFiling($Radicados->idCgTipoRadicado, $modelCgNumeroRadicado, $gdTrdDependencias, true);
+                        /** Validar si el documento ya está firmado */
+                        if ($plantilla->estadoRadiDocumento == CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado')) {
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => ['error' => [Yii::t('app', 'errorDocumentFirmado')]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
 
-                            $Radicados->isRadicado = 1;
-                            $Radicados->numeroRadiRadicado = $generateNumberFiling['numeroRadiRadicado'];
-                            $Radicados->creacionRadiRadicado = date("Y-m-d H:i:s");
-                            $Radicados->user_idTramitador = Yii::$app->user->identity->id;
-                            if(!$Radicados->save()){
+                        if (empty($userresponsable)) {
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => ['error' => [Yii::t('app', 'notfoundTramitador', ['numRadi' => $Radicados['numeroRadiRadicado']])]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+
+                        # remplaza la ruta de la combinacion de corespondencia (pdf) por la copia temporal en (docx)
+                        $file_temp_docx = $plantilla->rutaRadiDocumento . '/' . $plantilla->nombreRadiDocumento; //Cambio
+                        $pullPathDocumento = $file_temp_docx;
+
+                        $HelperPlantillas = new HelperPlantillas($file_temp_docx);
+                        $structure_word = $HelperPlantillas->convertToText();
+
+                        if (isset($structure_word['status'])) {
+                            if (!$structure_word['status']) {
+                                $transaction->rollBack();
                                 Yii::$app->response->statusCode = 200;
                                 $response = [
-                                    'message' => Yii::t('app','errorValidacion'),
-                                    'data' => $Radicados->getErrors(),
-                                    'dataUpdate' => [],
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => ['error' => [$structure_word['message']]],
                                     'status' => Yii::$app->params['statusErrorValidacion'],
                                 ];
                                 return HelperEncryptAes::encrypt($response, true);
                             }
                         }
+    
+                        # Obtiene el codigo de dependencia para consulta la ruta del archivo
+                        $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $Radicados->idTrdDepeUserCreador]);
+                        $codigoGdTrdDependencia = $gdTrdDependencias->codigoGdTrdDependencia;
+    
+                        $numRadiTmp = $Radicados->numeroRadiRadicado;
+        
+                        // Ruta donde almacena el documento
+                        $rutaPlantilla = date("Y") . "/" . $codigoGdTrdDependencia;
 
+                        # Validar Tipo de Firma QR o MANUAL
+                        if (Yii::$app->params['permissionSignedText']['qr'] == $request['selectedoption']) {
+    
+                            $model = new GdFirmasQr();
+                            $model->idRadiRadicado = $idRadiRadicado;
+                            $model->idUser = Yii::$app->user->identity->id;
+                            $model->idDocumento = $idRadiDocumento;
+                            $model->estadoGdFirmasQr = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                            $model->creacionGdFirmasQr = date("Y-m-d H:i:s");
+    
+                            if (!$model->save()) {
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => $model->getErrors(),
+                                    'dataUpdate' => [],
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+    
+                            $rutaElectronica = Yii::$app->params['ipServer'] . 'qrview/' . str_replace(array('/', '+'), array('_', '-'), base64_encode(HelperEncryptAes::encrypt($model->idGdFirmasQr)['encrypted']));
+                            $QRCode = (new QrCode($rutaElectronica))->setSize(250)->setMargin(5);
+                            $firmaDocumento = Yii::getAlias('@webroot') . "/tmp_docs/TrCr_" . date('Y-m-d-h-i-s') . '_' . Yii::$app->params['nameFileFirmaQR'];
+                            $QRCode->writeFile($firmaDocumento);
+    
+                        } else {
+                            $rutaDocumento = $plantilla->rutaRadiDocumento;
+                            $rutaDocumento = explode('/', $rutaDocumento);
+                            $nombreDocumento = end($rutaDocumento);
+    
+                            $rutaElectronica = date("Y")
+                                . "/" . $codigoGdTrdDependencia
+                                . "/" . $nombreDocumento;
+                            $firmaDocumento = $userDetallesLogued['firma'];
+                        }
+    
+                        $nombreArchivo = explode('.', $plantilla->nombreRadiDocumento)[0];
+                        $rutaPdfCombinacion = date("Y") . "/" . $codigoGdTrdDependencia;                        
+                        $numRadiBarcode = $Radicados->numeroRadiRadicado;
+
+                        $salida = false;
+    
+                        $trazabilidadRadicacionQR = Yii::$app->params['ipServer'] . 'login/' . str_replace(array('/', '+'), array('_', '-'), base64_encode($idRadiRadicado));
+                        $QRCodeTrazabilidadRadicacion = (new QrCode($trazabilidadRadicacionQR))->setSize(120)->setMargin(5);
+                        $trazabilidadRadicacionDocumento = Yii::getAlias('@webroot') . "/tmp_docs/TrCr_" . date('Y-m-d-h-i-s') . '_trazabilidadRadicacionQR.png';
+                        $QRCodeTrazabilidadRadicacion->writeFile($trazabilidadRadicacionDocumento);
+
+                        $combineVariables = $HelperPlantillas->TemplateProcessorAttachment(
+                            $structure_word,
+                            $nombreArchivo,
+                            $rutaPlantilla,
+                            $rutaPdfCombinacion,
+                            $firmaDocumento,
+                            $rutaElectronica,
+                            $numRadiBarcode,
+                            $idRadiDocumento,
+                            false,
+                            false,
+                            $trazabilidadRadicacionDocumento
+                        );
+
+                        // Si se hizo el proceso correctamente actualiza estado del documento
+                        // Valida cantidad de firmas para actualizar estado a firmado o en proceso de firma 
+                        if ($combineVariables){
+                            
+                            $countFirmasFaltantes = GdFirmasMultiplesAnexos::find()
+                            ->where(['idRadiDocumento' => $idRadiDocumento])
+                            ->andWhere(['<>', 'estadoGdFirmaMultipleAnexos', CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado')])
+                            ->count();
+
+                            if ($countFirmasFaltantes === 0) {
+                                $plantilla->estadoRadiDocumento = CgEstados::getCodigoEstado('statusDocumentoPrincipalPqrs', 'DocumentoPrincipalPqrsFirmado');
+                                // Convierte a pdf el archivo firmado
+                                $conversionDocument = $HelperPlantillas->TemplateProcessorAttachment($structure_word, $nombreArchivo, $rutaPlantilla, $rutaPdfCombinacion, $firmaDocumento, $rutaElectronica, $numRadiBarcode, $idRadiDocumento, false, true, $trazabilidadRadicacionDocumento);
+
+                                if ($conversionDocument){
+                                    // Guarda los datos de la plantilla
+                                    $plantilla->nombreRadiDocumento = $nombreArchivo. '.pdf';
+                                    $plantilla->extencionRadiDocumento = 'pdf';
+                                    $plantilla->rutaRadiDocumento = $rutaPdfCombinacion;
+                                }
+                                
+                            }else {
+                                $plantilla->estadoRadiDocumento = CgEstados::getCodigoEstado('statusDocumentoPrincipalPqrs', 'DocumentoPrincipalPqrs');
+                            }
+
+                           
+                            if (!$plantilla->save()) {
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => $plantilla->getErrors(),
+                                    'dataUpdate' => [],
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }     
+                            
+                        }
+
+                        @unlink($trazabilidadRadicacionDocumento);
+
+                        # Nombre del archivo
+                        $nombreValido = trim(strtoupper($plantilla->nombreRadiDocumento));
+    
+                        $firmasMultiples = GdFirmasMultiplesAnexos::find()->where(['idRadiDocumento' => $idRadiDocumento])->all();
+    
+                        $statusCombinado = false;
+    
+                        foreach ($firmasMultiples as $key => $value) {
+                            if ($value->estadoGdFirmaMultipleAnexos == CgEstados::getCodigoEstado('statusDocsPrincipales', 'Combinado')) {
+                                $statusCombinado = true;
+                                break;
+                            }
+                        }
+    
+                        $observacion = "Se firmo el documento principal de PQRS de la ANI  $nombreValido asociado al radicado $Radicados->numeroRadiRadicado";
+                        //Consulta la el log de radicado para encontrar el numero de radicado asociado
+                        $modelLogRadicados = RadiLogRadicados::find()
+                            ->where(['idRadiRadicado' => $plantilla->idRadiRadicado])
+                            ->andWhere([Yii::$app->params['like'], 'observacionRadiLogRadicado', 'Se realizó la combinación de correspondencia al documento'])
+                            ->all();
+    
+                        foreach ($modelLogRadicados as $log) {
+    
+                            $observacionLog = explode(',', $log->observacionRadiLogRadicado);
+                            $observacionLog = array_reverse($observacionLog);
+    
+                            $observacionDocumento = $observacionLog[1];
+                            $observacionRadicados = $observacionLog[0];
+    
+                            $observacionDocumento = explode(' con id ', $observacionDocumento);
+                            $idDocumento = $observacionDocumento[1];
+    
+                            //Determina si radicado asociado está en la observaci+on
+                            if (strpos($observacionRadicados, 'y al radicado asociado') !== false) {
+    
+                                $observacionRadicados = explode(' ', $observacionRadicados);
+    
+                                //Determina si es el id del documento del este registro del log
+                                if ($idDocumento == $documento->id) {
+    
+                                    //Limpiar de los string vacíos
+                                    unset($observacionRadicados[0]);
+                                    $elementoVacio = array_search('', $observacionRadicados);
+                                    unset($observacionRadicados[$elementoVacio]);
+    
+                                    $numeroRadicado = end($observacionRadicados);
+    
+                                    $observacion .= ' y el radicado asociado ' . $numeroRadicado;
+    
+                                }
+    
+                            }
+                        }
+    
+                        $tablaRadiInformados = RadiInformados::tableName() . ' AS RI';
+                        $tablaUser = User::tableName() . ' AS U';
+    
+                        $radiInformados = (new \yii\db\Query())
+                            ->select(['U.email'])
+                            ->from($tablaRadiInformados);
+                        // ->innerJoin($tablaUser, '`u`.`id` = `ri`.`idUser`')
+                        $radiInformados = HelperQueryDb::getQuery('innerJoinAlias', $radiInformados, $tablaUser, ['U' => 'id', 'RI' => 'idUser']);
+                        $radiInformados = $radiInformados->where(['RI.idRadiRadicado' => $idRadiRadicado])
+                            ->all();
+    
+                        // Envia la notificación de correo electronico a los usuarios informados
+                        $mailUsersInformados = [];
+                        foreach ($radiInformados as $notificar) {
+                            $mailUsersInformados[] = $notificar['email'];
+                        }
+    
+                        // Se realiza el envío de correo de esta manera porque el contenido es el mismo para todos los usuarios a informar
+                        if (count($mailUsersInformados) > 0) {
+    
+                            $headMailText = Yii::t('app', 'headMailTextFirm', [
+                                'numRadi' => $Radicados['numeroRadiRadicado'],
+                            ]);
+    
+                            $gdTrdDependencias = GdTrdDependencias::find()->where(['idGdTrdDependencia' => $userLogued['idGdTrdDependencia']])->one();
+    
+                            $textBody = Yii::t('app', 'mailEventRadicadoFirmado', [
+                                'numRadi' => $Radicados['numeroRadiRadicado'],
+                                'user' => $userDetallesLogued['nombreUserDetalles'] . ' ' . $userDetallesLogued['apellidoUserDetalles'],
+                                'depe' => $gdTrdDependencias['nombreGdTrdDependencia'] ?? Yii::t('app', 'depNotFound')
+                            ]);
+    
+                            $bodyMail = 'radicacion-html';
+                            $setSubject = Yii::t('app', 'signedFiling', ['numRadi' => $Radicados->numeroRadiRadicado]);
+                            HelperCorreoAsync::differentFilings($mailUsersInformados, $headMailText, $textBody, $bodyMail, $idRadiRadicado, $setSubject, true);
+                        }
+    
+                        if (isset($nombreArchivo)) {
+                            $nombreArchivo = $nombreArchivo;
+                        } else {
+                            $nombreArchivo = 'sin nombre';
+                        }
+                        $implodeRadicados = implode(', ', $idRadiSeleccionados);
+                        $observacionFiling = Yii::$app->params['eventosLogTextRadicado']['firmaRadicados'] . ' ' . $nombreArchivo;
+    
+                        if (count($idRadiSeleccionados) > 1) {
+                            $observacionFiling = $observacionFiling . ' ' . Yii::$app->params['eventosLogTextRadicado']['MatchAll'] . ' ' . $implodeRadicados;
+                        } else {
+                            $observacionFiling = $observacionFiling . ' ' . Yii::$app->params['eventosLogTextRadicado']['MatchOne'] . ' ' . $implodeRadicados;
+                        }
+    
+                        /***    Log de Auditoria  ***/
+                        HelperLog::logAdd(
+                            false,
+                            Yii::$app->user->identity->id, //Id user
+                            Yii::$app->user->identity->username, //username
+                            Yii::$app->controller->route, //Modulo
+                            $observacion,
+                            [],
+                            [], //Data
+                            array() //No validar estos campos
+                        );
+                        /***    Log de Auditoria  ***/
+    
+    
+    
+                        /***    Log de Radicados  ***/
+                        $workflowResponse = HelperLog::logAddFiling(
+                            Yii::$app->user->identity->id, //Id user
+                            Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                            $Radicados->idRadiRadicado, //Id radicado
+                            $idTransacion,
+                            $observacion, //texto para almacenar en el evento
+                            $Radicados,
+                            array() //No validar estos campos
+                        );
+    
+                        if (is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true) {
+                            if (!empty($transaction)) {
+                                $transaction->rollBack();
+                            }
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => $workflowResponse['workflow']['message'],
+                                'data' => ['error' => $workflowResponse['workflow']['message']],
+                                'status' => Yii::$app->params['statusErrorValidacion']
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+    
                     }
-                    /** Fin Generar Número de radicado al padre */
-
-                    $rutaPlantilla = Yii::getAlias('@webroot'). "/" . Yii::$app->params['bodegaRadicados']. "/" . date("Y"). "/" . $codigoGdTrdDependencia. "/tmp" . "/";
-
-                    # Validar Tipo de Firma QR o MANUAL
-                    if(Yii::$app->params['permissionSignedText']['qr'] == $request['selectedoption']){
-                        # if($CgFirmas['nombreCgFirmaDoc'] == Yii::$app->params['cgTiposFirmas']['QR']){
-
-                        $model = new GdFirmasQr();
-
-                        $model->idRadiRadicado =  $idRadiRadicado;
-                        $model->idUser = Yii::$app->user->identity->id;
-                        $model->idDocumento = $idradiDocumentoPrincipal;
-                        $model->estadoGdFirmasQr = Yii::$app->params['statusTodoText']['Activo'];
-                        $model->creacionGdFirmasQr = date("Y-m-d H:i:s");
-
-                        if(!$model->save()){
+    
+                    
+                    $transaction->commit();
+                    $response = [
+                        'message' => Yii::t('app', 'sendEventRadicadoFirmado', [
+                            'numRadi' => $Radicados['numeroRadiRadicado'],
+                            'user' => $userDetallesLogued['nombreUserDetalles'].' '.$userDetallesLogued['apellidoUserDetalles'],
+                            'depe' => $gdTrdDependencias['nombreGdTrdDependencia'] ??  Yii::t('app', 'depNotFound')
+                        ]),
+                        'data' => $dataResponse ?? [],
+                        'status' => 200,
+                    ];
+    
+                    Yii::$app->response->statusCode = 200;
+                    return HelperEncryptAes::encrypt($response, true);
+                }else {// Proceso para firma de documentos principales
+                    if ($request['moduleForm']['isMassive']) {
+                        $request['ButtonSelectedData'] = [];
+                        $radiRadicadosModel = RadiRadicados::find()
+                            ->where(['esMasivoRadiRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+                            ->andWhere(['isRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')])
+                            ->all();
+                        $prueba = [];
+                        foreach ($radiRadicadosModel as $key => $value) {
+                            $radiDocumentosPrincipalesModel = RadiDocumentosPrincipales::find()
+                                ->where(['idRadiRadicado' => $value->idRadiRadicado])
+                                ->andWhere(['imagenPrincipalRadiDocumento' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+                                ->one();
+                            if ($radiDocumentosPrincipalesModel) {
+                                $request['ButtonSelectedData'][] = array(
+                                    'id' => $radiDocumentosPrincipalesModel->idradiDocumentoPrincipal,
+                                    'nombreRadiDocumentoPrincipal' => $radiDocumentosPrincipalesModel->nombreRadiDocumentoPrincipal
+                                );
+                            }
+                        }
+                        if (empty($request['ButtonSelectedData'])) {
+                            Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => ['error' => "Solo permite radicar masivamente radicados de tipo salida"],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+                    }
+    
+                    # Información del usuario logueado.
+                    $modelUser = UserValidate::findOne(['id' => Yii::$app->user->identity->id]);
+    
+                    // Validacion de contraseña de usuario
+                    if ($modelUser->ldap) {
+    
+                        // Validacion usuario LDAP
+                        $loginLdap = HelperLdap::loginLdap($modelUser->username, $request['moduleForm']['passUser']);
+    
+                        // Valida el usuario en el directorio activo
+                        if ($loginLdap['status'] == true) {
+    
+                            $validPass = true;
+    
+                        } else {
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => ['error' => [Yii::t('app', 'Incorrect username or password ldap')]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response);
+                        }
+    
+                    } else {
+                        # Se valida que la contraseña del usuario en BD sea correcta
+                        $validPass = $modelUser->validatePassword($request['moduleForm']['passUser']);
+                    }
+    
+                    if(!$validPass) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app','errorValidacion'),
+                            'data' => ['error' => [Yii::t('app', 'errorValidPassLoan')]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+    
+                    /**
+                     * Inicia el proceso para la firma física
+                     */
+                    if(Yii::$app->params['permissionSignedText']['physical'] === $request['selectedoption']) {
+    
+                        if ($request['moduleForm']['isMassive']) {
+                            foreach($request['ButtonSelectedData'] as $key => $documentoPrincipal) {
+                                $idradiDocumentoPrincipal = $documentoPrincipal['id'];
+                                $resSignPhysical = $this->signDocumentPhysical($idradiDocumentoPrincipal);
+                            }
+                        } else {
+                            $idradiDocumentoPrincipal = $request['ButtonSelectedData'][0]['id'];
+                            $resSignPhysical = $this->signDocumentPhysical($idradiDocumentoPrincipal);
+                        }
+                        
+                        if($resSignPhysical['status']) {
+                            $userLogued = User::find()->select(['id', 'idGdTrdDependencia'])->where(['id' => Yii::$app->user->identity->id])->one();
+                            $userDetallesLogued = UserDetalles::find()->select(['nombreUserDetalles', 'apellidoUserDetalles', 'firma'])->where(['idUser' => $userLogued['id']])->one();
+    
+                            $response = [
+                                'message' => Yii::t('app', 'sendEventProcesoFirmaFisica', [
+                                    'numRadi' => $idradiDocumentoPrincipal,
+                                    'user' => $userDetallesLogued['nombreUserDetalles'].' '.$userDetallesLogued['apellidoUserDetalles'],
+                                    'depe' => $resSignPhysical['depe'] ?? Yii::t('app', 'depNotFound')
+                                ]),
+                                'data' => [],
+                                'dataFile' => $resSignPhysical['dataFile'],
+                                'fileName' => $resSignPhysical['fileName'],
+                                'status' => 200
+                            ];
+                        } else {
+                            $response = [
+                                'message' => Yii::t('app','errorValidacion'),
+                                'data' => ['error' => [$resSignPhysical['dataError']]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                                'id' => $idradiDocumentoPrincipal
+                            ];
+                        }
+    
+                        Yii::$app->response->statusCode = 200;
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                   
+                    /**
+                     * Fin del proceso para la firma física
+                     */
+    
+                    $userLogued = User::find()->select(['id', 'idGdTrdDependencia'])->where(['id' => Yii::$app->user->identity->id])->one();
+                    $userDetallesLogued = UserDetalles::find()->select(['nombreUserDetalles', 'apellidoUserDetalles', 'firma'])->where(['idUser' => $userLogued['id']])->one();
+    
+                    if(Yii::$app->params['permissionSignedText']['mechanical'] == $request['selectedoption']) {
+    
+                        $firmaDocumento = $userDetallesLogued['firma'];
+    
+                        if(!isset($firmaDocumento) || !file_exists($firmaDocumento)){
                             Yii::$app->response->statusCode = 200;
                             $response = [
                                 'message' => Yii::t('app','errorValidacion'),
-                                'data' => $model->getErrors(),
+                                'data' => ['error' => [Yii::t('app','notHaveSignature')]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+                    }
+    
+                    $transaction = Yii::$app->db->beginTransaction();
+                    # Consulta la accion de la transaccion de estado rechazado para obtener su id
+                    $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'signDocument']);
+                    $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+                  
+                    $idRadiSeleccionados = [];
+    
+                    foreach ($request['ButtonSelectedData'] as $key => $documentoPrincipal) {
+    
+                        /** Consultar datos del Documento principal */
+                        $idradiDocumentoPrincipal = $documentoPrincipal['id'];
+    
+                        # validar que el mismo usuario no firme 2 veces
+                        $firmado = GdFirmasMultiples::find()->where(['idradiDocPrincipal' => $idradiDocumentoPrincipal, 'userGdFirmaMultiple' => Yii::$app->user->identity->id])->one();
+    
+                        if (isset($firmado)) {
+    
+                            $userDetalles = UserDetalles::find()->where(['idUser' => Yii::$app->user->identity->id])->one();
+    
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => [
+                                    'error' => [
+                                        Yii::t('app', 'signedDocument', [
+                                            'doc' => $documentoPrincipal['nombreRadiDocumentoPrincipal'],
+                                            'user' => $userDetalles->nombreUserDetalles . ' ' . $userDetalles->apellidoUserDetalles
+                                        ])
+                                    ]
+                                ],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+    
+                        $plantilla = RadiDocumentosPrincipales::find()->where([
+                            'idradiDocumentoPrincipal' => $idradiDocumentoPrincipal,
+                        ])->one();
+    
+                        /** Fin Generar radicado de plantilla actual */
+                        if (!empty($plantilla->idRadiRespuesta)) {
+                            // Caso normal: usar idRadiRespuesta
+                            $radiplantilla = RadiRadicados::find()
+                                ->where(['idRadiRadicado' => $plantilla->idRadiRespuesta])
+                                ->one();
+                        } else {
+                            // Fallback: buscar en RadiDocumentosPrincipalesDatos
+                            $datosPlantilla = RadiDocumentosPrincipalesDatos::find()
+                                ->where(['idradiDocumentoPrincipal' => $idradiDocumentoPrincipal])
+                                ->one();
+
+                            $radiplantilla = RadiRadicados::find()
+                                ->where(['idRadiRadicado' => $datosPlantilla->idRadiRadicado])
+                                ->one();
+                        }
+
+                        $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $radiplantilla->idTrdDepeUserCreador]);
+    
+                        if ((boolean) $radiplantilla->isRadicado == false) {
+    
+                            $countFirmasFaltantes = GdFirmasMultiples::find()
+                                ->where(['idradiDocPrincipal' => $idradiDocumentoPrincipal])
+                                ->andWhere(['<>', 'estadoGdFirmaMultiple', CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado')])
+                                ->count();
+    
+                            if ($countFirmasFaltantes == 1 || $countFirmasFaltantes == 0) {
+                                $modelCgNumeroRadicado = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+                                $generateNumberFiling = RadicadosController::generateNumberFiling($radiplantilla->idCgTipoRadicado, $modelCgNumeroRadicado, $gdTrdDependencias, true);
+    
+                                $radiplantilla->isRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                                $radiplantilla->numeroRadiRadicado = $generateNumberFiling['numeroRadiRadicado'];
+                                $radiplantilla->creacionRadiRadicado = date("Y-m-d H:i:s");
+                                if (!$radiplantilla->save()) {
+                                    $transaction->rollBack();
+                                    Yii::$app->response->statusCode = 200;
+                                    $response = [
+                                        'message' => Yii::t('app', 'errorValidacion'),
+                                        'data' => $radiplantilla->getErrors(),
+                                        'dataUpdate' => [],
+                                        'status' => Yii::$app->params['statusErrorValidacion'],
+                                    ];
+                                    return HelperEncryptAes::encrypt($response, true);
+                                }
+    
+                            }
+                        }
+                        /** Fin Generar radicado de plantilla actual */
+    
+                        if ($plantilla == null) {
+                            $transaction->rollBack();
+                            throw new NotFoundHttpException(Yii::t('app', 'notFoundHttpException'));
+                        }
+                        /** Fin Consultar Datos del Documento principal */
+    
+                        $idRadiRadicado = $plantilla->idRadiRadicado;
+    
+                        # Se agrupa todos los radicados seleccionados para notificacion
+                        $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
+                        $userresponsable = RadiResponsables::findOne(['idRadiRadicado' => $Radicados->idRadiRadicado]);
+                        $idRadiSeleccionados[] = $Radicados['numeroRadiRadicado'];
+    
+                        /** Validar si el documento ya está firmado */
+                        if ($plantilla->estadoRadiDocumentoPrincipal == CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado')) {
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => ['error' => [Yii::t('app', 'errorDocumentFirmado')]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+    
+                        /** Validar si es una plantilla con cominación de correspondencia o está en proceso de firma */
+                        if ($plantilla->estadoRadiDocumentoPrincipal != CgEstados::getCodigoEstado('statusDocsPrincipales', 'Combinado') && $plantilla->estadoRadiDocumentoPrincipal != CgEstados::getCodigoEstado('statusDocsPrincipales', 'procesandoFirma') && $datosPlantilla === null) {
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => ['error' => [Yii::t('app', 'notfoundCorrespondence', ['numRadi' => $Radicados['numeroRadiRadicado']])]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+    
+                        /** Validar si es el usuario tramitador  */
+                        if (empty($userresponsable)) {
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => ['error' => [Yii::t('app', 'notfoundTramitador', ['numRadi' => $Radicados['numeroRadiRadicado']])]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+    
+                        $basePath = CgTipoAlmacenamiento::find()->select(['BasePath'])->scalar();
+                        $rutaFile = $plantilla->rutaRadiDocumentoPrincipal;
+
+                        // Normalizar la ruta: si empieza con el BasePath, recortar
+                        if (strpos($rutaFile, $basePath) === 0) {
+                            $relativePath = dirname($rutaFile);
+                            $fileName = basename($rutaFile);
+                        } else {
+                            $relativePath = $rutaFile;
+                            $fileName = basename($rutaFile);
+                        }
+
+                        // Pasar la ruta relativa al helper
+                        $file_temp_docx = $relativePath;
+                        $HelperPlantillas = new HelperPlantillas($file_temp_docx);
+
+                        //Se valida si la extension es diferente a pdf
+                        if ($plantilla->extensionRadiDocumentoPrincipal !== 'pdf') {
+                        
+                            $structure_word = $HelperPlantillas->convertToText();
+
+                            if (isset($structure_word['status'])) {
+                                if (!$structure_word['status']) {
+                                    $transaction->rollBack();
+                                    Yii::$app->response->statusCode = 200;
+                                    $response = [
+                                        'message' => Yii::t('app', 'errorValidacion'),
+                                        'data' => ['error' => [$structure_word['message']]],
+                                        'status' => Yii::$app->params['statusErrorValidacion'],
+                                    ];
+                                    return HelperEncryptAes::encrypt($response, true);
+                                }
+                            }
+                        }    
+    
+                        # Obtiene el codigo de dependencia para consulta la ruta del archivo
+                        $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $Radicados->idTrdDepeUserCreador]);
+                        $codigoGdTrdDependencia = $gdTrdDependencias->codigoGdTrdDependencia;
+    
+                        $numRadiTmp = $Radicados->numeroRadiRadicado;
+    
+                        /** Inicio Generar Número de radicado al padre */
+                        if ((boolean) $Radicados->isRadicado == false) {
+    
+                            $countFirmasFaltantes = GdFirmasMultiples::find()
+                                ->where(['idradiDocPrincipal' => $idradiDocumentoPrincipal])
+                                ->andWhere(['<>', 'estadoGdFirmaMultiple', CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado')])
+                                ->count();
+    
+                            if ($countFirmasFaltantes == 1 || $countFirmasFaltantes == 0) {
+    
+                                $modelCgNumeroRadicado = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+                                $generateNumberFiling = RadicadosController::generateNumberFiling($Radicados->idCgTipoRadicado, $modelCgNumeroRadicado, $gdTrdDependencias, true);
+    
+                                $Radicados->isRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                                $Radicados->numeroRadiRadicado = $generateNumberFiling['numeroRadiRadicado'];
+                                $Radicados->creacionRadiRadicado = date("Y-m-d H:i:s");
+                                if (!$Radicados->save()) {
+                                    Yii::$app->response->statusCode = 200;
+                                    $response = [
+                                        'message' => Yii::t('app', 'errorValidacion'),
+                                        'data' => $Radicados->getErrors(),
+                                        'dataUpdate' => [],
+                                        'status' => Yii::$app->params['statusErrorValidacion'],
+                                    ];
+                                    return HelperEncryptAes::encrypt($response, true);
+                                }
+                            }
+    
+                        }
+                        /** Fin Generar Número de radicado al padre */
+    
+                        $rutaPlantilla = date("Y") . "/" . $codigoGdTrdDependencia . "/tmp/";
+    
+                        # Validar Tipo de Firma QR o MANUAL
+                        if (Yii::$app->params['permissionSignedText']['qr'] == $request['selectedoption']) {
+    
+                            $model = new GdFirmasQr();
+                            $model->idRadiRadicado = $idRadiRadicado;
+                            $model->idUser = Yii::$app->user->identity->id;
+                            $model->idDocumento = $idradiDocumentoPrincipal;
+                            $model->estadoGdFirmasQr = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                            $model->creacionGdFirmasQr = date("Y-m-d H:i:s");
+    
+                            if (!$model->save()) {
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => $model->getErrors(),
+                                    'dataUpdate' => [],
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+    
+                            $rutaElectronica = Yii::$app->params['ipServer'] . 'qrview/' . str_replace(array('/', '+'), array('_', '-'), base64_encode(HelperEncryptAes::encrypt($model->idGdFirmasQr)['encrypted']));
+                            $QRCode = (new QrCode($rutaElectronica))->setSize(250)->setMargin(5);
+                            $firmaDocumento = Yii::getAlias('@webroot') . "/tmp_docs/TrCr_" . date('Y-m-d-h-i-s') . '_' . Yii::$app->params['nameFileFirmaQR'];
+                            $QRCode->writeFile($firmaDocumento);
+    
+                        } else {
+                            $rutaDocumento = $plantilla->rutaRadiDocumentoPrincipal;
+                            $rutaDocumento = explode('/', $rutaDocumento);
+                            $nombreDocumento = end($rutaDocumento);
+    
+                            $rutaElectronica = date("Y")
+                                . "/" . $codigoGdTrdDependencia
+                                . "/" . $nombreDocumento;
+                            $firmaDocumento = $userDetallesLogued['firma'];
+                        }
+    
+                        $nombreArchivo = 'doc-' . $numRadiTmp . '-' . $plantilla['idradiDocumentoPrincipal'];
+                        $rutaPdfCombinacion = date("Y") . "/" . $codigoGdTrdDependencia;
+    
+                        /** Validar si se generó un nuevo radicado en el proceso */
+                        if ($radiplantilla != null) {
+                            $numRadiBarcode = $radiplantilla->numeroRadiRadicado;
+    
+                        } else {
+                            $numRadiBarcode = $Radicados['numeroRadiRadicado'];
+                        }
+    
+                        $salida = false;
+                        if ($radiplantilla->numeroRadiRadicado != $Radicados['numeroRadiRadicado']) {
+                            $salida = true;
+                            $radiAsociados = RadiRadicadosAsociados::find()->where(['idRadiCreado' => $Radicados->idRadiRadicado])->all();
+                        }
+    
+                        $trazabilidadRadicacionQR = Yii::$app->params['ipServer'] . 'login/' . str_replace(array('/', '+'), array('_', '-'), base64_encode($idRadiRadicado));
+                        $QRCodeTrazabilidadRadicacion = (new QrCode($trazabilidadRadicacionQR))->setSize(120)->setMargin(5);
+                        $trazabilidadRadicacionDocumento = Yii::getAlias('@webroot') . "/tmp_docs/TrCr_" . date('Y-m-d-h-i-s') . '_trazabilidadRadicacionQR.png';
+                        $QRCodeTrazabilidadRadicacion->writeFile($trazabilidadRadicacionDocumento);
+
+                        if ($plantilla->extensionRadiDocumentoPrincipal !== 'pdf') {
+                        
+                            $HelperPlantillas->TemplateProcessor(
+                                $structure_word,
+                                $nombreArchivo,
+                                $rutaPlantilla,
+                                $rutaPdfCombinacion,
+                                $firmaDocumento,
+                                $rutaElectronica,
+                                $numRadiBarcode,
+                                $idradiDocumentoPrincipal,
+                                false,
+                                false,
+                                $trazabilidadRadicacionDocumento
+                            );
+                            
+                            @unlink($trazabilidadRadicacionDocumento);
+                            
+                        }else {
+                            $HelperPlantillas->TemplateProcessorFirma(
+                                null,
+                                $plantilla->nombreRadiDocumentoPrincipal,
+                                $rutaPlantilla,
+                                $relativePath,
+                                $firmaDocumento,
+                                $rutaElectronica,
+                                $numRadiBarcode,
+                                $idradiDocumentoPrincipal,
+                                false,
+                                false,
+                                $trazabilidadRadicacionDocumento,
+                                $request['position'],
+                            );
+                            
+                            @unlink($trazabilidadRadicacionDocumento);
+                        }
+    
+                        # Nombre del archivo
+                        $nombreValido = trim(strtoupper($plantilla->nombreRadiDocumentoPrincipal));
+    
+                        $firmasMultiples = GdFirmasMultiples::find()->where(['idradiDocPrincipal' => $idradiDocumentoPrincipal])->all();
+    
+                        $statusCombinado = false;
+    
+                        foreach ($firmasMultiples as $key => $value) {
+                            if ($value->estadoGdFirmaMultiple == CgEstados::getCodigoEstado('statusDocsPrincipales', 'Combinado')) {
+                                $statusCombinado = true;
+                                break;
+                            }
+                        }
+    
+                        /**  Se actualiza la plantilla a pdf y estado firmado o procesando firma */
+                        if (!$statusCombinado) {
+                            //Se valida si la extension es diferente a pdf
+                            if ($plantilla->extensionRadiDocumentoPrincipal !== 'pdf') {
+                                $plantilla->extensionRadiDocumentoPrincipal = 'pdf';
+                                $plantilla->rutaRadiDocumentoPrincipal = $rutaPdfCombinacion . '/' . $nombreArchivo . '.pdf';
+                                $plantilla->estadoRadiDocumentoPrincipal = CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado'); 
+                            }
+                            else{
+                                $plantilla->extensionRadiDocumentoPrincipal = 'pdf';
+                                $plantilla->rutaRadiDocumentoPrincipal = $relativePath . '/' . $plantilla->nombreRadiDocumentoPrincipal . '.pdf';
+                                $plantilla->estadoRadiDocumentoPrincipal = CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado');
+                            }
+                        } else {
+                            $plantilla->estadoRadiDocumentoPrincipal = CgEstados::getCodigoEstado('statusDocsPrincipales', 'procesandoFirma');
+                        }
+    
+    
+                        if (!$plantilla->save()) {
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => $Radicados->getErrors(),
                                 'dataUpdate' => [],
                                 'status' => Yii::$app->params['statusErrorValidacion'],
                             ];
                             return HelperEncryptAes::encrypt($response, true);
                         }
-
-                        $rutaElectronica = Yii::$app->params['ipServer'] . 'qrview/' . str_replace(array('/', '+'), array('_', '-'), base64_encode(HelperEncryptAes::encrypt($model->idGdFirmasQr)['encrypted']));
-                        $QRCode = (new QrCode($rutaElectronica))->setSize(250)->setMargin(5);
-                        $firmaDocumento = $rutaPlantilla.''.Yii::$app->params['nameFileQR'];
-                        $QRCode->writeFile($firmaDocumento);
-
-                    }else{
-                        $rutaDocumento = $plantilla->rutaRadiDocumentoPrincipal;
-                        $rutaDocumento = explode('/', $rutaDocumento);
-                        $nombreDocumento = end($rutaDocumento);
-
-                        $rutaElectronica = Url::base(true)               
-                        . "/" . Yii::$app->params['bodegaRadicados']
-                        . "/" . date("Y")                            
-                        . "/" . $codigoGdTrdDependencia
-                        . "/" . $nombreDocumento;
-                        $firmaDocumento = $userDetallesLogued['firma'];
-
-                        
-                    }
-
-                    $nombreArchivo = 'doc-'.$numRadiTmp.'-'.$plantilla['idradiDocumentoPrincipal'];
-                    // $nombreArchivo = 'doc-'.$Radicados['numeroRadiRadicado'].'-'.$plantilla['idradiDocumentoPrincipal'];
-                    $rutaPdfCombinacion = Yii::getAlias('@webroot'). "/" . Yii::$app->params['bodegaRadicados']. "/" . date("Y"). "/" . $codigoGdTrdDependencia. "/";
-
-                    /** Validar si se generó un nuevo radicado en el proceso */
-                    if ($radiplantilla != null) {
-                        $numRadiBarcode = $radiplantilla->numeroRadiRadicado;
-                    } else {
-                        $numRadiBarcode = $Radicados['numeroRadiRadicado'];
-                    }
-
-                    $TemplateProcessor = $HelperPlantillas->TemplateProcessor($structure_word, $nombreArchivo, $rutaPlantilla, $rutaPdfCombinacion, $firmaDocumento, $rutaElectronica, $numRadiBarcode, $idradiDocumentoPrincipal, false);
-
-                    # Nombre del archivo
-                    $nombreValido = trim(strtoupper($plantilla->nombreRadiDocumentoPrincipal));
-                   
-                    $firmasMultiples = GdFirmasMultiples::find()->where(['idradiDocPrincipal' => $idradiDocumentoPrincipal])->all();
-
-                    $statusCombinado = false;
-
-                    foreach ($firmasMultiples as $key => $value) { 
-                        if($value->estadoGdFirmaMultiple == Yii::$app->params['statusDocsPrincipales']['Combinado']){
-                            $statusCombinado = true; break;
-                        }
-                    }
-
-                    /**  Se actualiza la plantilla a pdf y estado firmado o procesando firma */
-                    if(!$statusCombinado){
-                        $plantilla->extensionRadiDocumentoPrincipal = 'pdf';
-                        $plantilla->rutaRadiDocumentoPrincipal   = $rutaPdfCombinacion.''.$nombreArchivo.'.pdf';
-                        $plantilla->estadoRadiDocumentoPrincipal = Yii::$app->params['statusDocsPrincipales']['Firmado'];
+                        /**  Fin Se actualiza la plantilla a pdf y estado firmado o procesando firma */
     
-                    } else {
-                        $plantilla->estadoRadiDocumentoPrincipal = Yii::$app->params['statusDocsPrincipales']['procesandoFirma'];
-                    }
-                    if(!$plantilla->save()){
-                        $transaction->rollBack();
-                        Yii::$app->response->statusCode = 200;
-                        $response = [
-                            'message' => Yii::t('app','errorValidacion'),
-                            'data' => $Radicados->getErrors(),
-                            'dataUpdate' => [],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ];
-                        return HelperEncryptAes::encrypt($response, true);
-                    }
-                    /**  Fin Se actualiza la plantilla a pdf y estado firmado o procesando firma */
-
-                    $observacion = Yii::$app->params['eventosLogTextRadicado']['firmaRadicados'].' '.$nombreValido.', y se le asignó el radicado principal '.$Radicados['numeroRadiRadicado']; 
-
-                    //Consulta la el log de radicado para encontrar el numero de radicado asociado
-                    $modelLogRadicados = RadiLogRadicados::find()
-                        ->where(['idRadiRadicado' => $plantilla->idRadiRadicado])
-                        ->andWhere([Yii::$app->params['like'], 'observacionRadiLogRadicado', 'Se realizó la combinación de correspondencia al documento'])
-                    ->all();
-
-                    foreach($modelLogRadicados as $log){
-                        
-                        $observacionLog = explode(',', $log->observacionRadiLogRadicado);
-                        $observacionLog = array_reverse($observacionLog);                       
-
-                        $observacionDocumento = $observacionLog[1];
-                        $observacionRadicados = $observacionLog[0];
-
-                        $observacionDocumento = explode(' con id ', $observacionDocumento);
-                        $idDocumento =  $observacionDocumento[1];                        
-
-                        //Determina si radicado asociado está en la observaci+on
-                        if(strpos($observacionRadicados, 'y al radicado asociado') !== false){
-                        
-                            $observacionRadicados = explode(' ', $observacionRadicados);                          
-
-                            //Determina si es el id del documento del este registro del log
-                            if($idDocumento == $documentoPrincipal['id']){
-
-                                //Limpiar de los string vacíos
-                                unset($observacionRadicados[0]);
-                                $elementoVacio = array_search('', $observacionRadicados);
-                                unset($observacionRadicados[$elementoVacio]);                        
-
-                                $numeroRadicado = end($observacionRadicados);                               
-
-                                $observacion .= ' y el radicado asociado ' . $numeroRadicado;
-                                                              
+                        $observacion = Yii::$app->params['eventosLogTextRadicado']['firmaRadicados'] . ' ' . $nombreValido . ', y se le asignó el radicado principal ' . $Radicados['numeroRadiRadicado'];
+    
+                        //Consulta la el log de radicado para encontrar el numero de radicado asociado
+                        $modelLogRadicados = RadiLogRadicados::find()
+                            ->where(['idRadiRadicado' => $plantilla->idRadiRadicado])
+                            ->andWhere([Yii::$app->params['like'], 'observacionRadiLogRadicado', 'Se realizó la combinación de correspondencia al documento'])
+                            ->all();
+    
+                        foreach ($modelLogRadicados as $log) {
+    
+                            $observacionLog = explode(',', $log->observacionRadiLogRadicado);
+                            $observacionLog = array_reverse($observacionLog);
+    
+                            $observacionDocumento = $observacionLog[1];
+                            $observacionRadicados = $observacionLog[0];
+    
+                            $observacionDocumento = explode(' con id ', $observacionDocumento);
+                            $idDocumento = $observacionDocumento[1];
+    
+                            //Determina si radicado asociado está en la observaci+on
+                            if (strpos($observacionRadicados, 'y al radicado asociado') !== false) {
+    
+                                $observacionRadicados = explode(' ', $observacionRadicados);
+    
+                                //Determina si es el id del documento del este registro del log
+                                if ($idDocumento == $documentoPrincipal['id']) {
+    
+                                    //Limpiar de los string vacíos
+                                    unset($observacionRadicados[0]);
+                                    $elementoVacio = array_search('', $observacionRadicados);
+                                    unset($observacionRadicados[$elementoVacio]);
+    
+                                    $numeroRadicado = end($observacionRadicados);
+    
+                                    $observacion .= ' y el radicado asociado ' . $numeroRadicado;
+    
+                                }
+    
                             }
-                            
                         }
-                    }
-
-                    /***    Log de Radicados  ***/
-                    HelperLog::logAddFiling(
-                        Yii::$app->user->identity->id, //Id user
-                        Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
-                        $Radicados->idRadiRadicado, //Id radicado
-                        $idTransacion,
-                        $observacion, //texto para almacenar en el evento
-                        $Radicados,
-                        array() //No validar estos campos
-                    );
-                    /***  Fin  Log de Radicados  ***/ 
-
-                    // $transaction->commit();
-
-                    $tablaRadiInformados = RadiInformados::tableName() . ' AS RI';
-                    $tablaUser = User::tableName() . ' AS U';
-
-                    $radiInformados = (new \yii\db\Query())
-                        ->select(['U.email'])
-                        ->from($tablaRadiInformados);
+    
+                        $tablaRadiInformados = RadiInformados::tableName() . ' AS RI';
+                        $tablaUser = User::tableName() . ' AS U';
+    
+                        $radiInformados = (new \yii\db\Query())
+                            ->select(['U.email'])
+                            ->from($tablaRadiInformados);
                         // ->innerJoin($tablaUser, '`u`.`id` = `ri`.`idUser`')
                         $radiInformados = HelperQueryDb::getQuery('innerJoinAlias', $radiInformados, $tablaUser, ['U' => 'id', 'RI' => 'idUser']);
                         $radiInformados = $radiInformados->where(['RI.idRadiRadicado' => $idRadiRadicado])
-                    ->all();
-
-                    // Envia la notificación de correo electronico a los usuarios informados
-                    $mailUsersInformados = [];
-                    foreach($radiInformados as $notificar){
-                        $mailUsersInformados[] = $notificar['email'];
-                    }
-
-                    // Se realiza el envío de correo de esta manera porque el contenido es el mismo para todos los usuarios a informar
-                    if (count($mailUsersInformados) > 0) {
-
-                        $headMailText = Yii::t('app', 'headMailTextFirm', [
-                            'numRadi' =>  $Radicados['numeroRadiRadicado'],
-                        ]);
-
-                        $gdTrdDependencias = GdTrdDependencias::find()->where(['idGdTrdDependencia' => $userLogued['idGdTrdDependencia']])->one();
-
-                        $textBody  = Yii::t('app', 'mailEventRadicadoFirmado', [
-                            'numRadi' => $Radicados['numeroRadiRadicado'],
-                            'user' => $userDetallesLogued['nombreUserDetalles'].' '.$userDetallesLogued['apellidoUserDetalles'],
-                            'depe' => $gdTrdDependencias['nombreGdTrdDependencia'] ??  Yii::t('app', 'depNotFound')
-                        ]);
-
-                        $bodyMail = 'radicacion-html';
-                        $setSubject = Yii::t('app', 'signedFiling',[ 'numRadi' => $Radicados['numeroRadiRadicado']]);
-                        $statusCorreo = CorreoController::differentFilings($mailUsersInformados, $headMailText, $textBody, $bodyMail, $idRadiRadicado, $setSubject, true);
-
-                    }
-
-                    #Inicio de índice electronico
-                    #Si el radicado está incluido a un expediente, se agrega el documento recien creado al indice
-                    $modelExpedienteInclusion = GdExpedientesInclusion::find()
-                        ->where(['idRadiRadicado' => $idRadiRadicado])
-                    ->one();
-
-                    if($modelExpedienteInclusion != null){
-
-                        $xml = HelperIndiceElectronico::getXmlParams($modelExpedienteInclusion->gdExpediente);
-                        //Se agrega el documento solo cuando se realiza combinación
-                        $resultado = HelperIndiceElectronico::addDocumentToIndex($plantilla, $modelExpedienteInclusion, $xml, $Radicados);
-
-                        if(!$resultado['ok']){
+                            ->all();
+    
+                        // Envia la notificación de correo electronico a los usuarios informados
+                        $mailUsersInformados = [];
+                        foreach ($radiInformados as $notificar) {
+                            $mailUsersInformados[] = $notificar['email'];
+                        }
+    
+                        // Se realiza el envío de correo de esta manera porque el contenido es el mismo para todos los usuarios a informar
+                        if (count($mailUsersInformados) > 0) {
+    
+                            $headMailText = Yii::t('app', 'headMailTextFirm', [
+                                'numRadi' => $Radicados['numeroRadiRadicado'],
+                            ]);
+    
+                            $gdTrdDependencias = GdTrdDependencias::find()->where(['idGdTrdDependencia' => $userLogued['idGdTrdDependencia']])->one();
+    
+                            $textBody = Yii::t('app', 'mailEventRadicadoFirmado', [
+                                'numRadi' => $Radicados['numeroRadiRadicado'],
+                                'user' => $userDetallesLogued['nombreUserDetalles'] . ' ' . $userDetallesLogued['apellidoUserDetalles'],
+                                'depe' => $gdTrdDependencias['nombreGdTrdDependencia'] ?? Yii::t('app', 'depNotFound')
+                            ]);
+    
+                            $bodyMail = 'radicacion-html';
+                            $setSubject = Yii::t('app', 'signedFiling', ['numRadi' => $Radicados['numeroRadiRadicado']]);
+                            HelperCorreoAsync::differentFilings($mailUsersInformados, $headMailText, $textBody, $bodyMail, $idRadiRadicado, $setSubject, true);
+                        }
+    
+                        #Si el radicado está incluido a un expediente, se agrega el documento recien creado al indice
+                        $resultado = HelperExpedient::uploadDocumentToFiling($Radicados, $plantilla);
+                        if (!$resultado['status']) {
                             $transaction->rollBack();
                             Yii::$app->response->statusCode = 200;
                             $response = [
                                 'message' => Yii::t('app', 'errorValidacion'),
-                                'data' => $resultado['data']['response']['data'],
+                                'data' => $resultado['errors'],
                                 'status' => Yii::$app->params['statusErrorValidacion'],
                             ];
                             return HelperEncryptAes::encrypt($response, true);
                         }
+    
+                        if (isset($nombreArchivo)) {
+                            $nombreArchivo = $nombreArchivo;
+                        } else {
+                            $nombreArchivo = 'sin nombre';
+                        }
+                        $implodeRadicados = implode(', ', $idRadiSeleccionados);
+                        $observacionFiling = Yii::$app->params['eventosLogTextRadicado']['firmaRadicados'] . ' ' . $nombreArchivo;
+    
+                        if (count($idRadiSeleccionados) > 1) {
+                            $observacionFiling = $observacionFiling . ' ' . Yii::$app->params['eventosLogTextRadicado']['MatchAll'] . ' ' . $implodeRadicados;
+                        } else {
+                            $observacionFiling = $observacionFiling . ' ' . Yii::$app->params['eventosLogTextRadicado']['MatchOne'] . ' ' . $implodeRadicados;
+                        }
+    
+                        /***    Log de Auditoria  ***/
+                        HelperLog::logAdd(
+                            false,
+                            Yii::$app->user->identity->id, //Id user
+                            Yii::$app->user->identity->username, //username
+                            Yii::$app->controller->route, //Modulo
+                            $observacionFiling,
+                            [],
+                            [], //Data
+                            array() //No validar estos campos
+                        );
+                        /***    Log de Auditoria  ***/
+    
+                        /***    Log de Radicados  ***/
+                        $workflowResponse = HelperLog::logAddFiling(
+                            Yii::$app->user->identity->id, //Id user
+                            Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                            $Radicados->idRadiRadicado, //Id radicado
+                            $idTransacion,
+                            $observacion, //texto para almacenar en el evento
+                            $Radicados,
+                            array() //No validar estos campos
+                        );
+    
+                        if (is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true) {
+                            if (!empty($transaction)) {
+                                $transaction->rollBack();
+                            }
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => $workflowResponse['workflow']['message'],
+                                'data' => ['error' => $workflowResponse['workflow']['message']],
+                                'status' => Yii::$app->params['statusErrorValidacion']
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+    
+                        // se valida que salida no venga en true y se procede a crear el log de firma en la salida y los radiasociados
+                        if ($salida) {
+    
+                            foreach ($radiAsociados as $radiAsociado) {
+    
+                                if ($radiAsociado->idRadiAsociado != $Radicados->idRadiRadicado) {
+                                    $radi = RadiRadicados::find()->where(['idRadiRadicado' => $radiAsociado->idRadiAsociado])->one();
+                                    /***    Log de Radicados  de salida(respuesta) a radiasociados ***/
+                                    HelperLog::logAddFiling(
+                                        Yii::$app->user->identity->id, //Id user
+                                        Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                        $radi->idRadiRadicado, //Id radicado
+                                        $idTransacion,
+                                        $observacion, //texto para almacenar en el evento
+                                        $radi,
+                                        array() //No validar estos campos
+                                    );
+    
+                                }
+                            }
+    
+                            /***    Log de Radicados  de salida(respuesta) ***/
+                            HelperLog::logAddFiling(
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                $radiplantilla->idRadiRadicado, //Id radicado
+                                $idTransacion,
+                                $observacion, //texto para almacenar en el evento
+                                $radiplantilla,
+                                array() //No validar estos campos
+                            );
+                        }
+                        /***  Fin  Log de Radicados  ***/
                     }
-                    #Fin de índice electronico
-
+    
+                    /**
+                     * Cambiar estados si se encuentran en estado radicado parcial en el radicado padre
+                     */
+                    if (!empty($radiplantilla->idRadiRadicadoPadre)) {
+                        $signPartialResponse = RadiRadicados::find()
+                            ->where(['IN', 'idRadiRadicado', $radiplantilla->idRadiRadicadoPadre])
+                            ->andWhere(['=', 'estadoRadiRadicado', CgEstados::getCodigoEstado('statusTodoText', 'RespuestaParcial')])
+                            ->limit(1)
+                            ->one();
+    
+                        if (!empty($signPartialResponse)) {
+                            $estado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                            $signPartialResponse->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                            $signPartialResponse->save();
+                        }
+                    }
+                    $transaction->commit();
+                    $response = [
+                        'message' => Yii::t('app', 'sendEventRadicadoFirmado', [
+                            'numRadi' => $Radicados['numeroRadiRadicado'],
+                            'user' => $userDetallesLogued['nombreUserDetalles'].' '.$userDetallesLogued['apellidoUserDetalles'],
+                            'depe' => $gdTrdDependencias['nombreGdTrdDependencia'] ??  Yii::t('app', 'depNotFound')
+                        ]),
+                        'data' => $dataResponse ?? [],
+                        'status' => 200,
+                    ];
+    
+                    Yii::$app->response->statusCode = 200;
+                    return HelperEncryptAes::encrypt($response, true);
                 }
-
-                $implodeRadicados = implode(', ',$idRadiSeleccionados);
-                $observacionFiling =  Yii::$app->params['eventosLogTextRadicado']['firmaRadicados'].' '.$nombreValido; 
-
-                if(count($idRadiSeleccionados) > 1){
-                    $observacionFiling = $observacionFiling.' '.Yii::$app->params['eventosLogTextRadicado']['MatchAll'].' '.$implodeRadicados;
-                }else{
-                    $observacionFiling = $observacionFiling.' '.Yii::$app->params['eventosLogTextRadicado']['MatchOne'].' '.$implodeRadicados;
-                }
-
-                /***    Log de Auditoria  ***/
-                HelperLog::logAdd(
-                    false,
-                    Yii::$app->user->identity->id, //Id user
-                    Yii::$app->user->identity->username, //username
-                    Yii::$app->controller->route, //Modulo
-                    $observacionFiling,
-                    [],
-                    [], //Data
-                    array() //No validar estos campos
-                );
-                /***    Log de Auditoria  ***/
-
-                $transaction->commit();
-
-                $response = [
-                    'message' => Yii::t('app', 'sendEventRadicadoFirmado', [
-                        'numRadi' => $Radicados['numeroRadiRadicado'],
-                        'user' => $userDetallesLogued['nombreUserDetalles'].' '.$userDetallesLogued['apellidoUserDetalles'],
-                        'depe' => $gdTrdDependencias['nombreGdTrdDependencia'] ??  Yii::t('app', 'depNotFound')
-                    ]),
-                    'data' => $dataResponse ?? [],
-                    'status' => 200,
-                ];
-
-                Yii::$app->response->statusCode = 200;
-                return HelperEncryptAes::encrypt($response, true);
 
             } else {
 
@@ -7535,6 +9922,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -7545,17 +9933,13 @@ class TransaccionesController extends Controller
         }
     }
 
-
-
-
     /**
      *  Transaccion  para pasar un documento combinado sin firmas a firmado, asignación de radicado y conversión a pdf
-     * 
      * @param array   ButtonSelectedData 
-     * 
      * @return array message success 
      */
-    public function actionSignDocumentCombiSinFirmas(){
+    public function actionSignDocumentCombiSinFirmas()
+    {
             
         $jsonSend = Yii::$app->request->post('jsonSend');
 
@@ -7589,6 +9973,24 @@ class TransaccionesController extends Controller
             $idRadiSeleccionados = [];
 
             foreach($request['ButtonSelectedData'] as $key => $documentoPrincipal){
+                $idradiDocumentoPrincipal = $documentoPrincipal['id'];
+                $plantilla = RadiDocumentosPrincipales::find()->where([
+                    'idradiDocumentoPrincipal' => $idradiDocumentoPrincipal,
+                ])->one();
+                $idRadiRadicado = $plantilla->idRadiRadicado;
+                $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($idRadiRadicado, $idTransacion);
+                if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => $workflowValidation['workflow']['message'],                                   
+                    'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+                }
+            }
+
+            foreach($request['ButtonSelectedData'] as $key => $documentoPrincipal){
                 
                 /** Consultar datos del Documento principal */
                 $idradiDocumentoPrincipal = $documentoPrincipal['id'];
@@ -7608,10 +10010,11 @@ class TransaccionesController extends Controller
 
                 # Se agrupa todos los radicados seleccionados para notificacion
                 $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
+                $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $Radicados->idRadiRadicado]);
                 $idRadiSeleccionados[] = $Radicados['numeroRadiRadicado'];
                 
                 /** Validar si el documento ya está firmado */
-                if ($plantilla->estadoRadiDocumentoPrincipal ==  Yii::$app->params['statusDocsPrincipales']['Firmado']) {
+                if ($plantilla->estadoRadiDocumentoPrincipal ==  CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado')) {
                     $transaction->rollBack();
                     Yii::$app->response->statusCode = 200;
                     $response = [
@@ -7623,7 +10026,7 @@ class TransaccionesController extends Controller
                 }
 
                 /** Validar si es el usuario tramitador  */
-                if($Radicados['user_idTramitador'] != Yii::$app->user->identity->id){
+                if(empty($userresponsable)){
                     $transaction->rollBack();
                     Yii::$app->response->statusCode = 200;
                     $response = [
@@ -7659,21 +10062,17 @@ class TransaccionesController extends Controller
 
                 $numRadiTmp = $Radicados->numeroRadiRadicado;
 
-                $rutaPlantilla = Yii::getAlias('@webroot'). "/" . Yii::$app->params['bodegaRadicados']. "/" . date("Y"). "/" . $codigoGdTrdDependencia. "/tmp" . "/";
+                $rutaPlantilla = date("Y") . "/" . $codigoGdTrdDependencia . "/tmp" . "/";
 
                 $rutaDocumento = $plantilla->rutaRadiDocumentoPrincipal;
                 $rutaDocumento = explode('/', $rutaDocumento);
                 $nombreDocumento = end($rutaDocumento);
 
-                $rutaElectronica = Url::base(true)
-                . "/" . Yii::$app->params['bodegaRadicados']
-                . "/" . date("Y")
-                . "/" . $codigoGdTrdDependencia
-                . "/" . $nombreDocumento;
+                $rutaElectronica = date("Y") . "/" . $codigoGdTrdDependencia . "/" . $nombreDocumento;
                 $firmaDocumento = $userDetallesLogued['firma'];
 
-                $nombreArchivo = 'doc-'.$numRadiTmp.'-'.$plantilla['idradiDocumentoPrincipal'];
-                $rutaPdfCombinacion = Yii::getAlias('@webroot'). "/" . Yii::$app->params['bodegaRadicados']. "/" . date("Y"). "/" . $codigoGdTrdDependencia. "/";
+                $nombreArchivo = 'doc-' . $numRadiTmp . '-' . $plantilla['idradiDocumentoPrincipal'];
+                $rutaPdfCombinacion = date("Y") . "/" . $codigoGdTrdDependencia . "/";
 
                 /** Validar si se generó un nuevo radicado en el proceso */
                 //sguarin aca es necesario el numRadiBarCode
@@ -7703,7 +10102,7 @@ class TransaccionesController extends Controller
                 $statusCombinado = false;
 
                 foreach ($firmasMultiples as $key => $value) { 
-                    if($value->estadoGdFirmaMultiple == Yii::$app->params['statusDocsPrincipales']['Combinado']){
+                    if($value->estadoGdFirmaMultiple == CgEstados::getCodigoEstado('statusDocsPrincipales', 'Combinado')){
                         $statusCombinado = true; break;
                     }
                 }
@@ -7712,10 +10111,10 @@ class TransaccionesController extends Controller
                 if(!$statusCombinado){
                     $plantilla->extensionRadiDocumentoPrincipal = 'pdf';
                     $plantilla->rutaRadiDocumentoPrincipal   = $rutaPdfCombinacion.''.$nombreArchivo.'.pdf';
-                    $plantilla->estadoRadiDocumentoPrincipal = Yii::$app->params['statusDocsPrincipales']['enProcesoFirmaDigital'];
+                    $plantilla->estadoRadiDocumentoPrincipal = CgEstados::getCodigoEstado('statusDocsPrincipales', 'enProcesoFirmaDigital');
 
                 } else {
-                    $plantilla->estadoRadiDocumentoPrincipal = Yii::$app->params['statusDocsPrincipales']['procesandoFirma'];
+                    $plantilla->estadoRadiDocumentoPrincipal = CgEstados::getCodigoEstado('statusDocsPrincipales', 'procesandoFirma');
                 }
                 if(!$plantilla->save()){
                     $transaction->rollBack();
@@ -7802,8 +10201,8 @@ class TransaccionesController extends Controller
                     ]);
 
                     $bodyMail = 'radicacion-html';
-                    $setSubject = Yii::t('app', 'signedFiling',[ 'numRadi' => $Radicados['numeroRadiRadicado']]);
-                    $statusCorreo = CorreoController::differentFilings($mailUsersInformados, $headMailText, $textBody, $bodyMail, $idRadiRadicado, $setSubject, true);
+                    $setSubject = Yii::t('app', 'signedFiling', ['numRadi' => $Radicados['numeroRadiRadicado']]);
+                    HelperCorreoAsync::differentFilings($mailUsersInformados, $headMailText, $textBody, $bodyMail, $idRadiRadicado, $setSubject, true);
                 }
 
                 #Inicio de índice electronico
@@ -7884,7 +10283,8 @@ class TransaccionesController extends Controller
     /**
      *  Transaccion Cargar Firmar Digital Documento
      */
-    public function actionDigitalSignDocument($request){
+    public function actionDigitalSignDocument($request)
+    {
 
         if (!empty($request)) {
 
@@ -7969,35 +10369,45 @@ class TransaccionesController extends Controller
 
             $modelRadiDocumentosPrincipales = RadiDocumentosPrincipales::find()->where(['idradiDocumentoPrincipal' => $id])->one();
 
-            $rutaFile = $modelRadiDocumentosPrincipales->rutaRadiDocumentoPrincipal;
+            $fullPath = $modelRadiDocumentosPrincipales->rutaRadiDocumentoPrincipal;
             $epochDocPrincipalArchivo = $modelRadiDocumentosPrincipales->fechaEpochCreacionArchivo;
             $paginasDocPrincipal = $modelRadiDocumentosPrincipales->paginas;
             // $hashDocPrincipal = $modelRadiDocumentosPrincipales->hash;
 
             //Variables para el log de auditoria en caso de cargarse una archivo inválido
-            $nombreValido4 = trim(strtoupper($modelRadiDocumentosPrincipales->nombreRadiDocumentoPrincipal));  
+            $nombreValido4 = trim(strtoupper($modelRadiDocumentosPrincipales->nombreRadiDocumentoPrincipal));
             $idRadiRadicado4 = $modelRadiDocumentosPrincipales->idRadiRadicado;
             $Radicados4 = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado4])->one();
             $rutaModulo4 = 'version1/configuracionApp/cg-firmas-docs/digital';
-            $observacionlogAuditoria4 = 'Se cargo un archivo inválido para el documento principal ' .$nombreValido4.' con el radicado No: '.$Radicados4['numeroRadiRadicado'].' que se encuentra en proceso de firmado digital.';
+            $observacionlogAuditoria4 = 'Se cargo un archivo inválido para el documento principal ' . $nombreValido4 . ' con el radicado No: ' . $Radicados4['numeroRadiRadicado'] . ' que se encuentra en proceso de firmado digital.';
 
-            $rutaOk = true;
-            
             #Nombre del documento temporal
             $nombreArchivo = $fileUpload->name;
             // $division = explode('/',$nombreArchivo);
             // $nombreTemporal = $division[2];
-
-            $pathDescargas = Yii::getAlias('@webroot') . "/" . Yii::$app->params['routeDownloads'].'/' ;
+            if (!file_exists(Yii::getAlias('@webroot') . '/' . Yii::$app->params['routeDownloads'])) {
+                if (!FileHelper::createDirectory(Yii::getAlias('@webroot') . '/' . Yii::$app->params['routeDownloads'], $mode = 0775, $recursive = true)) {
+                    return [
+                        'status' => false,
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'errors' => ['error' => ['Error Directorio']],
+                    ];
+                }
+            }
+            $pathDescargas = Yii::getAlias('@webroot') . "/" . Yii::$app->params['routeDownloads'] . '/';
 
             $filePathTemporal = $pathDescargas . $nombreArchivo;
 
             $uploadExecuteTemporal = $fileUpload->saveAs($filePathTemporal, false);
-                // Verificar que el archivo exista
-            if (!file_exists($rutaFile)) {
+
+            $fileDirPath = dirname($fullPath);
+            $fileName = basename($fullPath);
+
+            // Verificar que el archivo exista
+            if (!HelperBodega::exists($fileDirPath, $fileName)) {
                 Yii::$app->response->statusCode = 200;
                 $response = [
-                    'message' => Yii::t('app','errorValidacion'),
+                    'message' => Yii::t('app', 'errorValidacion'),
                     'data' => ['error' => [Yii::t('app', 'noPermissionsToAccessDirectory')]],
                     'status' => Yii::$app->params['statusErrorValidacion'],
                 ];
@@ -8008,34 +10418,36 @@ class TransaccionesController extends Controller
             if ($uploadExecuteTemporal) {
 
                 #fecha
-                function format($fecha) {
-                $year = substr($fecha, 2, 4);
-                $month = substr($fecha, 6, 2);
-                $day = substr($fecha, 8, 2);
-                $hour = substr($fecha, 10, 2);
-                $min = substr($fecha, 12, 2);
-                $seg = substr($fecha, 14, 2);
-                return $year.'-'.$month.'-'.$day.' '.$hour.':'.$min.':'.$seg;
+                function format($fecha)
+                {
+                    $year = substr($fecha, 2, 4);
+                    $month = substr($fecha, 6, 2);
+                    $day = substr($fecha, 8, 2);
+                    $hour = substr($fecha, 10, 2);
+                    $min = substr($fecha, 12, 2);
+                    $seg = substr($fecha, 14, 2);
+                    return $year . '-' . $month . '-' . $day . ' ' . $hour . ':' . $min . ':' . $seg;
                 }
-            
-                function getOID($OID, $ssl) {
-                preg_match('/\/' . $OID  . '=([^\/]+)/', $ssl, $matches);
-                return $matches[1];
+
+                function getOID($OID, $ssl)
+                {
+                    preg_match('/\/' . $OID . '=([^\/]+)/', $ssl, $matches);
+                    return $matches[1];
                 }
 
                 //extraigo informacion
-                $infofirma= pdfsig_php($filePathTemporal);
+                $infofirma = pdfsig_php($filePathTemporal);
 
                 //Lo convierto json en un arreglo
                 $json = json_decode($infofirma);
 
-                $existeFirmaOrfeo=false;
+                $existeFirmaOrfeo = false;
 
                 $mismoDocumentoDescarga = false;
                 //echo "Nro de firmas: ".count($json)."\n";
 
                 //Validación documento sin firmas 
-                if(count($json)<0){
+                if (count($json) < 0) {
 
                     /***    Log de Auditoria  ***/
                     HelperLog::logAdd(
@@ -8051,7 +10463,7 @@ class TransaccionesController extends Controller
 
                     Yii::$app->response->statusCode = 200;
                     $response = [
-                        'message' => Yii::t('app','errorFirmaDigital'),
+                        'message' => Yii::t('app', 'errorFirmaDigital'),
                         'data' => ['error' => [Yii::t('app', 'errorFirmaDigital')]],
                         'status' => Yii::$app->params['statusErrorValidacion'],
                     ];
@@ -8060,27 +10472,26 @@ class TransaccionesController extends Controller
 
                 //Extrae la información del archivo pdf 
                 $pdf = new PDFInfo($filePathTemporal);
-                // $pdf = new PDFInfo("/home/sguarin/Descargas/MEMORANDO_RECOMENDACIÓN_DE_CONTRATACION_IMPRESORAS_ZEBRA_2021_3_.pdf");
 
                 //Fecha de creación del archivo
                 $fechaEpochCreacionArchivo = strtotime($pdf->creationDate);
 
                 //Número de páginas del archivo
-                $numeroPaginasArchivo =  (int) $pdf->pages;
+                $numeroPaginasArchivo = (int) $pdf->pages;
 
                 // return $fechaEpochCreacionArchivo;
 
                 //Validar que tenga la firma de orfeo
-                if($epochDocPrincipalArchivo == $fechaEpochCreacionArchivo && $paginasDocPrincipal==$numeroPaginasArchivo){
+                if ($epochDocPrincipalArchivo == $fechaEpochCreacionArchivo && $paginasDocPrincipal == $numeroPaginasArchivo) {
                     $mismoDocumentoDescarga = true;
                 }
 
                 //Validar que todas las firmas sean validas, antes de proceder a guardarlas
                 for ($i = 0; $i < count($json); $i++) {
 
-                    $certificado=$json[$i]->certificados[0]->certificado;
+                    $certificado = $json[$i]->certificados[0]->certificado;
                     //    echo "Certificado: ".$certificado;
-                    $infocert=openssl_x509_parse($certificado);
+                    $infocert = openssl_x509_parse($certificado);
 
                     // echo "Estado: ".$json[$i]->estadoFirma."\n";
                     // echo "Empresa: ".$infocert['subject']['O']."\n";
@@ -8097,15 +10508,15 @@ class TransaccionesController extends Controller
                     // echo "Fecha EPOCH: ".strtotime(format($json[$i]->fechaFirma))."\n";
                     // echo "HASH: ".$json[$i]->hash;
 
-                    $estado=$json[$i]->estadoFirma;
-                    $empresa=$infocert['subject']['O'];
-                    $firmante=$infocert['subject']['CN'];
+                    $estado = $json[$i]->estadoFirma;
+                    $empresa = $infocert['subject']['O'];
+                    $firmante = $infocert['subject']['CN'];
                     $hash = $json[$i]->hash;
                     $fechaEpochCreacion = strtotime(format($json[$i]->fechaFirma));
 
                     // echo "Estado: ".$json[$i]->estadoFirma."\n";
 
-                    if($estado!='valido'){
+                    if ($estado != 'valido') {
 
                         /***    Log de Auditoria  ***/
                         HelperLog::logAdd(
@@ -8121,7 +10532,7 @@ class TransaccionesController extends Controller
 
                         Yii::$app->response->statusCode = 200;
                         $response = [
-                            'message' => Yii::t('app','errorFirmaDigitalValidacion'),
+                            'message' => Yii::t('app', 'errorFirmaDigitalValidacion'),
                             'data' => ['error' => [Yii::t('app', 'errorFirmaDigitalValidacion')]],
                             'status' => Yii::$app->params['statusErrorValidacion'],
                         ];
@@ -8134,7 +10545,7 @@ class TransaccionesController extends Controller
                     // }
                 }
 
-                if($mismoDocumentoDescarga && count($json)==0){
+                if ($mismoDocumentoDescarga && count($json) == 0) {
 
                     /***    Log de Auditoria  ***/
                     HelperLog::logAdd(
@@ -8150,7 +10561,7 @@ class TransaccionesController extends Controller
 
                     Yii::$app->response->statusCode = 200;
                     $response = [
-                        'message' => Yii::t('app','errorFirmasDigitalesAdicionales'),
+                        'message' => Yii::t('app', 'errorFirmasDigitalesAdicionales'),
                         'data' => ['error' => [Yii::t('app', 'errorFirmasDigitalesAdicionales')]],
                         'status' => Yii::$app->params['statusErrorValidacion'],
                     ];
@@ -8158,8 +10569,8 @@ class TransaccionesController extends Controller
                 }
 
                 //Validación si se cargo el mismo documento que se decargo 
-                if($mismoDocumentoDescarga==false){
-                    
+                if ($mismoDocumentoDescarga == false) {
+
                     /***    Log de Auditoria  ***/
                     HelperLog::logAdd(
                         false,
@@ -8174,159 +10585,9 @@ class TransaccionesController extends Controller
 
                     Yii::$app->response->statusCode = 200;
                     $response = [
-                        'message' => Yii::t('app','errorFirmaDigital'),
+                        'message' => Yii::t('app', 'errorFirmaDigital'),
                         'data' => ['error' => [Yii::t('app', 'errorFirmaDigital')]],
                         'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-
-            }else {
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app','errorValidacion'),
-                        'data' => ['error' => [Yii::t('app', 'noPermissionsToAccessDirectory')]],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-            }
-
-            // Actualizar Archivo de radiDocumentosPrincipales si se pasan todas las validaciones del archivo cargado por el usuario
-            $uploadExecute = $fileUpload->saveAs($rutaFile, false);
-
-            #Metodo para extraer nuevamente la información del archivo ya cargado y almacenar la información de las firmas en la base de datos
-            if ($uploadExecute) {
-
-                //extraigo informacion
-                $infofirma2= pdfsig_php($rutaFile);
-
-                //Lo convierto json en un arreglo
-                $json2 = json_decode($infofirma2);
-
-                $existeFirmaOrfeo=false;
-
-                for ($i = 0; $i < count($json2); $i++) {
-
-                    $certificado=$json2[$i]->certificados[0]->certificado;
-                    //    echo "Certificado: ".$certificado;
-                    $infocert=openssl_x509_parse($certificado);
-                    
-                    //sguarin información que recibo del metodo
-                    //    var_dump($infocert) ;
-                    // echo "Estado: ".$json2[$i]->estadoFirma."\n";
-                    // echo "Empresa: ".$infocert['subject']['O']."\n";
-                    // echo "Firmante: ".$infocert['subject']['CN']."\n";
-                    // echo "Cargo: ".$infocert['subject']['title']."\n";
-                    // echo "El correo del firmante: ".$infocert['subject']['emailAddress']."\n";
-                    // echo "";
-                    // echo "Direccion del emisor es: ".$infocert['issuer']['street']."\n";
-                    // echo "Servicios OCSP: ".$infocert['extensions']['authorityInfoAccess']."\n";
-                    // echo "Servicios CRL: ".$infocert['extensions']['crlDistributionPoints']."\n";
-                    // echo "";
-                    // echo "Fecha firmado:".format($json2[$i]->fechaFirma)."\n";
-                    // echo "Fecha vence:".date("Y-m-d H:i:s",$infocert['validTo_time_t'])."\n";
-                    // echo "Fecha EPOCH".strtotime(format($json2[$i]->fechaFirma)."\n";
-                    // echo "HASH".$json2[$i]->hash;
-                    
-                    //Creación del modelo que almacena mis firmas
-                    $modelFirmaDigital = new InfoFirmaDigitalDocPrincipales();
-
-                    //Obtención de data
-                    $estado=$json2[$i]->estadoFirma;
-                    // $empresa=$infocert['subject']['O'];
-                    $firmante=$infocert['subject']['CN'];
-                    // $cargo=$infocert['subject']['title'];
-                    // $correoFirmante=$infocert['subject']['emailAddress'];
-                    //$direccionEmisor=$infocert['issuer']['street'];
-                    //$seviciosOCSP=$infocert['extensions']['authorityInfoAccess'];
-                    //$serviciosCRL=$infocert['extensions']['crlDistributionPoints'];
-                    $fechaFirmado=format($json2[$i]->fechaFirma);
-                    $fechaVencimiento=date("Y-m-d H:i:s",$infocert['validTo_time_t']);
-                    $hash = $json2[$i]->hash;
-                    $fechaEpochCreacion = strtotime(format($json2[$i]->fechaFirma));
-
-                    // if($firmante=='orfeo.ebsa.com.co' && $epochDocPrincipal == $fechaEpochCreacion && $hashDocPrincipal==$hash){
-                    //     continue;
-                    // }
-
-                    //Asignar valores al modelo
-                    $modelFirmaDigital->firmante=$firmante;
-                    $modelFirmaDigital->fechaFirmado=$fechaFirmado;
-                    $modelFirmaDigital->fechaVencimiento=$fechaVencimiento;
-                    $modelFirmaDigital->idUser=$idUser;
-                    $modelFirmaDigital->idradiDocumentoPrincipal=$id;
-
-                    //guardar modelo en la base de datos
-                    if(!$modelFirmaDigital->save()){  
-                        // $transaction->rollBack();
-                        Yii::$app->response->statusCode = 200;
-                        $response = [
-                            'message' => Yii::t('app', 'errorValidacion'),
-                            'data' => $modelFirmaDigital->getErrors(),
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ];
-                        return HelperEncryptAes::encrypt($response, true);
-                    }
-
-                }
-            
-                $idRadiRadicado = $modelRadiDocumentosPrincipales->idRadiRadicado;
-                    
-                # Se agrupa todos los radicados seleccionados para notificacion
-                $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
-
-                # Consulta la accion de la transaccion de estado rechazado para obtener su id
-                $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'signDocument']);
-                $idTransacion = $modelTransacion->idCgTransaccionRadicado;
-
-                # Nombre del archivo
-                $nombreValido = trim(strtoupper($modelRadiDocumentosPrincipales->nombreRadiDocumentoPrincipal));    
-
-                //Aca actualizamos el estado del documento a firmado digitalmente
-                $modelRadiDocumentosPrincipales->estadoRadiDocumentoPrincipal  = Yii::$app->params['statusDocsPrincipales']['firmadoDigitalmente'];
-                $modelRadiDocumentosPrincipales->save();
-
-                //Actualización de detalles del radicado, donde se evidencia que el radicado se firmó digitalmente
-                $Radicados->firmaDigital  = Yii::$app->params['statusTodoText']['Activo'];
-                $Radicados->save();
-
-                $observacion = Yii::$app->params['eventosLogTextRadicado']['firmaRadicados'].' '.$nombreValido.' digitalmente'.' y se le asignó el radicado principal '.$Radicados['numeroRadiRadicado'] . ' observación del usuario: '. $request['dataForm']['observacion'];
-
-                /***  Comienzo  Log de Radicados  ***/ 
-                HelperLog::logAddFiling(
-                    Yii::$app->user->identity->id, //Id user
-                    Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
-                    $Radicados->idRadiRadicado, //Id radicado
-                    $idTransacion,
-                    $observacion, //texto para almacenar en el evento
-                    $Radicados,
-                    array() //No validar estos campos
-                );
-                /***  Fin  Log de Radicados  ***/ 
-
-                $rutaModulo = 'version1/configuracionApp/cg-firmas-docs/digital';
-                $observacionlogAuditoria = 'El documento principal ' .$nombreValido.' con el radicado No: '.$Radicados['numeroRadiRadicado'].' se firmó digitalmente.';
-                /***    Log de Auditoria  ***/
-                HelperLog::logAdd(
-                    false,
-                    Yii::$app->user->identity->id, //Id user
-                    Yii::$app->user->identity->username, //username
-                    $rutaModulo, //Modulo
-                    $observacionlogAuditoria, //Mensaje 
-                    [], //DataOld
-                    [], //Data
-                    array() //No validar estos campos
-                );
-
-
-                                        
-
-                if ($estado == 'valido') {
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => 'Ok',
-                        'data' => [],
-                        'status' => 200,
                     ];
                     return HelperEncryptAes::encrypt($response, true);
                 }
@@ -8334,19 +10595,185 @@ class TransaccionesController extends Controller
             } else {
                 Yii::$app->response->statusCode = 200;
                 $response = [
-                    'message' => Yii::t('app','errorValidacion'),
+                    'message' => Yii::t('app', 'errorValidacion'),
                     'data' => ['error' => [Yii::t('app', 'noPermissionsToAccessDirectory')]],
                     'status' => Yii::$app->params['statusErrorValidacion'],
                 ];
                 return HelperEncryptAes::encrypt($response, true);
             }
 
+            // Actualizar Archivo de radiDocumentosPrincipales si se pasan todas las validaciones del archivo cargado por el usuario
+            $uploadExecute = HelperBodega::saveUploadedFile($fileDirPath, $fileName, $fileUpload, true);
+
+            #Metodo para extraer nuevamente la información del archivo ya cargado y almacenar la información de las firmas en la base de datos
+            if (!$uploadExecute) {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'noPermissionsToAccessDirectory')]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+            //extraigo informacion
+            $infofirma2 = pdfsig_php($filePathTemporal);
+            @unlink($filePathTemporal);
+
+            //Lo convierto json en un arreglo
+            $json2 = json_decode($infofirma2);
+
+            $existeFirmaOrfeo = false;
+
+            for ($i = 0; $i < count($json2); $i++) {
+
+                $certificado = $json2[$i]->certificados[0]->certificado;
+                //    echo "Certificado: ".$certificado;
+                $infocert = openssl_x509_parse($certificado);
+
+                //sguarin información que recibo del metodo
+                //    var_dump($infocert) ;
+                // echo "Estado: ".$json2[$i]->estadoFirma."\n";
+                // echo "Empresa: ".$infocert['subject']['O']."\n";
+                // echo "Firmante: ".$infocert['subject']['CN']."\n";
+                // echo "Cargo: ".$infocert['subject']['title']."\n";
+                // echo "El correo del firmante: ".$infocert['subject']['emailAddress']."\n";
+                // echo "";
+                // echo "Direccion del emisor es: ".$infocert['issuer']['street']."\n";
+                // echo "Servicios OCSP: ".$infocert['extensions']['authorityInfoAccess']."\n";
+                // echo "Servicios CRL: ".$infocert['extensions']['crlDistributionPoints']."\n";
+                // echo "";
+                // echo "Fecha firmado:".format($json2[$i]->fechaFirma)."\n";
+                // echo "Fecha vence:".date("Y-m-d H:i:s",$infocert['validTo_time_t'])."\n";
+                // echo "Fecha EPOCH".strtotime(format($json2[$i]->fechaFirma)."\n";
+                // echo "HASH".$json2[$i]->hash;
+
+                //Creación del modelo que almacena mis firmas
+                $modelFirmaDigital = new InfoFirmaDigitalDocPrincipales();
+
+                //Obtención de data
+                $estado = $json2[$i]->estadoFirma;
+                // $empresa=$infocert['subject']['O'];
+                $firmante = $infocert['subject']['CN'];
+                // $cargo=$infocert['subject']['title'];
+                // $correoFirmante=$infocert['subject']['emailAddress'];
+                //$direccionEmisor=$infocert['issuer']['street'];
+                //$seviciosOCSP=$infocert['extensions']['authorityInfoAccess'];
+                //$serviciosCRL=$infocert['extensions']['crlDistributionPoints'];
+                $fechaFirmado = format($json2[$i]->fechaFirma);
+                $fechaVencimiento = date("Y-m-d H:i:s", $infocert['validTo_time_t']);
+                $hash = $json2[$i]->hash;
+                $fechaEpochCreacion = strtotime(format($json2[$i]->fechaFirma));
+
+                // if($firmante=='orfeo.ebsa.com.co' && $epochDocPrincipal == $fechaEpochCreacion && $hashDocPrincipal==$hash){
+                //     continue;
+                // }
+
+                //Asignar valores al modelo
+                $modelFirmaDigital->firmante = $firmante;
+                $modelFirmaDigital->fechaFirmado = $fechaFirmado;
+                $modelFirmaDigital->fechaVencimiento = $fechaVencimiento;
+                $modelFirmaDigital->idUser = $idUser;
+                $modelFirmaDigital->idradiDocumentoPrincipal = $id;
+
+                //guardar modelo en la base de datos
+                if (!$modelFirmaDigital->save()) {
+                    // $transaction->rollBack();
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => $modelFirmaDigital->getErrors(),
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+
+            }
+
+            $idRadiRadicado = $modelRadiDocumentosPrincipales->idRadiRadicado;
+
+            # Se agrupa todos los radicados seleccionados para notificacion
+            $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
+
+            # Consulta la accion de la transaccion de estado rechazado para obtener su id
+            $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'signDocument']);
+            $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+
+            # Nombre del archivo
+            $nombreValido = trim(strtoupper($modelRadiDocumentosPrincipales->nombreRadiDocumentoPrincipal));
+
+            //Aca actualizamos el estado del documento a firmado digitalmente
+            $modelRadiDocumentosPrincipales->estadoRadiDocumentoPrincipal = CgEstados::getCodigoEstado('statusDocsPrincipales', 'firmadoDigitalmente');
+            $modelRadiDocumentosPrincipales->save();
+
+            //Actualización de detalles del radicado, donde se evidencia que el radicado se firmó digitalmente
+            $Radicados->firmaDigital = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+            $Radicados->save();
+
+            #Si el radicado está incluido a un expediente, se agrega el documento recien creado al indice
+            HelperExpedient::uploadDocumentToFiling($Radicados, $modelRadiDocumentosPrincipales);
+
+            $observacion = Yii::$app->params['eventosLogTextRadicado']['firmaRadicados'] . ' ' . $nombreValido . ' digitalmente' . ' y se le asignó el radicado principal ' . $Radicados['numeroRadiRadicado'] . ' observación del usuario: ' . $request['dataForm']['observacion'];
+
+            /***  Comienzo  Log de Radicados  ***/
+            $workflowResponse = HelperLog::logAddFiling(
+                Yii::$app->user->identity->id, //Id user
+                Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                $Radicados->idRadiRadicado, //Id radicado
+                $idTransacion,
+                $observacion, //texto para almacenar en el evento
+                $Radicados,
+                array() //No validar estos campos
+            );
+            if (is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true) {
+                if (!empty($transaction)) {
+                    $transaction->rollBack();
+                }
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => $workflowResponse['workflow']['message'],
+                    'data' => ['error' => $workflowResponse['workflow']['message']],
+                    'status' => Yii::$app->params['statusErrorValidacion']
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+            /***  Fin  Log de Radicados  ***/
+
+            $rutaModulo = 'version1/configuracionApp/cg-firmas-docs/digital';
+            $observacionlogAuditoria = 'El documento principal ' . $nombreValido . ' con el radicado No: ' . $Radicados['numeroRadiRadicado'] . ' se firmó digitalmente.';
+            /***    Log de Auditoria  ***/
+            HelperLog::logAdd(
+                false,
+                Yii::$app->user->identity->id, //Id user
+                Yii::$app->user->identity->username, //username
+                $rutaModulo, //Modulo
+                $observacionlogAuditoria, //Mensaje 
+                [], //DataOld
+                [], //Data
+                array() //No validar estos campos
+            );
+
+
+
+
+            if ($estado == 'valido') {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => 'Ok',
+                    'data' => [],
+                    'status' => 200,
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+
+
         } else {
 
             Yii::$app->response->statusCode = 200;
             $response = [
-                'message' => Yii::t('app','errorValidacion'),
-                'data' => ['error' => [Yii::t('app','emptyJsonSend')]],
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
                 'status' => Yii::$app->params['statusErrorValidacion'],
             ];
             return HelperEncryptAes::encrypt($response, true);
@@ -8354,13 +10781,12 @@ class TransaccionesController extends Controller
     }
 
     /**
-     *  Transaccion  cambiar estado Listo para envio
-     * 
+     * Transaccion  cambiar estado Listo para envio
      * @param array   ButtonSelectedData    
-     * 
      * @return array message success 
      */
-    public function actionShippingReady(){
+    public function actionShippingReady()
+    {
 
         if(HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
             
@@ -8399,7 +10825,7 @@ class TransaccionesController extends Controller
                     $Radicados = RadiRadicados::find()->where(['idRadiRadicado' => $idRadiRadicado])->one();
                     $idRadiSeleccionados[] = $Radicados['numeroRadiRadicado'];
 
-                    $Radicados->estadoRadiRadicado = Yii::$app->params['statusTodoText']['ListoEnvio'];
+                    $Radicados->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'ListoEnvio');
 
                     if(!$Radicados->save()){
                         $transaction->rollBack();
@@ -8414,7 +10840,7 @@ class TransaccionesController extends Controller
                     }
                   
                      /***    Log de Radicados  ***/
-                     HelperLog::logAddFiling(
+                    $workflowResponse = HelperLog::logAddFiling(
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $Radicados->idRadiRadicado, //Id radicado
@@ -8423,6 +10849,18 @@ class TransaccionesController extends Controller
                         $Radicados,
                         array() //No validar estos campos
                     );
+                      if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                         Yii::$app->response->statusCode = 200;
+                         $response = [
+                             'message' => $workflowResponse['workflow']['message'],
+                             'data'    => ['error' => $workflowResponse['workflow']['message']],
+                             'status'  => Yii::$app->params['statusErrorValidacion']
+                         ];
+                         return HelperEncryptAes::encrypt($response, true);
+                     }
                     /***  Fin  Log de Radicados  ***/ 
 
                     $transaction->commit();
@@ -8488,6 +10926,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -8504,7 +10943,8 @@ class TransaccionesController extends Controller
      * @param array   ButtonSelectedData 
      * @return array message success 
      */
-     public function actionArchiveFiling(){
+    public function actionArchiveFiling()
+    {
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
             
@@ -8530,6 +10970,26 @@ class TransaccionesController extends Controller
                 # Consulta la accion de la transaccion del estado para obtener su id
                 $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'archiveFiling']);
                 $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+                
+                // ! Esta validación no es relevante para archivar expedientes.
+                // por lo que no es necesario ejecutarla en este contexto.
+                // foreach($request['ButtonSelectedData'] as $key => $expediente){
+                //     $idGdExpediente = $expediente['id'];
+                //     $gdExpedientesInclusion = GdExpedientesInclusion::find()->where(['idGdExpediente' => $idGdExpediente])->all();
+                //     foreach($gdExpedientesInclusion as $radicados){
+                //         $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($radicados->idRadiRadicado, $idTransacion);
+                //         if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                //         Yii::$app->response->statusCode = 200;
+                //         $response = [
+                //             'message' => $workflowValidation['workflow']['message'],                                   
+                //             'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                //             'status' => Yii::$app->params['statusErrorValidacion'],
+                //         ];
+                //         return HelperEncryptAes::encrypt($response, true);
+                //         }
+                //     }
+                    
+                // }
 
                 # Buscar Usuario que Finalizo el tramite
                 $finalizarTramite = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'finalizeFiling']);
@@ -8574,7 +11034,7 @@ class TransaccionesController extends Controller
                     $gaArchivo->unidadConservacionGaArchivo = $uniGaArchivo;
                     $gaArchivo->unidadCampoGaArchivo = (string) $request['data']['unidadCampoGaArchivo'];
                     $gaArchivo->idGdExpediente = $expediente->idGdExpediente;
-                    $gaArchivo->estadoGaArchivo = Yii::$app->params['statusTodoText']['Activo'];
+                    $gaArchivo->estadoGaArchivo = CgEstados::getCodigoEstado('statusTodoText', 'activo');
 
                     if(!$gaArchivo->save()) {
                         $transaction->rollBack();
@@ -8652,7 +11112,7 @@ class TransaccionesController extends Controller
                         $idRadiSeleccionados[] = $radicado->numeroRadiRadicado;
                         
                         # El estado del radicado pasa a archivado.
-                        $radicado->estadoRadiRadicado =  Yii::$app->params['statusTodoText']['Archivado'];
+                        $radicado->estadoRadiRadicado =  CgEstados::getCodigoEstado('statusTodoText', 'Archivado');
 
                         if(!$radicado->save()){
                             $transaction->rollBack();
@@ -8668,7 +11128,7 @@ class TransaccionesController extends Controller
 
 
                           /***    Log de Radicados  ***/
-                        HelperLog::logAddFiling(
+                        $workflowResponse = HelperLog::logAddFiling(
                             Yii::$app->user->identity->id, //Id user
                             Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                             $radicado->idRadiRadicado, //Id radicado
@@ -8677,6 +11137,18 @@ class TransaccionesController extends Controller
                             [$gaArchivo], // model
                             array()  // No validar estos campos
                         );
+                        if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                            if(!empty($transaction)){
+                                $transaction->rollBack();
+                            }
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => $workflowResponse['workflow']['message'],
+                                'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                'status'  => Yii::$app->params['statusErrorValidacion']
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
                         /***  Fin  Log de Radicados  ***/ 
                     }
  
@@ -8686,7 +11158,7 @@ class TransaccionesController extends Controller
                     HelperNotification::addNotification(
                         Yii::$app->user->identity->id, //Id user creador
                         $radiLogRadicados->idUser, // Id user notificado
-                        Yii::t('app','messageNotification')['spaceAllocation'].$radiLogRadicados->radiRadicado->numeroRadiRadicado, //Notificacion
+                        Yii::t('app', 'messageNotification')['spaceAllocation'] . $radiLogRadicados->radiRadicado->numeroRadiRadicado, //Notificacion
                         Yii::$app->params['routesFront']['viewLocationArchive'], // URL
                         $radiLogRadicados->idRadiRadicado // id radicado
                     );
@@ -8765,13 +11237,13 @@ class TransaccionesController extends Controller
                             'depe'      => $user->gdTrdDependencia['nombreGdTrdDependencia']
                         ]);
 
-                        $headMailText = $subject;   
+                        $headMailText = $subject;
                         $bodyMail = 'radicacion-html';
-     
-                        if(count($idRadiSeleccionados) > 1){
-                            $envioCorreo = CorreoController::differentFilings($user['email'], $headMailText, $textBody, $bodyMail, '', $subject);
-                        }else{
-                            $envioCorreo = CorreoController::differentFilings($user['email'], $headMailText, $textBody, $bodyMail, $idRadi, $subject, true);
+
+                        if (count($idRadiSeleccionados) > 1) {
+                            HelperCorreoAsync::differentFilings($user['email'], $headMailText, $textBody, $bodyMail, '', $subject);
+                        } else {
+                            HelperCorreoAsync::differentFilings($user['email'], $headMailText, $textBody, $bodyMail, $idRadi, $subject, true);
                         }
                     }
                 }
@@ -8820,6 +11292,7 @@ class TransaccionesController extends Controller
             }
 
         }else{
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -8830,14 +11303,13 @@ class TransaccionesController extends Controller
         }
     }
 
-        /**
+    /**
      *  Transaccion  archivar radicado
-     * 
      * @param array   ButtonSelectedData    
-     * 
      * @return array message success 
      */
-    public function actionArchiveExpedient(){
+    public function actionArchiveExpedient()
+    {
         
         if (HelperValidatePermits::validateUserPermits(Yii::$app->params['permissionsArchiveExpedient'], Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
             
@@ -8892,7 +11364,7 @@ class TransaccionesController extends Controller
                          # update status archivo
                          foreach($gaArchivoValido as $gaArchivos){
                             
-                            $gaArchivos->estadoGaArchivo = Yii::$app->params['statusTodoText']['Inactivo']; 
+                            $gaArchivos->estadoGaArchivo = CgEstados::getCodigoEstado('statusTodoText', 'inactivo'); 
 
                             if(!$gaArchivos->save()){
                                 $transaction->rollBack();
@@ -8957,9 +11429,9 @@ class TransaccionesController extends Controller
                             break;
                         }
 
-                        if($expediente['estadoGdExpediente'] == Yii::$app->params['statusTodoText']['TransferenciaAceptada']){
+                        if($expediente['estadoGdExpediente'] == CgEstados::getCodigoEstado('statusTodoText', 'TransferenciaAceptada')){
 
-                            $expediente['estadoGdExpediente'] = Yii::$app->params['statusTodoText']['Archivado'];
+                            $expediente['estadoGdExpediente'] = CgEstados::getCodigoEstado('statusTodoText', 'Archivado');
 
                             if(!$expediente->save()){ 
                                 $transaction->rollBack();
@@ -9016,7 +11488,7 @@ class TransaccionesController extends Controller
                 
                 
                     $gaArchivo->idGdExpediente = $gdExpedientesInclusion['idGdExpediente'];
-                    $gaArchivo->estadoGaArchivo = Yii::$app->params['statusTodoText']['Activo'];
+                    $gaArchivo->estadoGaArchivo = CgEstados::getCodigoEstado('statusTodoText', 'activo');
 
                     $observacion = Yii::$app->params['eventosLogTextExpedientes']['archivado'].$expediente['numeroGdExpediente'];
                     
@@ -9116,6 +11588,7 @@ class TransaccionesController extends Controller
                         }
 
                         $user = User::find()->where(['id' => $key])->one(); 
+                        $useDeSalida = $user;
                         $numRadicado = implode(', ',$idExpSeleccionados);
 
                         $textBody  = Yii::t('app', $textStart, [
@@ -9127,17 +11600,378 @@ class TransaccionesController extends Controller
                             'user'      => $user->userDetalles['nombreUserDetalles'].' '. $user->userDetalles['apellidoUserDetalles'],
                             'depe'      => $user->gdTrdDependencia['nombreGdTrdDependencia']
                         ]);
-                      
-                        $i++;
-                        $headMailText = $subject;   
-                        $bodyMail = 'radicacion-html';
-     
-                        if(count($idExpSeleccionados) > 1){
-                            $envioCorreo = CorreoController::differentFilings($user['email'], $headMailText, $textBody, $bodyMail, '', $subject);
-                        }else{
-                            $envioCorreo = CorreoController::differentFilings($user['email'], $headMailText, $textBody, $bodyMail, $idExp, $subject, true);
+                        if ($useDeSalida != null) {
+                            $radicadosArray = [];
+                            $dataResponse = []; // Data para retornar al frontend
+                            $radicadosFinalizados = []; // Radicados a enviar al frontend como mensaje
+        
+                            $transaction = Yii::$app->db->beginTransaction();
+        
+                            // Consulta de transaccion
+                            $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'finalizeFiling']);
+        
+                            # Se valida que haya encuesta activa
+                            $modelEncuesta = CgEncuestas::findOne(['estadoCgEncuesta' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+        
+                            $radicadosFinalizadosHijos = array();
+                            
+                            foreach($request['ButtonSelectedData'] as $radicado){
+        
+                                //Obtener radicado
+                                $idRadicado = $radicado['id'];
+                                $modelRadicado = self::findRadiRadicadosModel($idRadicado);
+                                $modelUserDetalle = UserDetalles::find()->where(['idUser' => Yii::$app->user->identity->id])->one();
+        
+                                //Cambiar estado
+                                $modelRadicado->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'finalizado');
+                                
+                                // tramitador OLD
+                                $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $modelRadicado->idRadiRadicado]);
+                                $modelRadicado->user_idTramitadorOld = $userresponsable->idUsersRadiResponsables;
+        
+                                // Nuevo tramitador: usuario dsalida
+                                $newResponsable = new RadiResponsables;
+                                $newResponsable->idRadiRadicado = $modelRadicado->idRadiRadicado;
+                                $newResponsable->idUsersRadiResponsables = $useDeSalida->id;
+                                $newResponsable->idDepeRadiResponsables = $useDeSalida->idGdTrdDependencia;
+
+                                if (!$newResponsable->save()) {
+                                    $transaction->rollBack();
+                                    Yii::$app->response->statusCode = 200;
+                                    $response = [
+                                        'message' => Yii::t('app', 'errorValidacion'),
+                                        'data' => $newResponsable->getErrors(),
+                                        'status' => Yii::$app->params['statusErrorValidacion'],
+                                    ];
+                                    return HelperEncryptAes::encrypt($response, true);
+                                }
+
+                                if ($modelRadicado->save()) {
+        
+                                    // Consulta los radicados hijos para finalizarlos tambien
+                                    $radicadosHijos = RadiRadicados::findAll(['idRadiRadicadoPadre' => $modelRadicado->idRadiRadicado]);                            
+                                    $radicadosFinalizadosHijos[] = $radicadosHijos;
+        
+                                    // Agrega los números de radicados en un array
+                                    $radicadosFinalizados[] = $modelRadicado->numeroRadiRadicado;                                               
+        
+                                    $emailSender = null;
+                                    $idSender = null;
+                                    
+        
+                                    # Si el radicado es ENTRADA y PQRS, se valida si tiene autorización de envio de correo.
+                                    # Si es otro tipo de radicado, por defecto el campo autorizacionRadiRadicados = '0' o 'NO'
+                                    if( $modelRadicado->autorizacionRadiRadicados == Yii::$app->params['autorizacionRadiRadicado']['text']['correo'] )
+                                    {
+                                        if ($modelRadicado->idCgTipoRadicado == Yii::$app->params['CgTiposRadicadosText']['Entrada'] || $modelRadicado->idCgTipoRadicado == Yii::$app->params['CgTiposRadicadosText']['Pqrsd']) {
+                                            $envioNotificacionCiudadano = true;
+                                        } else {
+                                            $envioNotificacionCiudadano = false;
+                                        }
+                                    } else {
+                                        $envioNotificacionCiudadano = false;
+                                    }
+        
+                                    # Si tiene autorización se notifica al remitente ya sea un cliente o funcionario.
+                                    if($envioNotificacionCiudadano) {
+        
+                                        $idSender = $modelRadicado->radiRemitentes->idRadiPersona;
+                                        $idTypePerson = $modelRadicado->radiRemitentes->idTipoPersona;
+        
+                                        if($idTypePerson != Yii::$app->params['tipoPersonaText']['funcionario'] ){
+        
+                                            $modelCliente = Clientes::find()
+                                                ->select(['correoElectronicoCliente'])
+                                                ->where(['idCliente' => $idSender])
+                                            ->one();                                
+        
+                                            $emailSender = $modelCliente->correoElectronicoCliente;
+        
+                                        } else {
+        
+                                            $modelUsers = User::find()
+                                                ->select(['email'])
+                                                ->where(['id' => $idSender])
+                                            ->one();
+        
+                                            $emailSender = $modelUsers->email;
+                                        }
+                                    }
+        
+                                    $radicadosArray[$userresponsable->userIdTramitador->email][] = [
+                                        'id' => $modelRadicado->idRadiRadicado,
+                                        'numeroRadicado' => $modelRadicado->numeroRadiRadicado,
+                                        'usuario' => $modelUserDetalle->nombreUserDetalles . ' ' . $modelUserDetalle->apellidoUserDetalles,
+                                        'dependenciaUsuario' => $userresponsable->idTrdDepeUserTramitador0->nombreGdTrdDependencia,
+                                        'envioNotificacionCiudadano' => $envioNotificacionCiudadano,
+                                        'mailCliente' => $emailSender,
+                                        'idCliente' => $idSender
+                                    ];
+        
+                                    /***    Log de Radicados  ***/
+                                    $workflowResponse = HelperLog::logAddFiling(
+                                        Yii::$app->user->identity->id, //Id user
+                                        Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                        $modelRadicado->idRadiRadicado, //Id radicado
+                                        $idTransacion->idCgTransaccionRadicado,
+                                        $observacion, //observación 
+                                        $modelRadicado,
+                                        array() //No validar estos campos
+                                    );
+                                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                                        if(!empty($transaction)){
+                                            $transaction->rollBack();
+                                        }
+                                        Yii::$app->response->statusCode = 200;
+                                        $response = [
+                                            'message' => $workflowResponse['workflow']['message'],
+                                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                            'status'  => Yii::$app->params['statusErrorValidacion']
+                                        ];
+                                        return HelperEncryptAes::encrypt($response, true);
+                                    }
+                                    /***    Fin log Radicados   ***/  
+                        
+                                    /***    Log de Auditoria  ***/
+                                    HelperLog::logAdd(
+                                        false, //type
+                                        Yii::$app->user->identity->id, //Id user
+                                        Yii::$app->user->identity->username, //username
+                                        Yii::$app->controller->route, //Modulo
+                                        Yii::$app->params['eventosLogText']['FinalizeFile'] . " N°. ".$modelRadicado->numeroRadiRadicado." por el motivo de: ".$observacion.", con el estado ". Yii::$app->params['statusTodoNumber'][$modelRadicado->estadoRadiRadicado].", en la tabla radiRadicados", //texto para almacenar en el evento
+                                        [],
+                                        [], //Data
+                                        array() //No validar estos campos
+                                    );                  
+                                    /***    Fin log Auditoria   ***/
+        
+                                    /***  Notificacion  ***/
+                                    HelperNotification::addNotification(
+                                        Yii::$app->user->identity->id, //Id user creador
+                                        $userresponsable->idUsersRadiResponsables, // Id user notificado
+                                        Yii::t('app', 'messageNotification')['finishFile'] . $modelRadicado->numeroRadiRadicado, //Notificacion
+                                        Yii::$app->params['routesFront']['viewRadicado'], // url
+                                        $modelRadicado->idRadiRadicado // id radicado
+                                    );
+                                    /***  Fin Notificacion  ***/
+                                   
+                                }
+        
+                                // Se retorna la información al initial List "Data actualizada"
+                                $dataResponse[] = array(
+                                    'id' => $idRadicado,
+                                    'statusText' => $idTransacion->titleCgTransaccionRadicado . ' - ' .  Yii::t('app', 'statusTodoNumber')[$modelRadicado->estadoRadiRadicado],               
+                                    'status' => $modelRadicado->estadoRadiRadicado,
+                                    'idInitialList' => $radicado['idInitialList'] * 1
+                                );
+                            }
+        
+                            // Va a recorre cada uno de los radicados hijos para cambiar el estado a finalizaco
+                            if($radicadosFinalizadosHijos[0]){
+        
+                                foreach($radicadosFinalizadosHijos[0] as $radicadoHijo){
+                                    //Cambiar estado
+                                    $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $radicadoHijo->idRadiRadicado]);
+                                    $radicadoHijo->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'finalizado');
+                                    $radicadoHijo->user_idTramitadorOld = $userresponsable->idUsersRadiResponsables;
+            
+                                    // Nuevo tramitador: usuario dsalida
+                                    $newResponsable = new RadiResponsables;
+                                    $newResponsable->idRadiRadicado = $radicadoHijo->idRadiRadicado;
+                                    $newResponsable->idUsersRadiResponsables = $useDeSalida->id;
+                                    $newResponsable->idDepeRadiResponsables = $useDeSalida->idGdTrdDependencia;
+
+                                    if (!$newResponsable->save()) {
+                                        $transaction->rollBack();
+                                        Yii::$app->response->statusCode = 200;
+                                        $response = [
+                                            'message' => Yii::t('app', 'errorValidacion'),
+                                            'data' => $newResponsable->getErrors(),
+                                            'status' => Yii::$app->params['statusErrorValidacion'],
+                                        ];
+                                        return HelperEncryptAes::encrypt($response, true);
+                                    }
+
+                                    $radicadoHijo->save();
+                                    $userresponsable->save();
+        
+                                    /***    Log de Radicados  ***/
+                                    $workflowResponse = HelperLog::logAddFiling(
+                                        Yii::$app->user->identity->id, //Id user
+                                        Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                        $radicadoHijo->idRadiRadicado, //Id radicado
+                                        $idTransacion->idCgTransaccionRadicado,
+                                        $observacion, //observación 
+                                        $radicadoHijo,
+                                        array() //No validar estos campos
+                                    );
+                                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
                         }
-    
+                                        Yii::$app->response->statusCode = 200;
+                                        $response = [
+                                            'message' => $workflowResponse['workflow']['message'],
+                                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                            'status'  => Yii::$app->params['statusErrorValidacion']
+                                        ];
+                                        return HelperEncryptAes::encrypt($response, true);
+                                    }
+                                    /***    Fin log Radicados   ***/  
+                                }
+                            }
+        
+                            $transaction->commit();
+                            
+                            //Datos de usuario logueado
+                            $userLogeadoModel = self::findUserModel(Yii::$app->user->identity->id);
+                            $userDetallesLogeadoModel = UserDetalles::find()->where(['idUser' => Yii::$app->user->identity->id])->one();  
+                             
+                            $arrayMensaje = [];
+        
+                            /** Enviar de notificaciones por correo */
+                            foreach ($radicadosArray as $emailTramitante => $arrayRadicados) {
+                               
+                                # Envio correo masivo tanto al finalizar como a los informados.
+                                if (count($arrayRadicados) > 1) {
+                                    
+                                    $asunto = 'subjectMailNotificacionFinalizacionArray';
+                                    $headMailText = Yii::t('app', 'headMailNotificacionFinalizacionArray');
+        
+                                    $numerosRadicados = '';
+                                    foreach ($arrayRadicados as $value) {
+        
+                                        $numerosRadicados .= $value['numeroRadicado'] . ', ';
+        
+                                        $headMailTextInfo = Yii::t('app', 'headMailNotificacionFinalizacion', [
+                                            'numeroRadicado' => $value['numeroRadicado']
+                                        ]);
+        
+                                        $textBodyInfo = Yii::t('app', 'textBodyNotificacionFinalizacion', [
+                                            'numeroRadicado' => $value['numeroRadicado'],
+                                            'observacion' => $observacion,
+                                            'usuario' => $userDetallesLogeadoModel->nombreUserDetalles . ' ' . $userDetallesLogeadoModel->apellidoUserDetalles,
+                                            'dependenciaUsuario' => $userLogeadoModel->gdTrdDependencia->nombreGdTrdDependencia
+                                        ]);
+
+                                        //Envio copia de notificaciones a usuarios informados    
+                                        InformadosController::enviarNotificacionInformado($headMailTextInfo, $textBodyInfo, $value['id']);
+
+                                        //Envio copia de notificaciones a clientes informados    
+                                        InformadosController::sendClientInformed($headMailTextInfo, $textBodyInfo, $value['id']);
+                                    }
+        
+                                    $numerosRadicados = substr($numerosRadicados, 0 , -2);
+                                    
+                                    $textBody = Yii::t('app', 'textBodyNotificacionFinalizacionArray', [
+                                        'numeroRadicado' => $numerosRadicados,
+                                        'usuario' => $userDetallesLogeadoModel->nombreUserDetalles . ' ' . $userDetallesLogeadoModel->apellidoUserDetalles,
+                                        'dependenciaUsuario' => $userLogeadoModel->gdTrdDependencia->nombreGdTrdDependencia
+                                    ]);
+
+                                    //Envio de notificacion a tramitador                    
+                                    $bodyMail = 'radicacion-html';
+                                    HelperCorreoAsync::sendEmail($emailTramitante, $headMailText, $textBody, $bodyMail, [], null, $asunto, 'Ir al sistema', null, __FUNCTION__);
+
+                                } else { // Envio de correo cuando es un solo radicado finalizado y a los informados.
+        
+                                    $asunto = 'subjectMailNotificacionFinalizacion';
+                                    $headMailText = Yii::t('app', 'headMailNotificacionFinalizacion', [
+                                        'numeroRadicado' => $arrayRadicados[0]['numeroRadicado']
+                                    ]);
+                                    $textBody = Yii::t('app', 'textBodyNotificacionFinalizacion', [
+                                        'numeroRadicado' => $arrayRadicados[0]['numeroRadicado'],
+                                        'observacion' => $observacion,
+                                        'usuario' => $userDetallesLogeadoModel->nombreUserDetalles . ' ' . $userDetallesLogeadoModel->apellidoUserDetalles,
+                                        'dependenciaUsuario' => $userLogeadoModel->gdTrdDependencia->nombreGdTrdDependencia
+                                    ]);
+
+                                    //Envio de notificacion a tramitador                    
+                                    $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($arrayRadicados[0]['id']));
+                                    $bodyMail = 'radicacion-html';
+
+                                    HelperCorreoAsync::radicacion($emailTramitante, $headMailText, $textBody, $bodyMail, $dataBase64Params, $asunto);
+
+                                    //Envio copia de notificaciones a usuarios informados    
+                                    InformadosController::enviarNotificacionInformado($headMailText, $textBody, $arrayRadicados[0]['id']);
+
+                                    //Envio copia de notificaciones a clientes informados    
+                                    InformadosController::sendClientInformed($headMailText, $textBody, $arrayRadicados[0]['id']);
+                                }
+
+                                //Envio de notificación al ciudadano para tipo de radicado PQRSD
+                                foreach($arrayRadicados as $value){
+                                    if($value['envioNotificacionCiudadano']){
+        
+                                        # Se valida que haya una encuesta activa, de lo contrario no enviará ninguna notificación
+                                        if(!is_null($modelEncuesta)){
+        
+                                            $modelClienteEncuesta = new ClienteEncuestas();
+                                            $modelClienteEncuesta->email = $value['mailCliente'];
+                                            $modelClienteEncuesta->idCgEncuesta = $modelEncuesta->idCgEncuesta;
+                                            $modelClienteEncuesta->tokenClienteEncuesta = Yii::$app->security->generateRandomString() . '_' . time();
+        
+                                            if ($modelClienteEncuesta->save()) {
+        
+                                                $mail = $value['mailCliente'];
+                                                $mailSubject = Yii::t('app', 'sendCitizenSurveySubject');
+                                                $textHead = Yii::t('app', 'sendCitizenSurveyHead');
+                                                $textBody = Yii::t('app', 'sendCitizenSurveyBody');
+                                                $bodyMail = 'radicacion-html';
+                                                $buttonLink =  $buttonLink = Yii::$app->params['urlBaseApiPublic'] . 'site/encuesta?token=' . $modelClienteEncuesta->tokenClienteEncuesta ;
+                                                $nameButton = 'Ir a la encuesta';
+
+                                                HelperCorreoAsync::sendEmail($mail, $textHead, $textBody, $bodyMail, [], $buttonLink, $mailSubject, $nameButton, null, __FUNCTION__);
+                                            } else {
+                                                Yii::$app->response->statusCode = 200;
+                                                $response = [
+                                                    'message' => Yii::t('app', 'errorValidacion'),
+                                                    'data' => $modelClienteEncuesta->getErrors(),
+                                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                                ];
+                                                return HelperEncryptAes::encrypt($response, true);
+                                            }
+        
+                                        }
+                                    }
+                                }
+        
+                            }
+                            /** Enviar de notificaciones por correo */
+        
+                            // Separa los números de radicado por comas
+                            $numRadicado = implode(', ', $radicadosFinalizados );
+                            if( count($radicadosFinalizados) > 1 ){
+                                $arrayMensaje[] =  Yii::t('app','finalizeSuccessMasive').' '.$numRadicado;
+                            }else{
+                                $arrayMensaje[] =  Yii::t('app','finalizeSuccess').' '.$numRadicado;
+                            }
+        
+        
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => $arrayMensaje,
+                                'data' => $dataResponse,
+                                'status' => 200
+                            ];
+        
+                            return HelperEncryptAes::encrypt($response, true);
+        
+                        } else {
+                            /** No existe usuario dsalida */
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => ['error' => [Yii::t('app', 'notUserDeSalida')]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+                        if (count($idExpSeleccionados) > 1) {
+                            HelperCorreoAsync::differentFilings($user['email'], $headMailText, $textBody, $bodyMail, '', $subject);
+                        } else {
+                            HelperCorreoAsync::differentFilings($user['email'], $headMailText, $textBody, $bodyMail, $idExp, $subject, true);
+                        }
                     }
                 }
 
@@ -9185,6 +12019,7 @@ class TransaccionesController extends Controller
             }
 
         }else{
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -9197,13 +12032,11 @@ class TransaccionesController extends Controller
 
     /**
      *  Transaccion  Devolver radicado PQR al cliente
-     * 
      * @param array   ButtonSelectedData   
-     * 
      * @return array message success 
      */
-
-    public function actionReturnPqrToCitizen(){     
+    public function actionReturnPqrToCitizen()
+    {     
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
             
@@ -9248,7 +12081,7 @@ class TransaccionesController extends Controller
                     ;                    
 
                     /***    Log de Radicados  ***/
-                    HelperLog::logAddFiling(
+                    $workflowResponse = HelperLog::logAddFiling(
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $idRadicado, //Id radicado
@@ -9257,11 +12090,23 @@ class TransaccionesController extends Controller
                         $modelRadicado,
                         array() //No validar estos campos
                     );
+                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     /***    Fin log Radicados   ***/
 
                     $dataRadicadoOld = 'EstadoRadiRadicado: ' . Yii::$app->params['statusTodoNumber'][$modelRadicado->estadoRadiRadicado];
 
-                    $modelRadicado->estadoRadiRadicado = Yii::$app->params['statusTodoText']['DevueltoAlCiudadano'];                    
+                    $modelRadicado->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'DevueltoAlCiudadano');                    
 
                     $numRadicados = [];
 
@@ -9327,21 +12172,20 @@ class TransaccionesController extends Controller
                             'numeroRadicado' => $modelRadicado->numeroRadiRadicado
                         ]);
                         $textBody = Yii::t('app', 'returnPqrToCitizenBody', [
-                            'diasRespuestas' => $diasRespuestaPqrs
+                            'diasRespuestas' => $diasRespuestaPqrs,
+                            'observacionIngresada' => $observacion
                         ]);
                         $subject = Yii::t('app', 'returnPqrToCitizenSubject', [
                             'numeroRadicado' => $modelRadicado->numeroRadiRadicado
-                        ]);              
-    
+                        ]);
+
                         $bodyMail = 'radicacion-html';
 
                         $buttonLink = Yii::$app->params['urlBaseApiPublic'] . '/site/login';
                         $nameButton = Yii::t('app', 'getIn');
 
-                        $evioCorreo = CorreoController::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $buttonLink, $subject, $nameButton);
-                                               
-                    }                    
-                   
+                        HelperCorreoAsync::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $buttonLink, $subject, $nameButton, null, __FUNCTION__);
+                    }
                 }
 
                 $transaction->commit();
@@ -9374,6 +12218,7 @@ class TransaccionesController extends Controller
             }
 
         }else{
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -9386,12 +12231,12 @@ class TransaccionesController extends Controller
         
     }
 
-
-     /**
+    /**
      * Servicio que valida si, es un usuario tramitador actualiza
      * el campo 'público documento' a estado true o false.
-     **/ 
-    public function actionPublishDocument() {
+    **/ 
+    public function actionPublishDocument() 
+    {
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
             
@@ -9437,9 +12282,9 @@ class TransaccionesController extends Controller
                         $model = RadiDocumentosPrincipales::find()
                             ->where(['idradiDocumentoPrincipal' => $id])
                             ->andWhere(['or', 
-                                ['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['Combinado']], 
-                                ['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['Firmado']],
-                                ['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['procesandoFirma']],
+                                ['estadoRadiDocumentoPrincipal' => CgEstados::getCodigoEstado('statusDocsPrincipales', 'Combinado')], 
+                                ['estadoRadiDocumentoPrincipal' => CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado')],
+                                ['estadoRadiDocumentoPrincipal' => CgEstados::getCodigoEstado('statusDocsPrincipales', 'procesandoFirma')],
                             ])
                         ->one();
                     }                    
@@ -9447,11 +12292,11 @@ class TransaccionesController extends Controller
                     if(!is_null($model)){
 
                         $modelRadicado = RadiRadicados::findOne(['idRadiRadicado' => $model->idRadiRadicado]);
-
+                        $usuarioresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $modelRadicado->idRadiRadicado]);
                         if(!is_null($modelRadicado)){
 
                             # Si el usuario logueado es el tramitador puede activar o inactivar el documento público
-                            if(Yii::$app->user->identity->id == $modelRadicado->user_idTramitador){
+                            if(!empty($usuarioresponsable)){
 
                                 if ($model->publicoPagina == Yii::$app->params['valuePageText']['Publico']) {
 
@@ -9483,7 +12328,7 @@ class TransaccionesController extends Controller
 
 
                                     /***  Log de Radicados  ***/
-                                    HelperLog::logAddFiling(
+                                    $workflowResponse = HelperLog::logAddFiling(
                                         Yii::$app->user->identity->id, //Id user
                                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                                         $modelRadicado->idRadiRadicado, //Id radicado
@@ -9492,6 +12337,18 @@ class TransaccionesController extends Controller
                                         $model,
                                         array() //No validar estos campos
                                     );
+                                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                                        if(!empty($transaction)){
+                                            $transaction->rollBack();
+                                        }
+                                        Yii::$app->response->statusCode = 200;
+                                        $response = [
+                                            'message' => $workflowResponse['workflow']['message'],
+                                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                            'status'  => Yii::$app->params['statusErrorValidacion']
+                                        ];
+                                        return HelperEncryptAes::encrypt($response, true);
+                                    }
                                     /*** Fin log radicados ***/
             
                                 } else {
@@ -9566,6 +12423,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -9577,16 +12435,24 @@ class TransaccionesController extends Controller
     }
 
     /**
-     *  Transaccion imprimit sticker 
-     *  La acción es para radicados de tipo ENTRADA y PQRSD sin estar en estado finalizado
+     * Transaccion imprimit sticker 
+     * La acción es para radicados de tipo ENTRADA y PQRSD sin estar en estado finalizado
      * @param array   ButtonSelectedData 
-     * 
      * @return array message success 
      */
-    public function actionPrintSticker(){
+    public function actionPrintSticker()
+    {
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
-            
+            if (!file_exists(Yii::getAlias('@webroot') .'/' . Yii::$app->params['routeDownloads'])) {
+                if (!FileHelper::createDirectory(Yii::getAlias('@webroot') .'/' . Yii::$app->params['routeDownloads'], $mode = 0775, $recursive = true)) {
+                    return [
+                        'status' => false,
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'errors' => ['error' => ['Error Directorio']],
+                    ];
+                }
+            }
             $jsonSend = Yii::$app->request->post('jsonSend');
 
             if(!empty($jsonSend)){ 
@@ -9604,10 +12470,13 @@ class TransaccionesController extends Controller
                     ];
                     return HelperEncryptAes::encrypt($response, true);
                 }
-                //*** Fin desencriptación POST ***//               
+                //*** Fin desencriptación POST ***//
+                
+                $modelTransaccion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'printStickers']);
+                $idTransaccion = $modelTransaccion->idCgTransaccionRadicado;
 
                 $modelEtiqueta = CgEtiquetaRadicacion::find()
-                    ->where(['estadoCgEtiquetaRadicacion' => Yii::$app->params['statusTodoText']['Activo']])->all();
+                    ->where(['estadoCgEtiquetaRadicacion' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
                 
                 if(empty($modelEtiqueta)){
                     Yii::$app->response->statusCode = 200;
@@ -9619,10 +12488,23 @@ class TransaccionesController extends Controller
                     return HelperEncryptAes::encrypt($response, true);
                 }
 
+                foreach($request['ButtonSelectedData'] as $key => $radicado){
+                    $workflowValidation = HelperWorkflow::validarPasoNodoByDescripcionTransaccion($radicado['id'], 'Imprimir stickers');
+                    if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowValidation['workflow']['message'],                                   
+                            'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                    
+                }
                 $items = 0;
                 $etiquetasArray = [];
                 foreach($modelEtiqueta as $etiqueta){
-                    if($etiqueta->estadoCgEtiquetaRadicacion == Yii::$app->params['statusTodoText']['Activo']){
+                    if($etiqueta->estadoCgEtiquetaRadicacion == CgEstados::getCodigoEstado('statusTodoText', 'activo')){
                         $etiquetasArray[] = $etiqueta->etiquetaCgEtiquetaRadicacion;
 
                         if( $etiqueta->etiquetaCgEtiquetaRadicacion == 'idTrdDepeUserTramitador'
@@ -9640,33 +12522,35 @@ class TransaccionesController extends Controller
                 }           
 
                 //Imagen del sticker              
-                $sizeX = 465;
-                $sizeY = 128;
+                $sizeX = 575;
+                $sizeY = 199;
+                // $sizeY = 128;
                 $font =  Yii::getAlias('@webroot') . '/fonts/arial.ttf';
-                $fontSize = 20;  //Tamaño de fuente dado en puntos (12pt = 16px)
+                $fontSize = 70;  //Tamaño de fuente dado en puntos (12pt = 16px)
                 $rotation = 0;
 
-                $itemSize = 12;  // Tamaño de espaciado
+                $itemSize = 80;  // Tamaño de espaciado
                 if($items >= 6){
                     $itemSize = 100 / $items;
                     $fontSize = $itemSize * 0.6;
                 }else{
-                    $itemSize = 70 / $items;
-                    $fontSize = $itemSize * 0.6;
+                    $itemSize = 92 / $items;
+                    $fontSize = $itemSize * 0.7;
                 }
-
+                
                 $fontSize = floor($fontSize);
 
                 $stickersArray = []; 
                 foreach($request['ButtonSelectedData'] as $key => $radicado){
                     
                     //Coordenadas de texto en la imagen png
-                    $x = 33;
-                    $y = 19;
+                    $x = 70;
+                    $y = 18;
 
                     $modelRadicado = RadiRadicados::find()
                         ->where(['idRadiRadicado' => $radicado['id']])
                     ->one();
+                    $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $modelRadicado->idRadiRadicado]);
 
                     if($modelRadicado->isRadicado == 0 || $modelRadicado->isRadicado == false) {
                         Yii::$app->response->statusCode = 200;
@@ -9682,123 +12566,115 @@ class TransaccionesController extends Controller
                     $stickersArray[] = ['path' => $path, 'numeroRadicado' => HelperConsecutivo::numeroRadicadoXTipoRadicado($modelRadicado->numeroRadiRadicado, $modelRadicado->idCgTipoRadicado, $modelRadicado->isRadicado)];
 
                     //Imagen
-                    $image = imagecreate($sizeX, $sizeY);
-                 
-                    //Colores del codigo de barras
-                    imagecolorallocate($image, 255, 255, 255);
-                    $black = imagecolorallocate($image, 0, 0, 0);
-                    
-                    if(in_array('rutaLogo', $etiquetasArray)){
-                        //El logo debe ser de 300 x 300px
-                        $logoPath = Yii::getAlias('@webroot') . "/" .'img/'.Yii::$app->params['rutaLogoPrint'];                     
-                        $logo = imagecreatefrompng($logoPath);                       
-                        
-                        $w = 40; //ancho
-                        $h = 150; //alto
-                        
-                        //Crear una nueva imagen de color verdadero
-                        $backgroundLogo = imagecreatetruecolor($w, $h);
+                    $image = imagecreatetruecolor($sizeX, $sizeY);
 
-                        imagecopyresampled($backgroundLogo, $logo, 0, 0, 0, 0, 30, 145, 60, 350);
-                        $white = imagecolorallocate($backgroundLogo, 255, 255, 255);
-                        $negro = imagecolorallocate($backgroundLogo, 0, 0, 0);
-                        imagecolortransparent($backgroundLogo, $negro); 
-                        imagefill($backgroundLogo, 0, 0, $white);
-                        imagecopy($image, $backgroundLogo, 5, 3, 0, 0, $w, $h);                       
-                        
+                    //Colores del codigo de barras
+                    $white = imagecolorallocate($image, 255, 255, 255);
+                    $black = imagecolorallocate($image, 0, 0, 0);
+
+                    imagefill($image, 0, 0, $white);
+
+                    if (in_array('rutaLogo', $etiquetasArray)) {
+                        //El logo debe ser de 300 x 300px
+                        $logoPath = Yii::getAlias('@webroot') . "/" . 'img/' . Yii::$app->params['rutaLogoPrint'];
+                        $logo = imagecreatefrompng($logoPath);
+
+                        // Obtener las dimensiones de la imagen original
+                        $logoWidth = imagesx($logo);
+                        $logoHeight = imagesy($logo);
+
+                        imagecopyresampled($image, $logo, 0, 40, 0, 0, $logoWidth, $logoHeight, $logoWidth, $logoHeight);
                     }
 
-                    // Esta etiqueta fue eliminada
-                    // if(in_array('cliente', $etiquetasArray)){
-                    //     $text = Yii::$app->params['etiquetaCliente'];
-                    //     imagettftext($image, 15, $rotation ,585, 170, $black, $font, $text);
-                    // }
-                    
-                    if(in_array('codigoBarras', $etiquetasArray)){
-                        
-                        $pathBarcode = Yii::getAlias('@webroot') .'/' . Yii::$app->params['routeDownloads'] . '/barcode.png';
+                    if (in_array('codigoBarras', $etiquetasArray)) {
+
+                        $pathBarcode = Yii::getAlias('@webroot') . '/' . Yii::$app->params['routeDownloads'] . '/barcode.png';
 
                         $barcode = new BarcodeGeneratorPNG();
                         // $barcode = $barcode->getBarcode($modelRadicado->numeroRadiRadicado, BarcodeGeneratorSVG::TYPE_CODE_39);
                         /** Se modifica tipo, medidas estandar y color para que se genere corectamente */
-                        $barcode = $barcode->getBarcode($modelRadicado->numeroRadiRadicado, $barcode::TYPE_CODE_128, 2, 30, [1,0,0]);
-                        file_put_contents($pathBarcode  , $barcode);
-                        
-                        $barcodeImage = imagecreatefrompng($pathBarcode);   
-                        imagecopy($image, $barcodeImage, 30, 5, 0, 0, 542, 30);
-                        
-                        $y += 50;
-                    }                    
+                        $barcode = $barcode->getBarcode($modelRadicado->numeroRadiRadicado, $barcode::TYPE_CODE_39, 1, 30);
+                        file_put_contents($pathBarcode, $barcode);
 
-                    if(in_array('numeroRadiRadicado', $etiquetasArray)){
+                        $barcodeImage = imagecreatefrompng($pathBarcode);
+                         // Dimensiones originales
+                        $barcodeWidth = imagesx($barcodeImage);
+                        $barcodeHeight = imagesy($barcodeImage);
 
-                        $text = "Rad N°: ". HelperConsecutivo::numeroRadicadoXTipoRadicado($modelRadicado->numeroRadiRadicado, $modelRadicado->idCgTipoRadicado, $modelRadicado->isRadicado);
+                        // Aumentar en un 30%
+                        $newWidth = (int)($barcodeWidth * 1.60);
+                        $newHeight = (int)($barcodeHeight * 1.60);
+                        // Redimensionar y copiar el código de barras a la imagen final
+                        imagecopyresampled(
+                            $image,             // imagen destino
+                            $barcodeImage,      // imagen fuente
+                            70,                 // destino X
+                            10,                 // destino Y
+                            0, 0,               // origen X, Y
+                            $newWidth,          // ancho destino (20% más grande)
+                            $newHeight,         // alto destino
+                            $barcodeWidth,      // ancho original
+                            $barcodeHeight      // alto original
+                        );
 
-                        if(in_array('fechaRadicacion', $etiquetasArray)){
-                            $text .= " - Fecha rad: ". $modelRadicado->creacionRadiRadicado;
+                        $y += 58;
+                    }
+
+                    if (in_array('numeroRadiRadicado', $etiquetasArray)) {
+                        $text = "Rad N°: " . HelperConsecutivo::numeroRadicadoXTipoRadicado($modelRadicado->numeroRadiRadicado, $modelRadicado->idCgTipoRadicado, $modelRadicado->isRadicado);
+
+                        if (in_array('fechaRadicacion', $etiquetasArray)) {
+                            $text .= " - Fecha rad: " . $modelRadicado->creacionRadiRadicado;
                         }
 
-                        imagettftext($image, '11', $rotation ,floor($x), floor($y), $black, $font, $text);
+                        imagettftext($image, $fontSize, $rotation, floor($x), floor($y), $black, $font, $text);
                         $y += $itemSize;
-                        
-                    } elseif(in_array('fechaRadicacion', $etiquetasArray)){
-                        $text = "Fecha rad: ". $modelRadicado->creacionRadiRadicado;
-                        imagettftext($image, '11', $rotation ,floor($x), floor($y), $black, $font, $text);
+                    } elseif (in_array('fechaRadicacion', $etiquetasArray)) {
+                        $text = "Fecha rad: " . $modelRadicado->creacionRadiRadicado;
+                        imagettftext($image, $fontSize, $rotation, floor($x), floor($y), $black, $font, $text);
                         $y += $itemSize;
                     }
 
-
-                    if(in_array('user_idCreador', $etiquetasArray)){
+                    if (in_array('user_idCreador', $etiquetasArray)) {
                         $modelUserDetalle = UserDetalles::find()
                             ->where(['idUser' => $modelRadicado->user_idCreador])
-                        ->one();                            
+                            ->one();
 
-                        $text = "Usu Radicador: ".$modelUserDetalle->nombreUserDetalles. " ".$modelUserDetalle->apellidoUserDetalles;
-                        
-                        if(in_array('idTrdDepeUserTramitador', $etiquetasArray)){
-                            $text .=  " - Dep: ". $modelRadicado->idTrdDepeUserTramitador0->nombreGdTrdDependencia;  
-                        }
-
-                        if($items > 6){
-                            $text = substr($text, 0, 72).'.';
-                        } else {
-                            $text = substr($text, 0, 64).'.';
-                        }
-
-                        imagettftext($image, floor($fontSize), $rotation ,floor($x), floor($y), $black, $font, $text);
+                        $text = "Usu Radicador: " . $modelUserDetalle->nombreUserDetalles . " " . $modelUserDetalle->apellidoUserDetalles;
+                        imagettftext($image, $fontSize, $rotation, floor($x), floor($y), $black, $font, $text);
                         $y += $itemSize;
+                    }
 
-                    } elseif (in_array('idTrdDepeUserTramitador', $etiquetasArray)){
-                        $text =  "Dep: ". $modelRadicado->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
-
-                        imagettftext($image, floor($fontSize), $rotation ,floor($x), floor($y), $black, $font, $text);                        
+                    if (in_array('idTrdDepeUserTramitador', $etiquetasArray)) {
+                        $text = "Dep: " . $userresponsable->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
+                        imagettftext($image, $fontSize, $rotation, floor($x), floor($y), $black, $font, $text);
                         $y += $itemSize;
                     }
 
 
-                    if(in_array('descripcionAnexos', $etiquetasArray)){
-                        $text = "Descripción Anexos: ".$modelRadicado->descripcionAnexoRadiRadicado;
-                        imagettftext($image, floor($fontSize), $rotation ,floor($x), floor($y), $black, $font, $text);
+                    if (in_array('descripcionAnexos', $etiquetasArray)) {
+                        $text = "Descripción Anexos: " . $modelRadicado->descripcionAnexoRadiRadicado;
+                        imagettftext($image, $fontSize, $rotation, floor($x), floor($y), $black, $font, $text);
                         $y += $itemSize;
                     }
 
                     //Determinar si es cliente o usuario
                     $modelRemitente = RadiRemitentes::find()
                         ->where(['idRadiRadicado' => $radicado['id']])
-                    ->one();
+                        ->one();
 
-                    if($modelRemitente->idTipoPersona == Yii::$app->params['tipoPersonaText']['funcionario']){
+                    if ($modelRemitente->idTipoPersona == Yii::$app->params['tipoPersonaText']['funcionario']) {
 
                         $modelUser = User::find()
                             ->where(['id' => $modelRemitente->idRadiPersona])
-                        ->one();
+                            ->one();
 
                         $dependenciaModel = GdTrdDependencias::find()
                             ->where(['idGdTrdDependencia' => $modelUser->idGdTrdDependencia])
-                        ->one();
+                            ->one();
 
                         # Datos del funcionario
-                        $nombreRemitente = $modelUser->userDetalles->nombreUserDetalles.' '.$modelUser->userDetalles->apellidoUserDetalles;
+                        $nombreRemitente = $modelUser->userDetalles->nombreUserDetalles . ' ' . $modelUser->userDetalles->apellidoUserDetalles;
 
                         $direccionRemitente = $dependenciaModel->nombreGdTrdDependencia;
 
@@ -9806,57 +12682,90 @@ class TransaccionesController extends Controller
 
                         $modelCliente = Clientes::find()
                             ->where(['idCliente' => $modelRemitente->idRadiPersona])
-                        ->one();
+                            ->one();
+
+                        // Valida valores de nombre completo para no poner espacios de mas en el stiker
+                        $firstName = '';
+                        $secondName = '';
+                        $lastName = '';
+                        $sureName = '';
+
+                        if (!empty($modelCliente->nombreCliente)) {
+                            $firstName = trim($modelCliente->nombreCliente);
+                        }
+                        if (!empty($modelCliente->segundoNombreCliente)) {
+                            $secondName = trim($modelCliente->segundoNombreCliente);
+                        }
+                        if (!empty($modelCliente->primerApellidoCliente)) {
+                            $lastName = trim($modelCliente->primerApellidoCliente);
+                        }
+                        if (!empty($modelCliente->segundoApellidoCliente)) {
+                            $sureName = trim($modelCliente->segundoApellidoCliente);
+                        }
+
+                        $names = array_filter([$firstName, $secondName, $lastName, $sureName]);
 
                         #Datos del cliente
-                        $nombreRemitente = $modelCliente->nombreCliente;
+                        $nombreRemitente = implode('  ', $names);
+                        // $nombreRemitente = $modelCliente->nombreCliente;
                         $direccionRemitente = $modelCliente->direccionCliente;
-                        
+
                     }
 
-                    if(in_array('nombreCliente', $etiquetasArray)){
-                        $text = "Remitente: ".$nombreRemitente;
-                        imagettftext($image, floor($fontSize), $rotation ,floor($x), floor($y-2), $black, $font, $text);
+                    if (in_array('nombreCliente', $etiquetasArray)) {
+                        $text = "Remitente: " . $nombreRemitente;
+                        imagettftext($image, $fontSize, $rotation, floor($x), floor($y - 2), $black, $font, $text);
                         $y += $itemSize;
+                    }
 
-                    }/* else if(in_array('direccionCliente', $etiquetasArray)){
-                        $text = "Rem/dest Dirección: $direccionRemitente ";
-                        imagettftext($image, $fontSize, $rotation ,$x, $y, $black, $font, $text);
-                        $y += $itemSize;
-                    } */
-
-                    if(in_array('direccionCliente', $etiquetasArray)){
+                    if (in_array('direccionCliente', $etiquetasArray)) {
                         $text = "Dir. Remi: $direccionRemitente ";
-                        imagettftext($image, floor($fontSize), $rotation ,floor($x), floor($y), $black, $font, $text);
+                        imagettftext($image, $fontSize, $rotation, floor($x), floor($y), $black, $font, $text);
                         $y += $itemSize;
-                    } 
-                   
+                    }
 
-                    if(in_array('asuntoRadiRadicado', $etiquetasArray)){
-                        $text = substr( "Asunto: $modelRadicado->asuntoRadiRadicado", 0, 68);
-                        imagettftext($image, floor($fontSize), $rotation ,floor($x), floor($y), $black, $font, $text);
+
+                    if (in_array('asuntoRadiRadicado', $etiquetasArray)) {
+                        $text = substr("Asunto: $modelRadicado->asuntoRadiRadicado", 0, 68);
+                        imagettftext($image, $fontSize, $rotation, floor($x), floor($y), $black, $font, $text);
                         $y += $itemSize;
-                    }                                      
-                    
-                    // $text = substr( "Dirección: Alcaldia Municipal de Sesquile", 0, 68);
-                    // imagettftext($image, '8', $rotation ,floor($x), floor($y), $black, $font, $text);
-                    // $y += $itemSize;
+                    }
 
-                    if(!imagepng($image, $path)){
+                    $text = substr("Dirección: Carrera 10 #24 - 55 Tlf: (57) 601 3415566", 0, 68);
+                    imagettftext($image, $fontSize, $rotation, floor($x), floor($y), $black, $font, $text);
+                    $y += $itemSize;
+
+                    if (!imagepng($image, $path)) {
                         Yii::$app->response->statusCode = 200;
                         $response = [
-                            'message' => Yii::t('app','errorValidacion'),                                   
-                            'data' => ['error' => [ Yii::t('app','filecanNotBeDownloaded')]],
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => ['error' => [Yii::t('app', 'filecanNotBeDownloaded')]],
                             'status' => Yii::$app->params['statusErrorValidacion'],
                         ];
-                        return HelperEncryptAes::encrypt($response, true);                        
+                        return HelperEncryptAes::encrypt($response, true);
                     }
-                    
+
+                    imagedestroy($image); // Liberar memoria
+
+                    // Convertir a 300 DPI con Imagick antes de codificar
+                    if (extension_loaded('imagick')) {
+
+                        try {
+                            $imagick = new \Imagick($path);
+                            $imagick->setImageResolution(80, 80);
+                            $imagick->resampleImage(80, 80, \Imagick::FILTER_UNDEFINED, 1);
+                            $imagick->writeImage($path); // Sobrescribe la imagen con el nuevo DPI
+                            $imagick->clear();
+                            $imagick->destroy();
+                        } catch (\Exception $e) {
+                            Yii::warning('Error ajustando DPI: ' . $e->getMessage(), 'imagick');
+                        }
+                    }
+
                     //Eliminar imagen del codigo de barras
                     if(isset($pathBarcode) && $pathBarcode=!null){                        
                         unlink(Yii::getAlias('@webroot') .'/' . Yii::$app->params['routeDownloads'] . '/barcode.png');
                     }
-                   
                 }
 
                 $arrayArchivos = [];
@@ -9886,6 +12795,45 @@ class TransaccionesController extends Controller
                             array() //No validar estos campos
                         );
                         /***    Fin log Auditoria   ***/
+
+                        /***  Log de Radicados  ***/
+                        $workflowResponse = HelperLog::logAddFiling(
+                            Yii::$app->user->identity->id, //Id user
+                            Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                            $modelRadicado->idRadiRadicado, //Id radicado
+                            $idTransaccion,
+                            'Imprimir Sticker', //observación
+                            [],
+                            array() //No validar estos campos
+                        );
+                         if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                            if(!empty($transaction)){
+                                $transaction->rollBack();
+                            }
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => $workflowResponse['workflow']['message'],
+                                'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                'status'  => Yii::$app->params['statusErrorValidacion']
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+                        /*** Fin log radicados ***/
+                        $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'printStickers']);
+                        $idTransacion = $modelTransacion->idCgTransaccionRadicado;
+
+                        $observacion = Yii::$app->params['eventosLogText']['printSticker'].' '.$sticker['numeroRadicado'];
+                        /***    Log de Radicados  ***/
+                        HelperLog::logAddFiling(
+                            Yii::$app->user->identity->id, //Id user
+                            Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                            $modelRadicado->idRadiRadicado, //Id radicado
+                            $idTransacion,
+                            $observacion, //texto para almacenar en el evento
+                            $modelRadicado,
+                            array() //No validar estos campos
+                        );
+                        /***  Fin  Log de Radicados  ***/
                     }else{
                         Yii::$app->response->statusCode = 200;
                         $response = [
@@ -9931,6 +12879,7 @@ class TransaccionesController extends Controller
             }
 
         }else{
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -9944,9 +12893,18 @@ class TransaccionesController extends Controller
     /**
      * Transacción para imprimir la etiqueta externa
      */
-    public function actionPrintExternalSticker() {
+    public function actionPrintExternalSticker()
+    {
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
-
+            if (!file_exists(Yii::getAlias('@webroot') .'/' . Yii::$app->params['routeDownloads'])) {
+                if (!FileHelper::createDirectory(Yii::getAlias('@webroot') .'/' . Yii::$app->params['routeDownloads'], $mode = 0775, $recursive = true)) {
+                    return [
+                        'status' => false,
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'errors' => ['error' => ['Error Directorio']],
+                    ];
+                }
+            }
             $jsonSend = Yii::$app->request->post('jsonSend');
 
             if(!empty($jsonSend)) {
@@ -9967,7 +12925,7 @@ class TransaccionesController extends Controller
                 //*** Fin desencriptación POST ***//
 
                 $modelEtiqueta = CgEtiquetaRadicacion::find()
-                    ->where(['estadoCgEtiquetaRadicacion' => Yii::$app->params['statusTodoText']['Activo']])->all();
+                    ->where(['estadoCgEtiquetaRadicacion' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
                 
                 if(empty($modelEtiqueta)) {
                     Yii::$app->response->statusCode = 200;
@@ -9982,7 +12940,7 @@ class TransaccionesController extends Controller
                 $items = 0;
                 $etiquetasArray = [];
                 foreach($modelEtiqueta as $etiqueta) {
-                    if($etiqueta->estadoCgEtiquetaRadicacion == Yii::$app->params['statusTodoText']['Activo']) {
+                    if($etiqueta->estadoCgEtiquetaRadicacion == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
                         $etiquetasArray[] = $etiqueta->etiquetaCgEtiquetaRadicacion;
 
                         if( $etiqueta->etiquetaCgEtiquetaRadicacion == 'idTrdDepeUserTramitador'
@@ -10033,17 +12991,14 @@ class TransaccionesController extends Controller
 
                 if($modelRadicado->isRadicado === 0 || $modelRadicado->isRadicado === false) {
                     $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $modelRadicado->idTrdDepeUserCreador]);
-                    $modelCgNumeroRadicado = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => Yii::$app->params['statusTodoText']['Activo']]);
+                    $modelCgNumeroRadicado = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
                     $generateNumberFiling = RadicadosController::generateNumberFiling($modelRadicado->idCgTipoRadicado, $modelCgNumeroRadicado, $gdTrdDependencias, true);
                     
                     /** 
                     * Se busca la dependencia y usuario actual del radicado padre para asignar esos mismos valores 
                     * en el usuario y depedendecia tramitadora del radicado nuevo que se esta generando
                     **/
-                    $modelRadicado->user_idTramitador = $modelRadicado->user_idTramitador;
-                    $modelRadicado->idTrdDepeUserTramitador = $modelRadicado->idTrdDepeUserTramitador;
-
-                    $modelRadicado->isRadicado = 1;
+                    $modelRadicado->isRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                     $modelRadicado->numeroRadiRadicado = $generateNumberFiling['numeroRadiRadicado'];
                     $modelRadicado->creacionRadiRadicado = date("Y-m-d H:i:s");
                     
@@ -10065,14 +13020,13 @@ class TransaccionesController extends Controller
                         ];
                         return HelperEncryptAes::encrypt($response, true);
                     }
-
                     $modelTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'signingProcess']);
                     $idTransacion = $modelTransacion->idCgTransaccionRadicado;
 
                     $observacion = Yii::$app->params['eventosLogTextRadicado']['procesoFirmaFisicaDescargaEtiqueta'].' '.$modelRadicado->numeroRadiRadicado;
 
                     /***    Log de Radicados  ***/
-                    HelperLog::logAddFiling(
+                    $workflowResponse = HelperLog::logAddFiling(
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $idRadiRadicadoRequest, //Id radicado
@@ -10081,6 +13035,18 @@ class TransaccionesController extends Controller
                         $modelRadicado,
                         array() //No validar estos campos
                     );
+                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     /***  Fin  Log de Radicados  ***/
 
                     $modelUseEnd = $modelRadicado;
@@ -10092,16 +13058,14 @@ class TransaccionesController extends Controller
                     if($modelRadicadoHijo) {
                         if($modelRadicadoHijo->isRadicado === 0 || $modelRadicadoHijo->isRadicado === false) {
                             $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $modelRadicadoHijo->idTrdDepeUserCreador]);
-                            $modelCgNumeroRadicado = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => Yii::$app->params['statusTodoText']['Activo']]);
+                            $modelCgNumeroRadicado = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
                             $generateNumberFiling = RadicadosController::generateNumberFiling($modelRadicadoHijo->idCgTipoRadicado, $modelCgNumeroRadicado, $gdTrdDependencias, true);
                             
                             /** 
                              * Se busca la dependencia y usuario actual del radicado padre para asignar esos mismos valores 
                              * en el usuario y depedendecia tramitadora del radicado nuevo que se esta generando
-                             **/
-                            $modelRadicadoHijo->user_idTramitador = $modelRadicadoHijo->user_idTramitador;
-                            $modelRadicadoHijo->idTrdDepeUserTramitador = $modelRadicadoHijo->idTrdDepeUserTramitador;                            
-                            $modelRadicadoHijo->isRadicado = 1;
+                             **/                           
+                            $modelRadicadoHijo->isRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                             $modelRadicadoHijo->numeroRadiRadicado = $generateNumberFiling['numeroRadiRadicado'];
                             $modelRadicadoHijo->creacionRadiRadicado = date("Y-m-d H:i:s");
 
@@ -10130,7 +13094,7 @@ class TransaccionesController extends Controller
                             $observacion = Yii::$app->params['eventosLogTextRadicado']['procesoFirmaFisicaDescargaEtiqueta'].' '.$modelRadicadoHijo->numeroRadiRadicado;
 
                             /***    Log de Radicados  ***/
-                            HelperLog::logAddFiling(
+                            $workflowResponse = HelperLog::logAddFiling(
                                 Yii::$app->user->identity->id, //Id user
                                 Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                                 $idRadiRadicadoRequest, //Id radicado
@@ -10139,6 +13103,18 @@ class TransaccionesController extends Controller
                                 $modelRadicado,
                                 array() //No validar estos campos
                             );
+                             if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                    'status'  => Yii::$app->params['statusErrorValidacion']
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
                             /***  Fin  Log de Radicados  ***/
                         }
 
@@ -10372,6 +13348,7 @@ class TransaccionesController extends Controller
             }
 
         } else {
+            self::FunctionLogUsers();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => Yii::t('app', 'accessDenied')[1],
@@ -10382,18 +13359,582 @@ class TransaccionesController extends Controller
         }
     }
 
+    /**
+     * Transacción para el proceso de no requiere respuesta
+     */
+    public function actionNoResponseRequired()
+    {
+
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+            
+            $jsonSend = Yii::$app->request->post('jsonSend');
+            if(!empty($jsonSend)){ 
+
+                //*** Inicio desencriptación POST ***//
+                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+                } else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                //*** Fin desencriptación POST ***//    
+                
+                // Crea el expediente por defecto de no requiere respuesta e incluye los radicados en el expediente
+                $expediente = ExpedientesController::fileNotRequireResponse($request['ButtonSelectedData']);
+
+                $useDeSalida = User::findOne(['username' => Yii::$app->params['userNameDeSalida']]);
+                if ($useDeSalida != null) {
+
+                    $observacion = 'No requiere respuesta';
+                    $dataResponse = []; // Data para retornar al frontend
+                    $radicadosFinalizados = []; // Radicados a enviar al frontend como mensaje
+
+                    $transaction = Yii::$app->db->beginTransaction();
+
+                    // Consulta de transaccion
+                    $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'finalizeFiling']);
+                    $radicadosFinalizadosHijos = array();
+                    
+                    foreach($request['ButtonSelectedData'] as $radicado){
+
+                        //Obtener radicado
+                        $idRadicado = $radicado['id'];
+                        $modelRadicado = self::findRadiRadicadosModel($idRadicado);
+                        $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $modelRadicado->idRadiRadicado]);
+                        $modelRadicado->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'finalizado');
+                        $modelRadicado->user_idTramitadorOld = $userresponsable->idUsersRadiResponsables;
+
+                        RadiResponsables::deleteAll(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
+
+                        $newResponsable = new RadiResponsables;
+                        $newResponsable->idRadiRadicado = $modelRadicado->idRadiRadicado;
+                        $newResponsable->idUsersRadiResponsables = $useDeSalida->id;
+                        $newResponsable->idDepeRadiResponsables = $useDeSalida->idGdTrdDependencia;
+
+                        if (!$newResponsable->save()) {
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => $newResponsable->getErrors(),
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+
+                        if ($modelRadicado->save()) {
+
+                            // Consulta los radicados hijos para finalizarlos tambien
+                            $radicadosHijos = RadiRadicados::findAll(['idRadiRadicadoPadre' => $modelRadicado->idRadiRadicado]);                            
+                            $radicadosFinalizadosHijos[] = $radicadosHijos;
+
+                            // Agrega los números de radicados en un array
+                            $radicadosFinalizados[] = $modelRadicado->numeroRadiRadicado; 
+
+                            $wfWorkflowRadicado = WfWorkflowRadicado::findOne(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
+                            if($wfWorkflowRadicado){
+                                /***    Log de Radicados  ***/
+                                $workflowResponse = HelperLog::logAddFiling(
+                                    Yii::$app->user->identity->id, //Id user
+                                    Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                    $modelRadicado->idRadiRadicado, //Id radicado
+                                    $idTransacion->idCgTransaccionRadicado,
+                                    $observacion, //observación 
+                                    $modelRadicado,
+                                    array() //No validar estos campos
+                                );
+                                if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                                    if(!empty($transaction)){
+                                        $transaction->rollBack();
+                                    }
+                                    Yii::$app->response->statusCode = 200;
+                                    $response = [
+                                        'message' => $workflowResponse['workflow']['message'],
+                                        'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                        'status'  => Yii::$app->params['statusErrorValidacion']
+                                    ];
+                                    return HelperEncryptAes::encrypt($response, true);
+                                }
+                            }
+                            /***    Log de Auditoria  ***/
+                            HelperLog::logAdd(
+                                false, //type
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->username, //username
+                                Yii::$app->controller->route, //Modulo
+                                Yii::$app->params['eventosLogText']['FinalizeFile'] . " N°. ".$modelRadicado->numeroRadiRadicado." por el motivo de: ".$observacion.", con el estado ". Yii::$app->params['statusTodoNumber'][$modelRadicado->estadoRadiRadicado].", en la tabla radiRadicados", //texto para almacenar en el evento
+                                [],
+                                [], //Data
+                                array() //No validar estos campos
+                            ); 
+                        }
+
+                        // Se retorna la información al initial List "Data actualizada"
+                        $dataResponse[] = array(
+                            'id' => $idRadicado,
+                            'statusText' => $idTransacion->titleCgTransaccionRadicado . ' - ' .  Yii::t('app', 'statusTodoNumber')[$modelRadicado->estadoRadiRadicado],               
+                            'status' => $modelRadicado->estadoRadiRadicado,
+                            'idInitialList' => $radicado['idInitialList'] * 1
+                        );
+                    }
+
+                    // Va a recorre cada uno de los radicados hijos para cambiar el estado a finalizaco
+                    if($radicadosFinalizadosHijos[0]){
+
+                        foreach($radicadosFinalizadosHijos[0] as $radicadoHijo){
+                            //Cambiar estado
+                            $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $radicadoHijo->idRadiRadicado]);
+
+                            $radicadoHijo->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'finalizado');
+                            $radicadoHijo->user_idTramitadorOld = $userresponsable->idUsersRadiResponsables;
+
+                            RadiResponsables::deleteAll(['idRadiRadicado' => $radicadoHijo->idRadiRadicado]);
+
+                            $newResponsable = new RadiResponsables;
+                            $newResponsable->idRadiRadicado = $radicadoHijo->idRadiRadicado;
+                            $newResponsable->idUsersRadiResponsables = $useDeSalida->id;
+                            $newResponsable->idDepeRadiResponsables = $useDeSalida->idGdTrdDependencia;
+
+                            if (!$newResponsable->save()) {
+                                $transaction->rollBack();
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => $newResponsable->getErrors(),
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+
+                            $radicadoHijo->save();
+                            $userresponsable->save();
+
+                            /***    Log de Radicados  ***/
+                            $workflowResponse = HelperLog::logAddFiling(
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                $radicadoHijo->idRadiRadicado, //Id radicado
+                                $idTransacion->idCgTransaccionRadicado,
+                                $observacion, //observación 
+                                $radicadoHijo,
+                                array() //No validar estos campos
+                            );
+                             if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                                if(!empty($transaction)){
+                                    $transaction->rollBack();
+                                }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                    'status'  => Yii::$app->params['statusErrorValidacion']
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+                            /***    Fin log Radicados   ***/  
+                        }
+                    }
+
+                    $transaction->commit();
+
+                    return $expediente;
+
+                } else {
+                    /** No existe usuario dsalida */
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => ['error' => [Yii::t('app', 'notUserDeSalida')]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+        } else {
+            self::FunctionLogUsers();
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    /**
+     * Transacción para el proceso de traslado por competencia
+     */
+    public function actionTrasladoCompetencia()
+    {
+
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+
+            $jsonSend = Yii::$app->request->post('jsonSend');
+            if (!empty($jsonSend)) {
+
+                //*** Inicio desencriptación POST ***//
+                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+                } else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                //*** Fin desencriptación POST ***//    
+
+                // Crea el expediente por defecto de no requiere respuesta e incluye los radicados en el expediente
+                $expediente = ExpedientesController::fileTrasladoxCompetencia($request['ButtonSelectedData']);
+
+                $useDeSalida = User::findOne(['username' => Yii::$app->params['userNameDeSalida']]);
+                if ($useDeSalida != null) {
+
+                    $observacion = 'Traslado por Competencia';
+                    $dataResponse = []; // Data para retornar al frontend
+                    $radicadosFinalizados = []; // Radicados a enviar al frontend como mensaje
+
+                    // Consulta de transaccion
+                    $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'trasladoCompetencia']);
+                    $radicadosFinalizadosHijos = array();
+
+                    // Consulta de transaccion
+                    $idTransacionFinalizacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'finalizeFiling']);
+                    $observacionFinalizacion = 'Se finaliza el radicado, Se traslado por competencia';
+                    $radicadosTransacionFinalizadosHijos = array();
+
+                    foreach ($request['ButtonSelectedData'] as $radicado) {
+
+                        //Obtener radicado
+                        $idRadicado = $radicado['id'];
+                        $modelRadicado = self::findRadiRadicadosModel($idRadicado);
+                        $numeroRadiRadicado = $modelRadicado->numeroRadiRadicado;
+                        $userresponsable = RadiResponsables::findOne(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
+                        $modelRadicado->user_idTramitadorOld = $userresponsable->idUsersRadiResponsables;
+
+                        if ($modelRadicado->save()) {
+                            
+                            // =======================
+                            // 1) Adjuntos (documentos + principales)
+                            // =======================
+                            $arrayDocumentos = [];
+                            $adjuntosSet = []; 
+
+                            $modelDocumentos = RadiDocumentos::find()
+                                ->select(['rutaRadiDocumento', 'nombreRadiDocumento'])
+                                ->where(['idRadiRadicado' => $idRadicado])
+                                ->asArray()
+                                ->all();
+
+                            foreach ($modelDocumentos as $doc) {
+                                $ruta = $doc['rutaRadiDocumento'] ?? '';
+                                $nombre = $doc['nombreRadiDocumento'] ?? '';
+
+                                if ($ruta === '' || $nombre === '') {
+                                    continue;
+                                }
+
+                                $path = rtrim($ruta, "/\\") . DIRECTORY_SEPARATOR . $nombre;
+
+                                if (is_file($path) && !isset($adjuntosSet[$path])) {
+                                    $arrayDocumentos[] = $path;
+                                    $adjuntosSet[$path] = true;
+                                }
+                            }
+
+                            $modelDocumentosPrincipales = RadiDocumentosPrincipales::find()
+                                ->select(['rutaRadiDocumentoPrincipal'])
+                                ->where(['idRadiRadicado' => $idRadicado])
+                                ->orderBy(['idradiDocumentoPrincipal' => SORT_DESC])
+                                ->asArray()
+                                ->all();
+
+                            foreach ($modelDocumentosPrincipales as $docP) {
+                                $path = $docP['rutaRadiDocumentoPrincipal'] ?? '';
+                                if ($path === '') {
+                                    continue;
+                                }
+
+                                
+                                if (is_file($path) && !isset($adjuntosSet[$path])) {
+                                    $arrayDocumentos[] = $path;
+                                    $adjuntosSet[$path] = true;
+                                }
+                            }
+
+                            // =======================
+                            // 2) Resolver remitente y correo
+                            // =======================
+                            $senderName = null;
+                            $emailCiudadano = null;
+
+                            $modelSender = RadiRemitentes::findOne(['idRadiRadicado' => $idRadicado]);
+
+                            if ($modelSender) {
+                                $esFuncionario = (
+                                    isset(Yii::$app->params['tipoPersonaText']['funcionario']) &&
+                                    $modelSender->idTipoPersona == Yii::$app->params['tipoPersonaText']['funcionario']
+                                );
+
+                                if (!$esFuncionario) {
+                                    $modelCustomer = Clientes::findOne(['idCliente' => $modelSender->idRadiPersona]);
+                                    if ($modelCustomer) {
+                                        $senderName = $modelCustomer->nombreCliente ?? null;
+                                        $emailCiudadano = $modelCustomer->correoElectronicoCliente ?? null;
+                                    }
+                                } else {
+                                    $modelUserSender = User::findOne(['id' => $modelSender->idRadiPersona]);
+                                    if ($modelUserSender) {
+                                        $nombre = $modelUserSender->userDetalles->nombreUserDetalles ?? '';
+                                        $apellido = $modelUserSender->userDetalles->apellidoUserDetalles ?? '';
+                                        $senderName = trim($nombre . ' ' . $apellido) ?: null;
+                                        $emailCiudadano = $modelUserSender->email ?? null;
+                                    }
+                                }
+                            }
+
+                            // Validación mínima para evitar reventar el envío
+                            if (empty($emailCiudadano)) {
+
+                            } else {
+
+                                // =======================
+                                // 3) Armar correo
+                                // =======================
+                                $headMailText = Yii::t('app', 'headMailTextTransferCompetence');
+
+                                // Si no hay nombre, usa fallback
+                                if (empty($senderName)) {
+                                    $senderName = 'Ciudadano';
+                                }
+
+                                $textBody = Yii::t('app', 'textBodyTrasladoCompetencia', [
+                                    'nombreEntidad'   => $request['data']['nombreTraslado'] ?? '',
+                                    'ciudadEntidad'   => $ciudadEntidad ?? 'Ciudad',
+                                    'correoCiudadano' => $emailCiudadano,
+                                    'nombreCiudadano' => $senderName,
+                                    'numeroRadicado'  => $numeroRadiRadicado,
+                                ]);
+
+                                $bodyMail = 'radicacion-html';
+                                $subject  = 'headMailTextTransferCompetence';
+
+                                $dataBase64Params = str_replace(['/', '+'], ['_', '-'], base64_encode((string)$modelRadicado->idRadiRadicado));
+
+                                $to = [];
+                                $to[] = $emailCiudadano;
+
+                                $correoTraslado = $request['data']['correoElectronicoTraslado'] ?? null;
+                                if (!empty($correoTraslado)) {
+                                    $to[] = $correoTraslado;
+                                }
+
+                                // =======================
+                                // 4) Enviar
+                                // =======================
+                                $envioCorreo = CorreoController::envioAdjuntos(
+                                    $to,
+                                    $headMailText,
+                                    $textBody,
+                                    $bodyMail,
+                                    $arrayDocumentos,
+                                    $dataBase64Params,
+                                    $subject,
+                                    'buttonLinkRadicado',
+                                    false
+                                );
+
+                                if (!empty($envioCorreo['status'])) {
+                                    $observacion .= ' Entidad: ' . ($request['data']['nombreTraslado'] ?? '') .
+                                        ' - correo: ' . ($correoTraslado ?? '') .
+                                        ', con copia al ciudadano: ' . $senderName . ' - correo: ' . $emailCiudadano;
+                                        
+                                } else {
+                                    Yii::$app->response->statusCode = 200;
+                                    $response = [
+                                        'message' => Yii::t('app', 'errorNotificacion'),
+                                        'data' => ['error' => json_encode($envioCorreo)],
+                                        'status' => Yii::$app->params['statusErrorValidacion'],
+                                    ];
+                                    return HelperEncryptAes::encrypt($response, true);      
+                                }
+                            }
+                                
+                            // Consulta los radicados hijos para finalizarlos tambien
+                            $radicadosHijos = RadiRadicados::findAll(['idRadiRadicadoPadre' => $modelRadicado->idRadiRadicado]);
+                            $radicadosFinalizadosHijos[] = $radicadosHijos;
+
+                            // Agrega los números de radicados en un array
+                            $radicadosFinalizados[] = $modelRadicado->numeroRadiRadicado;
+
+                            //guardar el traslado por competencia
+                            $trasladoCompetencia = new CgTrasladoCompetencia();
+                            $trasladoCompetencia->idRadiRadicado = $idRadicado;
+                            $trasladoCompetencia->nombreTrasladoCompetencia = $request['data']['nombreTraslado'];
+                            $trasladoCompetencia->correoTrasladoCompetencia = $request['data']['correoElectronicoTraslado'];
+                            //$trasladoCompetencia->idCgEntidadesTrasladoRadicado = $request['data']['idCgEntidadesTrasladoRadicado'];
+                            $trasladoCompetencia->save();
+
+                            $wfWorkflowRadicado = WfWorkflowRadicado::findOne(['idRadiRadicado' => $modelRadicado->idRadiRadicado]);
+
+                            /***    Log de Radicados Traslado  ***/
+                            $workflowResponse = HelperLog::logAddFiling(
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                $modelRadicado->idRadiRadicado, //Id radicado
+                                $idTransacion->idCgTransaccionRadicado,
+                                $observacion, //observación 
+                                $modelRadicado,
+                                array() //No validar estos campos
+                            );
+                            if (is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true) {
+                                if (!empty($transaction)) {
+                                    $transaction->rollBack();
+                                }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                    'status'  => Yii::$app->params['statusErrorValidacion']
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+
+                            /***    Log de Auditoria  ***/
+                            HelperLog::logAdd(
+                                false, //type
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->username, //username
+                                Yii::$app->controller->route, //Modulo
+                                Yii::$app->params['eventosLogText']['FinalizeFile'] . " N°. " . $modelRadicado->numeroRadiRadicado . " por el motivo de: " . $observacion . ", con el estado " . Yii::$app->params['statusTodoNumber'][$modelRadicado->estadoRadiRadicado] . ", en la tabla radiRadicados", //texto para almacenar en el evento
+                                [],
+                                [], //Data
+                                array() //No validar estos campos
+                            );
+
+                        }
+
+                        // Se retorna la información al initial List "Data actualizada"
+                        $dataResponse[] = array(
+                            'id' => $idRadicado,
+                            'statusText' => $idTransacion->titleCgTransaccionRadicado . ' - ' .  Yii::t('app', 'statusTodoNumber')[$modelRadicado->estadoRadiRadicado],
+                            'status' => $modelRadicado->estadoRadiRadicado,
+                            'idInitialList' => $radicado['idInitialList'] * 1
+                        );
+                    }
+
+                    // Va a recorre cada uno de los radicados hijos para cambiar el estado a respuesta parcial
+                    if ($radicadosFinalizadosHijos[0]) {
+
+                        foreach ($radicadosFinalizadosHijos[0] as $radicadoHijo) {
+                            //Cambiar estado
+                            $userresponsable = RadiResponsables::findOne(['idRadiRadicado' => $radicadoHijo->idRadiRadicado]);
+
+                            $radicadoHijo->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'finalizado');
+                            $radicadoHijo->user_idTramitadorOld = $userresponsable->idUsersRadiResponsables;
+
+                            RadiResponsables::deleteAll(['idRadiRadicado' => $radicadoHijo->idRadiRadicado]);
+
+                            // Nuevo tramitador: usuario dsalida
+                            $newResponsable = new RadiResponsables;
+                            $newResponsable->idRadiRadicado = $radicadoHijo->idRadiRadicado;
+                            $newResponsable->idUsersRadiResponsables = $useDeSalida->id;
+                            $newResponsable->idDepeRadiResponsables = $useDeSalida->idGdTrdDependencia;
+                            $newResponsable->save();
+
+                            $radicadoHijo->save();
+
+                            /***    Log de Radicados  ***/
+                            $workflowResponse = HelperLog::logAddFiling(
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                $radicadoHijo->idRadiRadicado, //Id radicado
+                                $idTransacion->idCgTransaccionRadicado,
+                                $observacion, //observación 
+                                $radicadoHijo,
+                                array() //No validar estos campos
+                            );
+                            if (is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true) {
+                                if (!empty($transaction)) {
+                                    $transaction->rollBack();
+                                }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                    'status'  => Yii::$app->params['statusErrorValidacion']
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+                            /***    Fin log Radicados   ***/
+                            
+                        }
+                    }
+
+                    return $expediente;
+                } else {
+                    /** No existe usuario dsalida */
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => ['error' => [Yii::t('app', 'notUserDeSalida')]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+        } else {
+            self::FunctionLogUsers();
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
 
     /**
      * Funcion que obtiene el modelo del log para la data actual y anterior.
      * @param $model [Modelo de la tabla]
      * @return $dataLog [String] [Información del modelo]
      **/
-    protected function dataLog($model){
+    protected function dataLog($model, $changeUserIdTramitador)
+    {
 
         if(!is_null($model)){
            
             # Valores del modelo se utiliza para el log
             $labelModel = $model->attributeLabels();
+            $usuarioInfoTramitador = RadiResponsables::findOne(['idRadiRadicado'=> $model->idRadiRadicado, 'idUsersRadiResponsables' => $changeUserIdTramitador]);
             $dataLog = '';
 
             foreach ($model as $key => $value) {
@@ -10412,10 +13953,10 @@ class TransaccionesController extends Controller
                         $dataLog .= $labelModel[$key].': '.$model->idTrdDepeUserCreador0->nombreGdTrdDependencia.', ';
                     break; 
                     case 'user_idTramitador':                                        
-                        $dataLog .= $labelModel[$key].': '.$model->userIdTramitador->userDetalles->nombreUserDetalles." ".$model->userIdTramitador->userDetalles->apellidoUserDetalles.', ';
+                        $dataLog .= $labelModel[$key].': '.$usuarioInfoTramitador->userIdTramitador->userDetalles->nombreUserDetalles.' '.$usuarioInfoTramitador->userIdTramitador->userDetalles->apellidoUserDetalles.', ';
                     break; 
                     case 'idTrdDepeUserTramitador':                                        
-                        $dataLog .= $labelModel[$key].': '.$model->idTrdDepeUserTramitador0->nombreGdTrdDependencia.', ';
+                        $dataLog .= $labelModel[$key].': '.$usuarioInfoTramitador->idTrdDepeUserTramitador0->nombreGdTrdDependencia.', ';
                     break; 
                     case 'user_idTramitadorOld':                                        
                         $dataLog .= $labelModel[$key].': '.$model->userIdTramitadorOld->userDetalles->nombreUserDetalles." ".$model->userIdTramitadorOld->userDetalles->apellidoUserDetalles.', ';
@@ -10446,35 +13987,30 @@ class TransaccionesController extends Controller
     protected function findRadiRadicadosHijosModel($id)
     {
         //$modelsRadicados = [];
-
-        if (($model = RadiRadicados::findOne($id)) !== null) {
-    
-            //$modelsRadicados[] = $model;
-
+        $model = RadiRadicados::find()->where(['idRadiRadicado' => $id])->one();
+        if (!empty($model)) {
+            
+            $modeluserR = RadiResponsables::find()->where(['idRadiRadicado'=> $model->idRadiRadicado])->one();
+            //$modeluserR = RadiResponsables::findOne(['idRadiRadicado'=> $model->idRadiRadicado]);
             if($model->idRadiRadicadoPadre !== null){
-
                 // Si lo que llega es el id de un radicado hijo, se extrae el id del radicado padre saber el modelo.
-                $modelPadre = RadiRadicados::findOne($model->idRadiRadicadoPadre);
+                $modelPadre = RadiRadicados::find()->where(['idRadiRadicado'=> $model->idRadiRadicadoPadre])->one();
                 //$modelsRadicados[] = $modelPadre;
-
             }else{
-
                 //Cuando lleva el id del radicado padre, se consulta los radicados hijos que existan para pocesar el modelo
-                $modelHijos = RadiRadicados::findAll(['idRadiRadicadoPadre' => $id]);
-                
+                $modelHijos = RadiRadicados::find()->where(['idRadiRadicadoPadre' => $id])->all();
                 if($modelHijos){
                     foreach($modelHijos as $valor => $modelHijosUno){
-
                         //Inicio de transacción en bd 
                         $transaction = Yii::$app->db->beginTransaction();
-
+                        $userrespon = RadiResponsables::findOne(['idRadiRadicado'=> $modelHijosUno->idRadiRadicado]);
                         // Asignar tramitador actual como tramitador anterior del radicado, antes de guardar el registro del usuario seleccionado desde front
                         $modelHijosUno->user_idTramitadorOld = $model->user_idTramitadorOld;
-
                         // Asignar nuevo tramitador del radicado
-                        $modelHijosUno->idTrdDepeUserTramitador = $model->idTrdDepeUserTramitador;
-                        $modelHijosUno->user_idTramitador = $model->user_idTramitador;
-
+                        $userrespon->idDepeRadiResponsables = $modeluserR->idDepeRadiResponsables;
+                        $userrespon->idUsersRadiResponsables = $modeluserR->idUsersRadiResponsables;
+                        $userrespon->save();
+                       
                         if($modelHijosUno->save()){
                             $transaction->commit();
                             return true;
@@ -10491,5 +14027,1114 @@ class TransaccionesController extends Controller
         }
     }
 
-}
+    protected function FunctionLogUsers()
+    {
+        /***    Log de Auditoria  ***/
+        HelperLog::logAdd(
+            false,
+            Yii::$app->user->identity->id, //Id user
+            Yii::$app->user->identity->username, //username
+            Yii::$app->controller->route, //Modulo
+            Yii::t('app', 'accessDenied')[1],
+            [],
+            [], //Data
+            array() //No validar estos campos
+        );
+        /***    Log de Auditoria  ***/
+    }
 
+    public function actionReactivarRadicado()
+    {
+
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+
+            $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
+            if (!empty($jsonSend)) {
+
+                //*** Inicio desencriptación POST ***//
+                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+
+                } else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                //*** Fin desencriptación POST ***//
+
+                /** Continuar solo si existe usuario dsalida configurado en el sistema */
+                $useDeSalida = User::find()
+                    ->select(['id','idGdTrdDependencia'])
+                    ->where(['username' => Yii::$app->params['userNameDeSalida']])
+                    ->one();
+
+                if ($useDeSalida != null) {
+
+                    $observacion = $request['data']['observacion'];
+                    $radicadosArray = [];
+                    $dataResponse = []; // Data para retornar al frontend
+                    $radicadosFinalizados = []; // Radicados a enviar al frontend como mensaje
+
+
+
+                    $transaction = Yii::$app->db->beginTransaction();
+
+                    // Consulta de transaccion
+                    $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' =>'reactivarRadicado']);
+
+                    foreach($request['ButtonSelectedData'] as $radicado){
+                        $idRadicado = $radicado['id'];
+                        $workflowValidation = HelperWorkflow::validarPasoNodoByIdTransaccion($idRadicado, $idTransacion->idCgTransaccionRadicado);
+                        if(!empty($workflowValidation['workflow']) && $workflowValidation['workflow']['status'] == false){
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => $workflowValidation['workflow']['message'],
+                                'data' => ['error' => [ $workflowValidation['workflow']['message']]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+                    }
+
+                    # Se valida que haya encuesta activa
+                    $modelEncuesta = CgEncuestas::findOne(['estadoCgEncuesta' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+
+                    $radicadosFinalizadosHijos = array();
+
+                    $transaction->commit();
+
+                    foreach($request['ButtonSelectedData'] as $radicado){
+
+                        //Obtener radicado
+                        $idRadicado = $radicado['id'];
+                        $modelRadicado = self::findRadiRadicadosModel($idRadicado);
+                        $userresponsable = RadiResponsables::findAll(['idRadiRadicado'=> $modelRadicado->idRadiRadicado]);
+                        $modelUserDetalle = UserDetalles::find()->where(['idUser' => Yii::$app->user->identity->id])->one();
+
+                        //Cambiar estado
+                        $modelRadicado->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+
+                        // se trabaja con todos los usuarios responsables del radicado, en donde se validar con el usuario
+                        // que inicia sesión en orfeo que hace el proceso, si es igual se actualiza esa información y los otros
+                        // registros se eliminan, ya que al al finalizar solo debe quedar en el usuario dsalida
+                        foreach($userresponsable as $keyResponsable){
+
+                            if($keyResponsable->idUsersRadiResponsables == Yii::$app->user->identity->id){
+                                // tramitador OLD
+                                $modelRadicado->user_idTramitadorOld = $keyResponsable->idUsersRadiResponsables;
+                                $keyResponsable->idUsersRadiResponsables = $useDeSalida->id;
+                                $keyResponsable->idDepeRadiResponsables = $useDeSalida->idGdTrdDependencia;
+                                $keyResponsable->save();
+                            }else{
+                                $keyResponsable->delete();
+                            }
+                        }
+
+                        if($modelRadicado->save()){
+
+                            // Consulta los radicados hijos para finalizarlos tambien
+                            $radicadosHijos = RadiRadicados::findAll(['idRadiRadicadoPadre' => $modelRadicado->idRadiRadicado]);
+                            $radicadosFinalizadosHijos[] = $radicadosHijos;
+
+                            // Agrega los números de radicados en un array
+                            $radicadosFinalizados[] = $modelRadicado->numeroRadiRadicado;
+
+                            $emailSender = null;
+                            $idSender = null;
+
+                            # Si el radicado es ENTRADA y PQRS, se valida si tiene autorización de envio de correo.
+                            # Si es otro tipo de radicado, por defecto el campo autorizacionRadiRadicados = '0' o 'NO'
+                            if( $modelRadicado->autorizacionRadiRadicados == Yii::$app->params['autorizacionRadiRadicado']['text']['correo'] )
+                            {
+                                if ($modelRadicado->idCgTipoRadicado == Yii::$app->params['CgTiposRadicadosText']['Entrada'] || $modelRadicado->idCgTipoRadicado == Yii::$app->params['CgTiposRadicadosText']['Pqrsd']) {
+                                    $envioNotificacionCiudadano = true;
+                                } else {
+                                    $envioNotificacionCiudadano = false;
+                                }
+                            } else {
+                                $envioNotificacionCiudadano = false;
+                            }
+
+                            # Si tiene autorización se notifica al remitente ya sea un cliente o funcionario.
+                            if($envioNotificacionCiudadano) {
+
+                                $idSender = $modelRadicado->radiRemitentes->idRadiPersona;
+                                $idTypePerson = $modelRadicado->radiRemitentes->idTipoPersona;
+
+                                if($idTypePerson != Yii::$app->params['tipoPersonaText']['funcionario'] ){
+
+                                    $modelCliente = Clientes::find()
+                                        ->select(['correoElectronicoCliente'])
+                                        ->where(['idCliente' => $idSender])
+                                        ->one();
+
+                                    $emailSender = $modelCliente->correoElectronicoCliente;
+
+                                } else {
+
+                                    $modelUsers = User::find()
+                                        ->select(['email'])
+                                        ->where(['id' => $idSender])
+                                        ->one();
+
+                                    $emailSender = $modelUsers->email;
+                                }
+                            }
+
+                            $radicadosArray[$modelUserDetalle->user->email][] = [
+                                'id' => $modelRadicado->idRadiRadicado,
+                                'numeroRadicado' => $modelRadicado->numeroRadiRadicado,
+                                'usuario' => $modelUserDetalle->nombreUserDetalles . ' ' . $modelUserDetalle->apellidoUserDetalles,
+                                'dependenciaUsuario' => $modelUserDetalle->user->gdTrdDependencia->nombreGdTrdDependencia,
+                                'envioNotificacionCiudadano' => $envioNotificacionCiudadano,
+                                'mailCliente' => $emailSender,
+                                'idCliente' => $idSender
+                            ];
+
+                            /***    Log de Radicados  ***/
+                            $workflowResponse = HelperLog::logAddFiling(
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                $modelRadicado->idRadiRadicado, //Id radicado
+                                $idTransacion->idCgTransaccionRadicado,
+                                Yii::$app->params['eventosLogText']['ReactiveFile'] . " N°. ".$modelRadicado->numeroRadiRadicado." por el motivo de: ".$observacion."", //observación
+                                $modelRadicado,
+                                array() //No validar estos campos
+                            );
+                            if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                                if(!empty($transaction)){
+                                    $transaction->rollBack();
+                                }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                    'status'  => Yii::$app->params['statusErrorValidacion']
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+                            /***    Fin log Radicados   ***/
+
+                            /***    Log de Auditoria  ***/
+                            HelperLog::logAdd(
+                                false, //type
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->username, //username
+                                Yii::$app->controller->route, //Modulo
+                                Yii::$app->params['eventosLogText']['ReactiveFile'] . " N°. ".$modelRadicado->numeroRadiRadicado." por el motivo de: ".$observacion.", con el estado ". Yii::$app->params['statusTodoNumber'][$modelRadicado->estadoRadiRadicado].", en la tabla radiRadicados", //texto para almacenar en el evento
+                                [],
+                                [], //Data
+                                array() //No validar estos campos
+                            );
+                            /***    Fin log Auditoria   ***/
+
+                            $usuarResponsable = Yii::$app->user->identity->id;
+
+                            /***  Notificacion  ***/
+                            HelperNotification::addNotification(
+                                Yii::$app->user->identity->id, //Id user creador
+                                $usuarResponsable, // Id user notificado
+                                Yii::t('app', 'messageNotification')['reagentFile'] . $modelRadicado->numeroRadiRadicado, //Notificacion
+                                Yii::$app->params['routesFront']['viewRadicado'], // url
+                                $modelRadicado->idRadiRadicado // id radicado
+                            );
+                            /***  Fin Notificacion  ***/
+
+                        }
+
+                        // Se retorna la información al initial List "Data actualizada"
+                        $dataResponse[] = array(
+                            'id' => $idRadicado,
+                            'statusText' => $idTransacion->titleCgTransaccionRadicado . ' - ' .  Yii::t('app', 'statusTodoNumber')[$modelRadicado->estadoRadiRadicado],
+                            'status' => $modelRadicado->estadoRadiRadicado,
+                            'idInitialList' => $radicado['idInitialList'] * 1
+                        );
+                    }
+
+                    // Va a recorre cada uno de los radicados hijos para cambiar el estado a finalizaco
+                    if($radicadosFinalizadosHijos[0]){
+
+                        foreach($radicadosFinalizadosHijos[0] as $radicadoHijo){
+                            //Cambiar estado
+                            $radicadoHijo->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                            $radicadoHijo->user_idTramitadorOld = $modelRadicado->user_idTramitadorOld;
+                            $userrespon = RadiResponsables::findAll(['idRadiRadicado'=> $radicadoHijo->idRadiRadicado]);
+
+                            // se trabaja con todos los usuarios responsables del radicado, en donde se validar con el usuario
+                            // que inicia sesión en orfeo que hace el proceso, si es igual se actualiza esa información y los otros
+                            // registros se eliminan, ya que al al finalizar solo debe quedar en el usuario dsalida
+                            foreach($userrespon as $keyRespon){
+
+                                if($keyRespon->idUsersRadiResponsables == Yii::$app->user->identity->id){
+                                    // tramitador OLD
+                                    $modelRadicado->user_idTramitadorOld = $keyRespon->idUsersRadiResponsables;
+                                    $keyRespon->idUsersRadiResponsables = $useDeSalida->id;
+                                    $keyRespon->idDepeRadiResponsables = $useDeSalida->idGdTrdDependencia;
+
+                                    if($keyRespon->save()){
+                                        $radicadoHijo->save();
+                                    }
+                                    $usuarRespon = $keyRespon->idUsersRadiResponsables;
+                                }else{
+                                    $keyRespon->delete();
+                                }
+                            }
+
+                            /***    Log de Radicados  ***/
+                            $workflowResponse = HelperLog::logAddFiling(
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                $radicadoHijo->idRadiRadicado, //Id radicado
+                                $idTransacion->idCgTransaccionRadicado,
+                                Yii::$app->params['eventosLogText']['ReactiveFile'] . " N°. ".$modelRadicado->numeroRadiRadicado." por el motivo de: ".$observacion."", //observación
+                                $radicadoHijo,
+                                array() //No validar estos campos
+                            );
+                            if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                                if(!empty($transaction)){
+                                    $transaction->rollBack();
+                                }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                    'status'  => Yii::$app->params['statusErrorValidacion'].'entro'
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+                            /***    Fin log Radicados   ***/
+                        }
+                    }
+
+                    // //Datos de usuario logueado
+                    $userLogeadoModel = self::findUserModel(Yii::$app->user->identity->id);
+                    $userDetallesLogeadoModel = UserDetalles::find()->where(['idUser' => Yii::$app->user->identity->id])->one();
+
+                    $arrayMensaje = [];
+
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => $arrayMensaje,
+                        'data' => $dataResponse,
+                        'status' => 200
+                    ];
+
+                    return HelperEncryptAes::encrypt($response, true);
+
+                } else {
+                    /** No existe usuario dsalida */
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => ['error' => [Yii::t('app', 'notUserDeSalida')]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+        }else {
+            self::FunctionLogUsers();
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    /**
+     *
+     */
+    public function actionCargaAnexosMasivo($request)
+    {
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+
+            if (!empty($request)) {
+                //*** Inicio desencriptación GET ***//
+                $decrypted = HelperEncryptAes::decryptGET($request, true);
+               // return $decrypted;
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+                    //return $request;
+                } else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                //*** Fin desencriptación GET ***//
+                //return print_r($request);
+                
+                ini_set('memory_limit', '3073741824');
+                ini_set('max_execution_time', 900);
+                //print_r($request['fileUpload']);
+                /** Validar si cargo un archivo subido **/
+                $fileUploads = UploadedFile::getInstancesByName('fileUploads'); //Archivo recibido
+                //return $fileUploads;
+                $tipoDocumental = GdTrdTiposDocumentales::find()->where(['nombreTipoDocumental' => 'anexos'])->one();
+
+                $message = '';
+                //error_log(json_encode(var_export($fileUploads)));
+                foreach($fileUploads as $fileUpload){
+
+                    if (isset($fileUpload->error) && $fileUpload->error == 1) {
+
+                        $uploadMaxFilesize = ini_get('upload_max_filesize');
+                        //return $uploadMaxFilesize;
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => ['error' => [Yii::t('app', 'uploadMaxFilesize', [
+                                'uploadMaxFilesize' => $uploadMaxFilesize
+                            ])]],
+                            'status' => Yii::$app->params['uploadMaxFilesize'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                    
+                    if ($fileUpload) {
+                    
+                        /**Valida el tamaño del archivo establecido en orfeo */
+                        $resultado = HelperFiles::validateCgTamanoArchivo($fileUpload);
+    
+                        if (!$resultado['ok']) {
+                            $orfeoMaxFileSize = $resultado['data']['orfeoMaxFileSize'];
+    
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'errorValidacion'),
+                                'data' => ['error' => [Yii::t('app', 'orfeoMaxFileSize', [
+                                    'orfeoMaxFileSize' => $orfeoMaxFileSize
+                                ])]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+                        /** Fin de validación */
+    
+    
+                        //Inicio de transacción en bd
+                        $transaction = Yii::$app->db->beginTransaction();
+    
+                        // Transaccion
+                        $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'cargaMasivaAnexos']);
+    
+                        // Data del formulario
+                        $tipoDocu = $tipoDocumental->idGdTrdTipoDocumental;
+                        $descripcion = $fileUpload->name;
+                        $isPublicoRadiDocumento = Yii::$app->params['SiNoText']['Si'];
+    
+                        # Consulta del usuario logueado.
+                        $userLogin = UserDetalles::find()->select(['nombreUserDetalles', 'apellidoUserDetalles'])->where(['idUser' => Yii::$app->user->identity->id])->one();
+    
+                        $arrayTypeRadiOrConsecutive = [];
+
+                        $radicados = [];
+                       
+                        if(!empty($request['radicados'])){
+                            
+                            $radarray = explode(',', $request['radicados']);
+                            //return $radarray;
+                            foreach($radarray as $rad){
+                                //$radiRadicados = RadiRadicados::find()->select('idRadiRadicado')->where(['numeroRadiRadicado' => $rad])->one();
+                                $radiRadicados = RadiRadicados::find()->where(['numeroRadiRadicado' => trim($rad)])->one();
+                                if(empty($radiRadicados)){
+                                    $transaction->rollBack();
+                                    Yii::$app->response->statusCode = 200;
+                                    $response = [
+                                        'message' => Yii::t('app', 'errorValidacion'),
+                                        'data' => ['NO EXISTE el radicado ' . $rad],
+                                        'status' => Yii::$app->params['statusErrorValidacion'],
+                                    ];
+                                    return HelperEncryptAes::encrypt($response, true);
+                                }
+                                //$request['ButtonSelectedData'][] = [ 'id' => $radiRadicados->idRadiRadicado];
+                                $radicados[] = $radiRadicados;
+                            }
+                        }
+                        
+                       
+                        //foreach ($request['ButtonSelectedData'] as $key => $item) {
+                        foreach ($radicados as $item) {
+                            //return $item;
+                            $anio = date('Y');
+                            //$idRadicado = $item['id'];
+                            $idRadicado = $item->idRadiRadicado;
+    
+                            //$modelRadicado =  RadiRadicados::find()->where(['idRadiRadicado' => $idRadicado])->one();
+                            $modelRadicado =  $item;
+    
+                            $modelDependencia =  GdTrdDependencias::find()->where(['idGdTrdDependencia' => $modelRadicado->idTrdDepeUserCreador])->one();
+    
+                            $codigoDependencia = $modelDependencia->codigoGdTrdDependencia;
+                            $numeroRadicado = $modelRadicado->numeroRadiRadicado;
+                            //$idRadicado = $modelRadicado->idRadiRadicado;
+    
+                            # Se va a asignar el tipo documental del radicado, ya no es del formulario.
+                            $tipoDocu = $tipoDocumental->idGdTrdTipoDocumental;
+    
+                            $pathUploadFile = $anio. "/" . $codigoDependencia;
+    
+                            $modelDocumento = RadiDocumentos::find()
+                                ->where(['idRadiRadicado' => $idRadicado])
+                                ->orderBy(['numeroRadiDocumento' => SORT_DESC])
+                                ->one();
+    
+                            $numeroDocumento = 1;
+                            if (!empty($modelDocumento)) {
+                                $numeroDocumento = (int) $modelDocumento->numeroRadiDocumento + 1;
+                            }
+    
+                            if(empty($descripcion)){
+                                $descripcion = $fileUpload->name;
+                            }
+    
+                            $modelDocumento = new RadiDocumentos();
+                            $modelDocumento->nombreRadiDocumento = $fileUpload->name;
+                            $modelDocumento->rutaRadiDocumento = $pathUploadFile;
+                            $modelDocumento->extencionRadiDocumento =  $fileUpload->extension;
+                            $modelDocumento->idRadiRadicado = $idRadicado;
+                            $modelDocumento->idGdTrdTipoDocumental = $tipoDocu;
+                            $modelDocumento->descripcionRadiDocumento = $descripcion;
+                            $modelDocumento->idUser = Yii::$app->user->identity->id;
+                            $modelDocumento->numeroRadiDocumento = $numeroDocumento;
+    
+                            $modelDocumento->estadoRadiDocumento = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                            $modelDocumento->creacionRadiDocumento = date('Y-m-d H:i:s');
+    
+                            $modelDocumento->isPublicoRadiDocumento = $isPublicoRadiDocumento;
+    
+                            $tamano = $fileUpload->size / 1000;
+                            $modelDocumento->tamanoRadiDocumento = '' . $tamano . ' KB';
+    
+                            if (!$modelDocumento->save()) {
+    
+                                $transaction->rollBack();
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => $modelDocumento->getErrors(),
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+    
+                            //Se actualiza el nombre de documento ya que se necesita el id que genera a insertar la tabal
+                            $nomArchivo = "$numeroRadicado-" . $numeroDocumento . ".$fileUpload->extension";
+    
+                            $modelDocumento->nombreRadiDocumento = $nomArchivo;
+    
+                            if (!$modelDocumento->save()) {
+                                $transaction->rollBack();
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => $modelDocumento->getErrors(),
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+    
+                            // Verificar que la carpeta exista y crearla en caso de que no exista
+                            if (!HelperBodega::createDirectory($pathUploadFile)['status']) {
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => ['error' => [Yii::t('app', 'noPermissionsToAccessDirectory')]],
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+    
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+    
+                            if (!HelperBodega::saveUploadedFile($pathUploadFile, $nomArchivo, $fileUpload)) {
+                                $transaction->rollBack();
+    
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => ['error' => [Yii::t('app', 'noPermissionsToAccessDirectory')]],
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+    
+                            #Si el radicado esta incluido en un expediente, se agrega el documento recién subido al índice
+                            $resultado = HelperExpedient::uploadDocumentToFiling($modelRadicado, $modelDocumento);
+                            if (!$resultado['status']) {
+                                $transaction->rollBack();
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => Yii::t('app', 'errorValidacion'),
+                                    'data' => $resultado['errors'],
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+    
+                            if ($numeroDocumento == 1) {
+                                $eventLogText = 'FileUploadMain';
+                                $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'attachmentMain']);
+                            } else {
+                                $eventLogText = 'FileUpload';
+                                $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'attachment']);
+                            }
+    
+                            /***    Log de Radicados  ***/
+                            $workflowResponse = HelperLog::logAddFiling(
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                                $modelDocumento->idRadiRadicado, //Id radicado
+                                $idTransacion->idCgTransaccionRadicado,
+                                Yii::$app->params['eventosLogTextRadicado'][$eventLogText] . $modelDocumento->nombreRadiDocumento . ', con el nombre de: ' . $fileUpload->name . ', y su descripción: ' . $descripcion,
+                                $modelDocumento,
+                                array() //No validar estos campos
+                            );
+    
+                            if (is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true) {
+                                if (!empty($transaction)) {
+                                    $transaction->rollBack();
+                                }
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'message' => $workflowResponse['workflow']['message'],
+                                    'data' => ['error' => $workflowResponse['workflow']['message']],
+                                    'status' => Yii::$app->params['statusErrorValidacion']
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);
+                            }
+                            /***  Fin  Log de Radicados  ***/
+                            
+                            $gdTrdTiposDocumentales = GdTrdTiposDocumentales::find()->select(['nombreTipoDocumental'])->where(['idGdTrdTipoDocumental' => $modelDocumento->idGdTrdTipoDocumental])->one();
+    
+                            $RadiDocumentos = new RadiDocumentos();
+                            $attributeLabels = $RadiDocumentos->attributeLabels();
+    
+                            $dataOld = '';
+                            $dataNew = $attributeLabels['idRadiDocumento'] . ': ' . $modelDocumento->idRadiDocumento
+                                . ', ' . $attributeLabels['nombreRadiDocumento'] . ': ' . $modelDocumento->nombreRadiDocumento
+                                . ', ' . $attributeLabels['descripcionRadiDocumento'] . ': ' . $modelDocumento->descripcionRadiDocumento
+                                . ', Tipo Documental: ' . $gdTrdTiposDocumentales['nombreTipoDocumental'];
+    
+                            if ($modelRadicado->isRadicado == true || $modelRadicado->isRadicado == 1) {
+                                $typeRadiOrConsecutivo = ', al radicado: ';
+                                $arrayTypeRadiOrConsecutive[] = 'radicado';
+                            } else {
+                                $typeRadiOrConsecutivo = ', al consecutivo: ';
+                                $arrayTypeRadiOrConsecutive[] = 'consecutivo';
+                            }
+    
+                            /*** log Auditoria ***/
+                            HelperLog::logAdd(
+                                true,
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->username, //username
+                                Yii::$app->controller->route, //Modulo
+                                Yii::$app->params['eventosLogText'][$eventLogText] . ' con el nombre: ' . $fileUpload->name . $typeRadiOrConsecutivo . $modelRadicado->numeroRadiRadicado . ' por el usuario: ' . $userLogin['nombreUserDetalles'] . ' ' . $userLogin['apellidoUserDetalles'], // texto para almacenar en el evento
+                                $dataOld,
+                                $dataNew, //Data
+                                array() //No validar estos campos
+                            );
+                            /***  Fin log Auditoria   ***/
+    
+                            $radicadosProcesados[] = $modelRadicado->numeroRadiRadicado;
+                        }
+    
+                        if (count($radicadosProcesados) > 1) {
+    
+                            if (in_array('radicado', $arrayTypeRadiOrConsecutive) && in_array('consecutivo', $arrayTypeRadiOrConsecutive)) {
+                                $varI18n = 'successUpLoadFileRadiMultiAll';
+                            } elseif (in_array('consecutivo', $arrayTypeRadiOrConsecutive)) {
+                                $varI18n = 'successUpLoadFileRadiMultiConsecutivo';
+                            } elseif (in_array('radicado', $arrayTypeRadiOrConsecutive)) {
+                                $varI18n = 'successUpLoadFileRadiMulti';
+                            }
+                            $message .= Yii::t('app', $varI18n, ['nombreArchivo' => $fileUpload->name, 'radiString' => implode(", ", $radicadosProcesados)]);
+                        } else {
+                            if (in_array('radicado', $arrayTypeRadiOrConsecutive)) {
+                                $message .= Yii::t('app', 'successUpLoadFileRadiOne', ['nombreArchivo' => $fileUpload->name, 'radiString' => implode(", ", $radicadosProcesados)]);
+                            } else {
+                                $message .= Yii::t('app', 'successUpLoadFileRadiOneTmp', ['nombreArchivo' => $fileUpload->name, 'radiString' => implode(", ", $radicadosProcesados)]);
+                            }
+                        }
+    
+                        $transaction->commit();
+    
+                        $email = Yii::$app->user->identity->email;
+                        $mailSubject = Yii::t('app', 'headUploadFile');
+                        $textHead = Yii::t('app', 'headUploadFile');
+                        $textBody = Yii::t('app', 'messagesUploadFile', ['numRadicado' => $numeroRadicado]);
+                        $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($modelRadicado->idRadiRadicado));
+    
+                        HelperCorreoAsync::cargaAnexo($email, $textHead, $textBody, $dataBase64Params);
+                    } else {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            //'data' => ['error' => [Yii::t('app','emptyJsonSend')]],
+                            'data' => ['error' => [Yii::t('app', 'canNotUpFile')]],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                    
+                }
+
+                //error_log(json_encode(var_export($message)));
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => $message,
+                        'data' => [],
+                        'status' => 200
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+
+                return HelperEncryptAes::encrypt($response, true);
+            }
+        } else {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    /**
+     * generar pdf usando los documentos docx
+     */
+    private function userCanManageRadicado(int $idRadiRadicado): bool
+    {
+        return RadiResponsables::find()
+            ->where([
+                'idRadiRadicado' => $idRadiRadicado,
+                'idUsersRadiResponsables' => Yii::$app->user->identity->id,
+                'estadoRadiResponsables' => CgEstados::getCodigoEstado('statusTodoText', 'activo'),
+            ])
+            ->exists();
+    }
+
+    private function nonEditableDocumentStatuses(): array
+    {
+        return array_filter([
+            CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado'),
+            CgEstados::getCodigoEstado('statusDocsPrincipales', 'Combinado'),
+            CgEstados::getCodigoEstado('statusDocsPrincipales', 'procesandoFirma'),
+            CgEstados::getCodigoEstado('statusDocsPrincipales', 'procesoFirmaFisica'),
+            CgEstados::getCodigoEstado('statusDocsPrincipales', 'FirmadoFisicamente'),
+            CgEstados::getCodigoEstado('statusDocsPrincipales', 'enProcesoFirmaDigital'),
+            CgEstados::getCodigoEstado('statusDocsPrincipales', 'firmadoDigitalmente'),
+        ], static function ($estado) {
+            return $estado !== null;
+        });
+    }
+
+    public function actionProyeccionDocumento()
+    {
+        if (!HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+            self::FunctionLogUsers();
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+
+        $request = Yii::$app->request->post();
+        $decrypted = HelperEncryptAes::decrypt($request['jsonSend'], true);
+
+        if(!$decrypted){
+            Yii::$app->response->statusCode = 400;
+            return "Error de validación";
+        }
+
+        $decrypted = $decrypted['request'];
+        $numeroRadicado   = $decrypted['data']['id'];
+        $idCgPlantilla    = $decrypted['formData']['idCgPlantilla'];
+
+        $modelRadicado = RadiRadicados::findOne(['idRadiRadicado' => $numeroRadicado]);
+
+        if (!$modelRadicado) {
+            Yii::$app->response->statusCode = 200;
+            return HelperEncryptAes::encrypt([
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => ['No se encontró el radicado']],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ], true);
+        }
+
+        if (!$this->userCanManageRadicado((int) $modelRadicado->idRadiRadicado)) {
+            self::FunctionLogUsers();
+            Yii::$app->response->statusCode = 200;
+            return HelperEncryptAes::encrypt([
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ], true);
+        }
+
+        switch ($modelRadicado->clasificacionRadiRadicado) {
+            case 0:
+                $clasificacion = 'INFORMACIÓN PÚBLICA';
+                break;
+            case 2:
+                $clasificacion = 'INFORMACIÓN CLASIFICADA';
+                break;
+            case 1:
+                $clasificacion = 'INFORMACIÓN RESERVADA';
+                break;
+            default:
+                $clasificacion = 'INFORMACIÓN PÚBLICA';
+        }
+
+        // Generar documento usando plantilla DOCX y convertir a PDF
+        $generarOficio = HelperGenerarOficio::generarProyeccion(
+            $modelRadicado,
+            $idCgPlantilla,
+            [
+                'encabezado' => $decrypted['formData']['encabezado'],
+                'remitentes' => $decrypted['formData']['remitentes'],
+                'asunto' => $decrypted['formData']['asuntoRadiRadicado'],
+                'cuerpo' => $decrypted['formData']['cuerpoRadicado'],
+                'proyectoRevisoAprobo' => $decrypted['formData']['proyectoRevisoAprobo'],
+                'fechaRadicado' => date('Y/m/d', strtotime($modelRadicado->creacionRadiRadicado)),
+                'clasificacionDocumento' => $clasificacion,
+                'clasificacion' => $clasificacion,
+                'piePagina'=> $decrypted['formData']['piePagina']
+            ]
+        );
+
+        if($generarOficio['success']){
+             // Guardar datos en la nueva tabla
+            $datos = new RadiDocumentosPrincipalesDatos();
+            $datos->idRadiRadicado = $modelRadicado->idRadiRadicado;
+            $datos->idRadiDocumentoPrincipal = $generarOficio['data']['idRadiDocumentoPrincipal'];
+            $datos->idUser = Yii::$app->user->identity->id;
+            $datos->tipoDocumento = 'proyeccion';
+            $datos->idCgPlantilla = $idCgPlantilla;
+            $datos->encabezado = $decrypted['formData']['encabezado'] ?? null;
+            $datos->remitentes = $decrypted['formData']['remitentes'] ?? null;
+            $datos->asunto = $decrypted['formData']['asuntoRadiRadicado'] ?? null;
+            $datos->cuerpo = $decrypted['formData']['cuerpoRadicado'] ?? null;
+            $datos->proyectoRevisoAprobo = $decrypted['formData']['proyectoRevisoAprobo'] ?? null;
+            $datos->fechaRadicado = date('Y-m-d', strtotime($modelRadicado->creacionRadiRadicado));
+            $datos->rutaArchivo = $generarOficio['data']['rutaArchivo'] ?? null;
+            $datos->nombreArchivo = $generarOficio['data']['nombreArchivo'] ?? null;
+            $datos->tamanoArchivo = $generarOficio['data']['tamanoArchivo'] ?? null;
+            $datos->estadoDocumento = 'Generado';
+            $datos->destinatario = $decrypted['formData']['remitentes'] ?? null;
+            $datos->piePagina = $decrypted['formData']['piePagina'] ?? null;
+            
+            if (!$datos->save()) {
+                $docPrincipal = RadiDocumentosPrincipales::findOne([
+                    'idradiDocumentoPrincipal' => $generarOficio['data']['idRadiDocumentoPrincipal']
+                ]);
+                if ($docPrincipal) {
+                    $docPrincipal->estadoRadiDocumentoPrincipal = CgEstados::getCodigoEstado('statusDocsPrincipales', 'Inactivo');
+                    $docPrincipal->save(false, ['estadoRadiDocumentoPrincipal']);
+                }
+                Yii::$app->response->statusCode = 200;
+                return HelperEncryptAes::encrypt([
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => $datos->getErrors(),
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ], true);
+            }
+
+            // 🔹 Log de creación
+            $observacion = 'Se ha generado la proyección del documento oficial con el archivo ' 
+                        . $generarOficio['data']['nombreArchivo'];
+            $idTransaccion = CgTransaccionesRadicados::findOne([
+                'actionCgTransaccionRadicado' => 'crearDocumento'
+            ]);
+
+            HelperLog::logAddFiling(
+                Yii::$app->user->identity->id,
+                Yii::$app->user->identity->idGdTrdDependencia,
+                $numeroRadicado,
+                $idTransaccion->idCgTransaccionRadicado,
+                $observacion,
+                $modelRadicado,
+                []
+            );
+
+            $response = [
+                'status' => true,
+                'message' => $generarOficio['message'],
+                'data' => [
+                    'success' => $generarOficio['message'],
+                    'fileUrl' => $generarOficio['data']['fileUrl']
+                ]
+            ];
+        } else {
+            Yii::$app->response->statusCode = 500;
+            $response = [
+                'status' => false,
+                'message' => $generarOficio['message'],
+                'data' => $generarOficio['data']
+            ];
+        }
+
+        return HelperEncryptAes::encrypt($response, true);
+
+    }
+
+    public function actionEditarDocumento()
+    {
+        if (!HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+            self::FunctionLogUsers();
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+
+        $request = Yii::$app->request->post();
+        $decrypted = HelperEncryptAes::decrypt($request['jsonSend'], true);
+
+        if(!$decrypted){
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+        
+
+        $decrypted = $decrypted['request'];
+
+        
+        $numeroRadicado = $decrypted['formData']['idRadiRadicado'];
+        $cuerpoHtml = $decrypted['formData']['cuerpoRadicado'];
+        $asunto = $decrypted['formData']['asuntoRadiRadicado'];
+        $encabezado = $decrypted['formData']['encabezado'];
+        $remitentes = $decrypted['formData']['remitentes'] ?? null;
+        $proyectoRevisoAprobo = $decrypted['formData']['proyectoRevisoAprobo'] ?? null;
+        $tipoDocumento = $decrypted['formData']['tipoDocumento'] ?? null;
+        $idRadiDocumentoPrincipal = $decrypted['formData']['idRadiDocumentoPrincipal'];
+        $piePagina = $decrypted['formData']['piePagina'];
+
+        $modelRadicado = RadiRadicados::findOne(['idRadiRadicado' => $numeroRadicado]);
+
+        if (!$modelRadicado) {
+            Yii::$app->response->statusCode = 200;
+            return HelperEncryptAes::encrypt([
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => ['No se encontró el radicado']],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ], true);
+        }
+
+        if (!$this->userCanManageRadicado((int) $modelRadicado->idRadiRadicado)) {
+            self::FunctionLogUsers();
+            Yii::$app->response->statusCode = 200;
+            return HelperEncryptAes::encrypt([
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ], true);
+        }
+
+        // Buscar el registro en RadiDocumentosPrincipalesDatos
+        $datos = RadiDocumentosPrincipalesDatos::find()
+        ->where([
+            'idRadiDocumentoPrincipal' => $idRadiDocumentoPrincipal,
+            'idRadiRadicado' => $numeroRadicado,
+            'tipoDocumento' => $tipoDocumento
+        ])
+        ->one();
+
+        if(!$datos){
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => ['No se encontró documento para editar']],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+
+        $docPrincipal = RadiDocumentosPrincipales::findOne([
+            'idradiDocumentoPrincipal' => $datos->idRadiDocumentoPrincipal,
+            'idRadiRadicado' => $numeroRadicado,
+        ]);
+
+        if (!$docPrincipal) {
+            Yii::$app->response->statusCode = 200;
+            return HelperEncryptAes::encrypt([
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => ['No se encontró el documento principal']],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ], true);
+        }
+
+        if (in_array((int) $docPrincipal->estadoRadiDocumentoPrincipal, $this->nonEditableDocumentStatuses(), true)) {
+            Yii::$app->response->statusCode = 200;
+            return HelperEncryptAes::encrypt([
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => ['El documento no se puede editar por su estado actual']],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ], true);
+        }
+
+        // Regenerar oficio con la misma plantilla y destinatario original
+        $generarOficio = HelperGenerarOficio::generarRespuestaEditada(
+            $modelRadicado,
+            $datos->idCgPlantilla,
+            $cuerpoHtml,
+            [
+                'nombre' => $datos->destinatario,
+                'direccion' => $datos->direccionDestinatario,
+                'pais' => $datos->paisDestinatario,
+                'departamento' => $datos->departamentoDestinatario,
+                'municipio' => $datos->municipioDestinatario,
+                'email' => $datos->emailDestinatario,
+            ],
+            $asunto,
+            $encabezado,
+            $remitentes,
+            $proyectoRevisoAprobo,
+            $tipoDocumento,
+            $idRadiDocumentoPrincipal,
+            $piePagina
+        );
+
+        if(!$generarOficio['status']){
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => ['Problemas al generar el documento oficio de edición']],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+
+        $transaction = Yii::$app->db->beginTransaction();
+
+        // Actualizar RadiDocumentosPrincipalesDatos (solo asunto y cuerpo + archivo)
+        $datos->cuerpo = $cuerpoHtml;
+        $datos->asunto = $asunto;
+        $datos->encabezado = $encabezado;
+        $datos->remitentes = $remitentes;
+        $datos->proyectoRevisoAprobo = $proyectoRevisoAprobo;
+        $datos->rutaArchivo = $generarOficio['rutaArchivo'] ?? null;
+        $datos->nombreArchivo = $generarOficio['nombreArchivo'] ?? null;
+        $datos->tamanoArchivo = $generarOficio['tamanoArchivo'] ?? null;
+        $datos->piePagina = $piePagina;
+
+        if (!$datos->save()) {
+            $transaction->rollBack();
+            Yii::$app->response->statusCode = 200;
+            return HelperEncryptAes::encrypt([
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => $datos->getErrors(),
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ], true);
+        }
+
+        // Actualizar RadiDocumentosPrincipales (archivo físico)
+        $docPrincipal->nombreRadiDocumentoPrincipal = $generarOficio['nombreArchivo'] ?? $docPrincipal->nombreRadiDocumentoPrincipal;
+        $docPrincipal->rutaRadiDocumentoPrincipal = $generarOficio['rutaArchivo'] ?? $docPrincipal->rutaRadiDocumentoPrincipal;
+
+        if (!$docPrincipal->save()) {
+            $transaction->rollBack();
+            Yii::$app->response->statusCode = 200;
+            return HelperEncryptAes::encrypt([
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => $docPrincipal->getErrors(),
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ], true);
+        }
+
+        // Log de edición
+        $observacion = 'Se ha editado el documento de respuesta del radicado con el oficio ' . $generarOficio['nombreArchivo'];
+        $idTransacion = CgTransaccionesRadicados::findOne(['actionCgTransaccionRadicado' => 'editarDocumento']);
+
+        HelperLog::logAddFiling(
+            Yii::$app->user->identity->id,
+            Yii::$app->user->identity->idGdTrdDependencia,
+            $numeroRadicado,
+            $idTransacion->idCgTransaccionRadicado,
+            $observacion,
+            $modelRadicado,
+            array()
+        );
+
+        # validar que el mismo usuario no firme 2 veces
+        $firmado = GdFirmasMultiples::find()->where(['idradiDocPrincipal' => $datos->idRadiDocumentoPrincipal, 'userGdFirmaMultiple' => Yii::$app->user->identity->id]);
+        $firmado = $firmado->andWhere(['<>', 'estadoGdFirmaMultiple', CgEstados::getCodigoEstado('statusTodoText', 'inactivo')]);
+        $firmado = $firmado->one();
+        
+        if(isset($firmado)){
+            $firmado->estadoGdFirmaMultiple = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+           
+            if ($firmado->save()) {
+                // se crea una nueva firma con el estado combinado
+                $firmasMultiples = new GdFirmasMultiples();
+                $firmasMultiples->idradiDocPrincipal = $firmado->idradiDocPrincipal;
+                $firmasMultiples->firmaGdFirmaMultiple = $firmado->firmaGdFirmaMultiple;
+                $firmasMultiples->estadoGdFirmaMultiple = Yii::$app->params['statusDocsPrincipales']['Combinado'];
+                $firmasMultiples->creacionGdFirmaMultiple = date('Y-m-d H:i:s');
+
+                if (!$firmasMultiples->save()) {
+                    $transaction->rollBack();
+                    Yii::$app->response->statusCode = 200;
+                    return HelperEncryptAes::encrypt([
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => $firmasMultiples->getErrors(),
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ], true);
+                }
+            }
+
+
+        }
+
+        $transaction->commit();
+
+        Yii::$app->response->statusCode = 200;
+        $response = [
+            'message' => 'OK',
+            'data' => ['success' => 'Se ha editado la respuesta'],
+            'status' => 200
+        ];
+        return HelperEncryptAes::encrypt($response, true);
+    }
+}

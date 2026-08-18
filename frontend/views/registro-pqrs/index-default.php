@@ -23,7 +23,7 @@ use yii\bootstrap\ActiveForm;
 use kartik\depdrop\DepDrop;
 use yii\helpers\Url;
 
-$this->title = 'Registro Peticiones, Quejas, Reclamos, Sugerencias, Solicitud de Información pública, Denuncias y Trámites Prestacionales';
+$this->title = 'Registro Peticiones, Quejas, Reclamos, Sugerencias, Solicitud de Información pública y Denuncias';
 $this->params['breadcrumbs'][] = $this->title;
 ?>
 
@@ -31,95 +31,124 @@ $this->params['breadcrumbs'][] = $this->title;
 <link rel="stylesheet" href="<?= Yii::$app->request->baseUrl ?>/css/Anexos.css">
 
 <br />
-<div style="margin-left: 12%;">
-    Costos asociados a la respuesta :
-    <a class="boxed-btn registropqr btn-primary-orfeo" href="https://www.fonprecon.gov.co/recursos_user/resolucion-costos.pdf" target="_black">Revise los costos asociados a la información solicitada</a>
-</div><br>
 <div class="wrapper" id="contenedor-form">
-    <?php
-    $form = ActiveForm::begin(['options' =>
-    [
-        'id' => 'formPqrsTipoTramite',
-        'class' => 'formSolicitud',
-        'enctype'=>'multipart/form-data',
-        'action' => 'none'
-    ]]); ?>
-<div class="alert alert-primary" role="alert">
-  Seleccione por favor el tramite que desea registrar en la entidad
-</div>
-        <section class="section1">
-            <div class="row form-group">
-                <div class="col-12 col-sm-12 form-holder form-tipo-tramite">
-                    <label class="pb-3">Tipo de trámite <span style="color:red;">*</span></label>
-                    <?= $form->field($model_registro_pqrs, 'tipoTramite')->widget(Select2::classname(), [
-                            'data' => $list_formulario_pqrs,
-                            'language' => 'es',
-                            'options' => [
-                                'placeholder' => 'Selecciona un tipo de trámite.',
-                                'id' => 'tipoTramite',
-                            ],
-                            'pluginOptions' => [
-                                'allowClear' => false,
-                            ],
-                        ])->label('');
-                    ?>
-                </div>
-            </div>
-        </section>
-    <?php ActiveForm::end(); ?>
 
     <?php
     $form = ActiveForm::begin(['options' =>
     [
         'id' => 'form-pqrs',
-        'class' => 'formSolicitud',
-        'enctype'=>'multipart/form-data',
-        'action' => 'none'
+        'enableAjaxValidation' => true,
+        'enableClientValidation' => false,
+        'options' => ['enctype' => 'multipart/form-data']
     ]]); ?>
 
         <div class="section-default hide-section">
 
             <div class="row form-group">
-                <div class="col-4 col-sm-4 form-holder">
+                <div class="col-3 col-sm-3 form-holder">
                     <label class=" pb-3">Nombre del Remitente</label>
                     <input type="hidden" name="idRemitente" id="idRemitente" value="<?=Yii::$app->user->identity->id?>" />
                     <?= $form->field($model_radicado, 'nombreRemitente')->textInput(['readonly' => true, 'value' => $user_detalles])->label(''); ?>
                 </div>
-                <div class="col-4 col-sm-4 form-holder">
-                    <label class=" pb-3">Tipo de Solicitud <span style="color:red;">*</span></label>
-                    <?= $form->field($model_radicado, 'idTrdTipoDocumental')->widget(Select2::classname(), [
-                            'data' => $list_tipos_documentales,
-                            'language' => 'es',
-                            'options' => [
-                                'placeholder' => 'Selecciona un tipo de solicitud.',
-                                'id' => 'idTrdTipoDocumental'
-                            ],
-                            'pluginOptions' => [
-                                'allowClear' => false,
-                            ],
-                        ])->label('');
-                    ?>
-                </div>
-                <div class="col-4 col-sm-4 form-holder">
-                        <label class="pb-3">Clasificación de la solicitud <span style="color:red;">*</span></label>
-                        <?= $form->field($model_registro_pqrs, 'tipoClasificacion')->widget(Select2::classname(), [
-                                'data' => $listCalsificacion,
+                <div class="col-3 col-sm-3 form-holder">
+                        <label class="pb-3">Servicio <span style="color:red;">*</span></label>
+                        <?php echo $form->field($model_detalle_pqrs, 'idCgClasificacionPqrs')->widget(Select2::classname(), [
+                                'data' => $listClasificacion,
                                 'language' => 'es',
                                 'options' => [
-                                    'placeholder' => 'Selecciona una clasificación de solicitud.',
-                                    'id' => 'tipoClasificacion'
+                                    'placeholder' => 'Seleccione un Servicio',
+                                    'id' => 'idCgClasificacionPqrs',
+                                    'onchange' =>
+                                    '
+                                        $.post( "' . urldecode(Yii::$app->urlManager->createUrl('/registro-pqrs/clasification?id=')) . '"+$(this).val(), function( data ) {
+                                        $( "select#idTrdTipoDocumental" ).html( data );
+                                        $("#idCgCausaRequerimientoPqrs option").remove();
+                                        });
+                                    '
                                 ],
                                 'pluginOptions' => [
                                     'allowClear' => false,
                                 ],
                             ])->label('');
                         ?>
-                    </div>
-                <!-- asuntoRadiRadicado -->
-                <div class="col-12 col-sm-12 form-holder"-->
-                    <label class="pb-3">Asunto <span style="color:red;">*</span></label>
-                    <?= $form->field($model_radicado, 'asuntoRadiRadicado')->textInput(['maxlength' => true, 'required' => true])->label(''); ?>
                 </div>
+                <div class="col-3 col-sm-3 form-holder">
+                    <label class=" pb-3">Clasificación <span style="color:red;">*</span></label>
+                    <?= $form->field($model_radicado, 'idTrdTipoDocumental')->widget(Select2::classname(), [
+                            'data' => $list_tipos_documentales,
+                            'language' => 'es',
+                            'options' => [ 'placeholder' => 'Selecciona una Clasificación.', 'id' => 'idTrdTipoDocumental',
+                                'onchange' =>
+                                    '
+                                        $.post( "' . urldecode(Yii::$app->urlManager->createUrl('/registro-pqrs/causa-requerimiento?id=')) . '"+$(this).val(), function( data ) {
+                                        $("select#idCgCausaRequerimientoPqrs").html(data);
+
+                                        });
+                                    '
+                            ],
+                            'pluginOptions' => [
+                                'allowClear' => false,
+                            ],
+                        ])->label('');
+                    ?>
+                </div>
+                <div class="col-3 col-sm-3 form-holder">
+                        <label class="pb-3">Categoría <span style="color:red;">*</span></label>
+                        <?php echo $form->field($model_detalle_pqrs, 'idCgCausaRequerimientoPqrs')->widget(Select2::classname(), [
+                                'data' => $listClasificacion2,
+                                'language' => 'es',
+                                'options' => [
+                                    'placeholder' => 'Seleccione un Requerimiento',
+                                    'id' => 'idCgCausaRequerimientoPqrs'
+                                ],
+                                'pluginOptions' => [
+                                    'allowClear' => false,
+                                ],
+                            ])->label('');
+                        ?>
+                </div>
+                <!-- <div class="col-4 col-sm-4 form-holder">
+                        <label class="pb-3">Centro de Atención <span style="color:red;">*</span></label>
+                        <?php /*echo $form->field($model_detalle_pqrs, 'idCgCentroAtencionPqrs')->widget(Select2::classname(), [
+                                'data' => $listCentroAtencionPqrs,
+                                'language' => 'es',
+                                'options' => [
+                                    'placeholder' => 'Selecciona un Centro de Antención',
+                                    'id' => 'idCgCentroAtencionPqrs'
+                                ],
+                                'pluginOptions' => [
+                                    'allowClear' => false,
+                                ],
+                            ])->label('');*/
+                        ?>
+                </div> -->
+                <div class="col-3 col-sm-3 form-holder fechaEvento" style="display: none;">
+                    <label class="pb-3">Fecha del Evento: <span style="color:red;">*</span></label>
+                    <?= $form->field($model_detalle_pqrs, 'fechaEvento')->widget(\yii\jui\DatePicker::className(), [
+                        // si estás usando bootstrap, la siguiente linea asignará correctamente el estilo del campo de entrada
+                        'options' => [
+                            'class' => 'form-control',
+                        ],
+                        'dateFormat' => 'yyyy-MM-dd',
+                        // ... puedes configurar más propiedades del DatePicker aquí
+                    ])->label('') ?>
+                </div>
+
+                <div class="col-12 col-sm-6 form-holder funcionario" style="display: none;">
+                        <label class="pb-3">Nombre del servidor contra el cual se interpone la queja  </label>
+                        <?= $form->field($model_detalle_pqrs, 'UserQueja')->textInput(['maxlength' => true, 'autofocus' => true]) ?>
+                </div> 
+
+                <div class="col-12 col-sm-6 form-holder unidadOrganizacional" style="display: none;">
+                    <label for="" class="mb-3">Dependencia contra la cual se interpone el reclamo </label>
+                    <?= $form->field($model_detalle_pqrs, 'Organizacion')->textInput(['maxlength' => true, 'autofocus' => true]) ?>
+                </div>
+
+                <!-- asuntoRadiRadicado -->
+                <!--<div class="col-12 col-sm-12 form-holder"
+                    <label class="pb-3">Asunto <span style="color:red;">*</span></label>
+                    <?php // $form->field($model_radicado, 'asuntoRadiRadicado')->textInput(['maxlength' => true, 'required' => true])->label(''); ?>
+                </div> -->
             </div>
 
             <div class="row form-group pt-3 pb-3">
@@ -132,9 +161,8 @@ $this->params['breadcrumbs'][] = $this->title;
                 </div>
 
                 <div class="col-12 col-sm-12 form-holder  mt-4">
-                    <?= $form->field($model_radicado, 'observacionRadiRadicado')->widget(Widget::className(), [
+                    <?= $form->field($model_radicado, 'asuntoRadiRadicado')->widget(Widget::className(), [
                             'settings' => [
-                                'required' => true,
                                 'lang' => 'es',
                                 'minHeight' => 100,
                                 'plugins' => [
@@ -190,53 +218,40 @@ $this->params['breadcrumbs'][] = $this->title;
             <div id="AnexosList" class="row form-group  pb-3" style="display:none;">
                 <div class=" col-12 col-sm-12 form-holder ">
                     <label for="">Anexos de la Solicitud</label>
-                    <label for=""><b><h5 style="color: #bb0000;">Puedes anexar soportes hasta un tamaño maximo de 20 MB</h4></b></label>                    <br>
-                    <h5 class="autoriza pb-5 " style="color: #bb0000;"> Señor usuario si usted va a seleccionar más de un archivo, estos deben ser seleccionados al mismo tiempo, de lo contrario se ira reemplazando a medida que vaya cargando los documentos</h5>                
+                    <label for=""><b><h5 class="autoriza pb-4">Se Puede anexar soportes hasta un tamaño maximo de 20 MB</h4></b></label><br>             
                 </div>
-                <div class="col-12 col-sm-12 form-holder mt-4 required">
-                    <?= FileInput::widget([
-                            'model' => $model_anexos,
-                            'attribute' => 'anexo[]',
-                            'options' => ['id' => 'anexo','multiple' => true,'required'],
+                <div class="col-12 col-sm-12 form-holder mt-4">
+                    <?= $form->field($model_anexos, 'anexo[]')->widget(FileInput::classname(), [
+                            'options' => ['multiple' => true, 'id' => 'anexo_files'],
                             'pluginOptions' => [
                                 'allowedFileExtensions' => $exceptionFile,
-                                'uploadClass' => 'd-none',
-                                'maxFileSize' => 20000
+                                'maxFileSize' => 20000,
+                                'maxFileCount' => 10,
+                                'autoReplace' => false,
+                                'enableResumableUpload' => true,
+                                'initialPreviewAsData' => true,
+                                'showUpload' => false,
+                                'overwriteInitial' => false,
+                                'uploadUrl' => Url::to(['/registro-pqrs/cargar-documento']),
                             ]
-                        ]);
+                        ]) 
                     ?>
                     <label id="messange-error" class="div-has-error-anex"> </label>
                 </div>
             </div>
 
-            <?php
-            if (yii::$app->user->identity['username'] != Yii::$app->params['userAnonimoPQRS']) {
-            ?>
-                <div class="row form-group col-12 pt-4">
-                    <h5 class="autoriza pb-4 "> Nota: Autorizo al MUNICIPIO DE SESQUILE para que me notifiquen electrónicamente al correo registrado, la respuesta a la presente PQR. En caso de seleccionar <b>NO</b> se enviará la respuesta a la dirección de correspondencia registrada.</h5><br>
-                    <input type="radio" id="no" name="autorizanotificaciones" class="autorizanotificaciones mr-2" required value="no" ><label class="">No</label><br>
-                    <input type="radio" id="si" name="autorizanotificaciones" class="autorizanotificaciones ml-5" required value="si" checked><label class="ml-2">Si</label><br> 
-                </div>
-            <?php
-            }
-            ?>
-
-            <div id="NotificacionesCorreo" class="row form-group" style="display:none;">
+            <div id="NotificacionesCorreo" class="row form-group">
                 <?php
-                if (yii::$app->user->identity['username'] == Yii::$app->params['userAnonimoPQRS']) {
+                if (yii::$app->user->identity['username']) {
                 ?>
                     <div id="notificacionCorreo" class="col-12">
                         <div class="row form-group form-holder">
                             <!-- Pregunta Notificaciones -->
-                            <div class="col-12 col-sm-4">
-                                <input type="hidden" name="mediorespuesta" id="mediorespuesta" value="1"/>
+                            <div class="col-12 col-sm-4 form-holder">
                                 <?= $form->field($model_radicado, 'autorizacionRadiRadicados')->widget(Select2::classname(), [
                                         'data' => ['10' => 'Correo Electrónico', '0' => 'Correo Físico'],
-                                        'value' => '',
-                                        'options' => [
-                                            'id' => 'autorizacionRadiRadicados',
-                                            'placeholder' => 'Seleccione una opción...'
-                                        ],
+                                        'language' => 'es',
+                                        'options' => [ 'placeholder' => 'Seleccione una opción...', 'id' => 'autorizacionRadiRadicados'],
                                         'pluginOptions' => [
                                             'allowClear' => false,
                                         ],
@@ -248,7 +263,7 @@ $this->params['breadcrumbs'][] = $this->title;
                                 <label>
                                     <strong>Introduzca el correo electrónico por el que se enviaran de notificaciones</strong>
                                 </label>
-                                <input type="email" name="RadiDetallePqrsAnonimo[correoElectronicoCliente]" class="form-control" id="correoElectronicoCliente" value="">
+                                <input type="email" name="RadiDetallePqrsAnonimo[correoElectronicoCliente]" class="form-control" id="correoElectronicoCliente" value="<?php echo $CorreoElectronico; ?>">
                                 <p id="messange-error-email" class="div-has-error-anex"></p>
                             </div>
 
@@ -260,9 +275,9 @@ $this->params['breadcrumbs'][] = $this->title;
                         <hr />
                         <div class="row form-group form-holder">
                             <input type="hidden" name="mediorespuesta" id="mediorespuesta" value="0"/>
-                            &nbsp;&nbsp;&nbsp;<h5 class="autoriza pb-5 ">A continuación introduzca la dirección de correspondencia a través de la cual autoriza el envío de notificaciones</h5>
-                            <br />
-                            <br />
+                            &nbsp;&nbsp;&nbsp;<h5 class="autoriza pb-5 ">A continuación valide la dirección de correspondencia a través de la cual autoriza el envío de notificaciones</h5>
+                        </div>
+                        <div class="row form-group">
                             <!-- País -->
                             <div class="col-12 col-sm-4 form-holder">
                                 <label class=" pb-3">País</label>
@@ -352,14 +367,15 @@ $this->params['breadcrumbs'][] = $this->title;
                                 ?>
                             </div>
 
-                            <div class="col-2 p-0 correspondenia"> <?= $form->field($model_anonima, 'dirCam2')->textInput(['maxlength' => true, 'id'=>'radicado-radi_arch1']) ?> </div>
-                            <div class="col-1 p-0 correspondenia"> <?= $form->field($model_anonima, 'dirCam3')->textInput(['readonly' => true, 'value' => '#']) ?></div>
-                            <div class="col-1 p-0 correspondenia"> <?= $form->field($model_anonima, 'dirCam4')->textInput(['maxlength' => true]) ?> </div>
-                            <div class="col-1 p-0 correspondenia"> <?= $form->field($model_anonima, 'dirCam5')->textInput(['maxlength' => true]) ?> </div>
+                            <div class="col-2 p-0 correspondenia"> <?= $form->field($model_anonima, 'dirCam2')->textInput(['maxlength' => true, 'id'=>'radicado-radi_arch1', 'value' => $model_anonima->dirCam2]) ?> </div>
+                            <div class="col-1 p-0 correspondenia"> <?= $form->field($model_anonima, 'dirCam3')->textInput(['readonly' => true, 'value' => $model_anonima->dirCam3]) ?></div>
+                            <div class="col-1 p-0 correspondenia"> <?= $form->field($model_anonima, 'dirCam4')->textInput(['maxlength' => true, 'value' => $model_anonima->dirCam4]) ?> </div>
+                            <div class="col-1 p-0 correspondenia"> <?= $form->field($model_anonima, 'dirCam5')->textInput(['maxlength' => true, 'value' => $model_anonima->dirCam5]) ?> </div>
 
                             <div class="col-3">
                                 <?= $form->field($model_anonima, 'dirCam6')->widget(Select2::classname(), [
                                         'data' => ['Norte' => 'Norte', 'Sur' => 'Sur', 'Este' => 'Este', 'Oeste' => 'Oeste'],
+                                        'value' => $model_anonima->dirCam6,
                                         'language' => 'es',
                                         'options' => [
                                             'placeholder' => 'Seleccione una',
@@ -385,27 +401,23 @@ $this->params['breadcrumbs'][] = $this->title;
                 ?>
             </div>
 
+            <?php
+            if (yii::$app->user->identity['username']) {
+            ?>
+                <div class="row form-group col-12 pt-4">
+                    <h5 class="autoriza pb-4">Al hacer clic en el botón (Enviar Solicitud), usted acepta la remisión de la PQRSD a la entidad (<b> <?php echo Yii::$app->params['cliente'] ?> </b>). Sus datos serán recolectados y tratados conforme con la Política de Tratamiento de Datos. En la opción consulta de PQRSD podrá verificar el estado de la respuesta. </h5> 
+                </div>
+            <?php
+            }
+            ?>
+
             <div class="pt-4 mt-3">
-                <?php //echo  $form->field($model_radicado, 'reCaptcha')->widget(\himiklab\yii2\recaptcha\ReCaptcha2::className()) ?>
-                <?php //echo $form->field($model_radicado, 'reCaptcha')->widget(\kekaadrenalin\recaptcha3\ReCaptchaWidget::class) ?>
+                <?php echo $form->field($model_radicado, 'reCaptcha')->widget(\kekaadrenalin\recaptcha3\ReCaptchaWidget::class) ?>
             </div>
-
-            <div class="row">
-                <div class="col-6">
-                    <h4 class="autoriza pb-4 "> El usuario acepta expresamente que la notificación de la decisión se hará vía electrónica de conformidad a la ley 1437 de 2011, la cual se realizará al correo electrónico suministrado por el solicitante **</h4><br>
-                    <input type="checkbox" name="aceptar_terminos" required = "true"/>
-                    <a href="https://www.sesquile-cundinamarca.gov.co/Style%20Library/PDFs/Tratamiento%20de%20Datos%20Personales%20-%20Habeas%20Data%20-%20Ley%201581%20de%202012.pdf" target="">Acepto la politica de tratamientos de datos personales</a>
-                </div>
-                <div class="col-6">
-                    <h4 class="autoriza pb-4 "> A través de este documento, se le comunica al titular la información que se recaba respecto de su persona y la finalidad de su obtención, asi como la posibilidad de ejercer los derechos de acceso, rectificación, cancelación y oposición y la forma de ejercerlos **</h4><br>
-                    <input type="checkbox" name="aceptar_terminos_privacidad" required = "true"/>
-                    <a href="https://www.sesquile-cundinamarca.gov.co/Paginas/Politicas-de-Privacidad-y-Condiciones-de-Uso.aspx" target="">Acepto las condiciones de Uso y las Politicas de privacidad</a>
-                </div>
-            </div>
-
+            
             <div class="row">
                 <div class="col-12">
-                    <?= Html::submitButton('Enviar Solicitud', ['id' => 'SubmitButton', 'style' => 'display: block;','class' => 'btn btn-primary-orfeo center-block p-3 mt-4']) ?>
+                    <button type="button" class="btn btn-primary-orfeo center-block p-3 mt-4" style="display: block;" id="buttonvalidation">Enviar Solicitud</button>
                 </div>
             </div>
 
@@ -435,59 +447,53 @@ $this->params['breadcrumbs'][] = $this->title;
     </div>
 </div>
 
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
+    var archivos = [];
     $(document).ready(function () {
 
-        $("#tipoTramite option[value='<?= Yii::$app->params['formsRegistroPqrsText']['actionIndexDefault']; ?>']").attr("selected", true);
+        $("#idTrdTipoDocumental").change(function () {
+            // otro genero
+            if($("#idTrdTipoDocumental").val() == 1 || $("#idTrdTipoDocumental").val() == 2 || $("#idTrdTipoDocumental").val() == 4){
+                $('.fechaEvento').show();
+            } else {
+                $('.fechaEvento').hide();
+            }
 
-        $('#tipoTramite').on('change', function() {
-            $('#formPqrsTipoTramite').submit();
+            if($("#idTrdTipoDocumental").val() == 1) {
+                $('.funcionario').show();
+            } else {
+                $('.funcionario').hide();
+            }
+
+            if($("#idTrdTipoDocumental").val() == 2) {
+                $('.unidadOrganizacional').show();
+            } else {
+                $('.unidadOrganizacional').hide();
+            }
         });
 
-        $('#anexo').change(function () {
+        $('#anexo_files').change(function () {
             $('#AnexosList').removeClass('has-success');
             $('#AnexosList').removeClass('has-error');
             $('#messange-error').html('');
         });
 
-        if($('input:radio[name=autorizanotificaciones]:checked').val() == 'si'){
-            $('#NotificacionesCorreo').show();
-            $('#NotificacionesCorreo').prop('required',true);
-            $('#autorizacionRadiRadicados').prop('required',true);
-            if ($('#autorizacionRadiRadicados').val() === '') {
-                $('.field-autorizacionRadiRadicados').removeClass('has-success');
-                $('.field-autorizacionRadiRadicados').addClass('has-error');
-                $('#messange-error-autorizacionRadiRadicados').html('Este campo no puede estar vacío.');
-            } 
-            //$('#radi_dire_corr').prop('required',true);
-        }
+        $('#anexo_files').on('filebatchselected', function(event, files) {
+            var inputArchivos = document.getElementById('anexo_files');
+            for (var i=0; i<inputArchivos.files.length; i++) {
+                archivos.push(inputArchivos.files[i]);
+            }
+        });
+
+        $('#anexo_files').on('filecleared', function(event) {
+            archivos = [];
+        });
 
         $('#fileinput-remove-button').change(function () {
             $('#AnexosList').removeClass('has-success');
             $('#AnexosList').addClass('has-error');
             $('#messange-error').html('Este campo no puede estar vacío.');
-        });
-
-        $('.autorizanotificaciones').change(function (){
-            if($('input:radio[name=autorizanotificaciones]:checked').val() == 'si'){
-                $('#NotificacionesCorreo').show();
-                $('#NotificacionesCorreo').prop('required',true);
-                $('#autorizacionRadiRadicados').prop('required',true);
-                if ($('#autorizacionRadiRadicados').val() === '') {
-                        $('.field-autorizacionRadiRadicados').removeClass('has-success');
-                        $('.field-autorizacionRadiRadicados').addClass('has-error');
-                        $('#messange-error-autorizacionRadiRadicados').html('Este campo no puede estar vacío.');
-                } 
-                //$('#radi_dire_corr').prop('required',true);
-            }else{
-                $('#NotificacionesCorreo').hide();
-                $('#correoElectronicoCliente').prop('required',false);
-                $('#autorizacionRadiRadicados').val(null);
-                $('#Dep_id').prop('required',false);
-                $('#City_id').prop('required',false);
-                $('#autorizacionRadiRadicados').prop('required',false);
-                // $('#radi_dire_corr').prop('required',false);
-            }
         });
 
         $('#autorizacionRadiRadicados').change(function () {
@@ -534,42 +540,6 @@ $this->params['breadcrumbs'][] = $this->title;
             });
         });
 
-        $('#contenedor-form').on('beforeSubmit', 'form#form-pqrs', function () {
-
-            if ($('#idAgregarAnexo').val() == 10) {
-
-                var Camposrequeridos = $(".file-input");
-
-                if (Camposrequeridos.hasClass('file-input-ajax-new')) {
-
-                    $('#AnexosList').removeClass('has-success');
-                    $('#AnexosList').addClass('has-error');
-                    $('#messange-error').html('Este campo no puede estar vacío.');
-
-                    return false;
-
-                }
-
-                if (Camposrequeridos.hasClass('has-error')) {
-
-                    $('#AnexosList').removeClass('has-success');
-                    $('#AnexosList').addClass('has-error');
-                    $('#messange-error').html('Formato de archivo incorrecto.');
-
-                    return false;
-
-                } 
-
-                document.getElementById('form-pqrs').submit();
-            }
-
-            if ($('#idAgregarAnexo').val() == 0) {               
-                document.getElementById('form-pqrs').submit();
-            }
-
-            return false;
-        });
-
         //alertaInformativa();
 
         $('a[href*=\\#]').click(function() {
@@ -588,10 +558,6 @@ $this->params['breadcrumbs'][] = $this->title;
                 }
             }
         });
-
-        $('#SubmitButton').click(function (){
-            formValidacion();
-        });
     });
 
     $('#email').on('change', function () {
@@ -609,6 +575,46 @@ $this->params['breadcrumbs'][] = $this->title;
         }
 
     });
+
+    $('#buttonvalidation').click(function() {
+        var cont = 0;
+        if ($('#idAgregarAnexo').val() == 10) {
+
+            var Camposrequeridos = $(".file-input");
+
+            if (Camposrequeridos.hasClass('file-input-ajax-new')) {
+
+                $('#AnexosList').removeClass('has-success');
+                $('#AnexosList').addClass('has-error');
+                $('#messange-error').html('Este campo no puede estar vacío.');
+
+                cont = 1;
+
+            }
+
+            if (Camposrequeridos.hasClass('has-error')) {
+
+                $('#AnexosList').removeClass('has-success');
+                $('#AnexosList').addClass('has-error');
+                $('#messange-error').html('Formato de archivo incorrecto.');
+
+                cont = 2;
+
+            }
+            if (cont == 0) {
+                EnviarInformacion();
+            }
+        }
+
+            if ($('#idAgregarAnexo').val() == 0) {               
+                EnviarInformacion();
+            }
+    });
+    function validacion() {
+        
+
+        return false;
+    }
 
     function formValidacion() {
 
@@ -632,9 +638,8 @@ $this->params['breadcrumbs'][] = $this->title;
                 // inactiva el boton de validacion del primer formulario
                 $("#button-form1").hide();  
                 // agrega el boton de completar formulario
-                $("#SubmitButton").show();
+                //$("#SubmitButton").show();
                 // muestra el apartado de notificaciones
-                $('#NotificacionesCorreo').show();
                 $("#nivelGeografico1 option[value=1]").attr("selected", true);
                 $('#downScroll').click(); // scroll down
             }
@@ -710,7 +715,6 @@ $this->params['breadcrumbs'][] = $this->title;
             observacionradiradicado: $('#radiradicadosform-observacionradiradicado').val(),
             idAgregarAnexo: $('#idAgregarAnexo').val(),
             idRemitente: $('#idRemitente').val(),
-            autorizanotificaciones: $('#autorizanotificaciones').val(),
             autorizacionRadiRadicados: $('#autorizacionRadiRadicados').val(),
             idNivelGeografico1: $('#nivelGeografico1').val(),
             idNivelGeografico2: $('#Dep_id').val(),
@@ -770,4 +774,32 @@ $this->params['breadcrumbs'][] = $this->title;
         var dataPdf = window.URL.createObjectURL(new Blob(binaryData, {type: "application/pdf"}))
         document.getElementById('frameViewPdf').setAttribute('src', url + encodeURIComponent(dataPdf));  
     }
+
+    function EnviarInformacion() {
+        var formData = new FormData(document.getElementById("form-pqrs"));
+        var nombresCampos = formData.getAll('Anexos[anexo][]');
+
+        // Eliminar todos los archivos existentes
+        for (var i = 0; i < nombresCampos.length; i++) {
+            formData.delete('Anexos[anexo][]');
+        }
+
+        for (var i=0; i < archivos.length; i++) {
+            formData.append('Anexos[anexo][]', archivos[i]);
+        }
+
+        fetch('index-default-save', {
+                method: 'POST',
+                body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.mensaje) {
+                alert(data.mensaje);
+            }
+            window.location.href = data.url;
+        })
+        .catch(error => console.error('Error:', error));
+    }
 </script>
+

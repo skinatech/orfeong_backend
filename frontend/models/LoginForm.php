@@ -19,6 +19,7 @@ namespace frontend\models;
 
 use Yii;
 use yii\base\Model;
+use api\models\CgEstados;
 
 /**
  * Login form
@@ -49,8 +50,8 @@ class LoginForm extends Model
                 ['rememberMe', 'boolean'],
                 // password is validated by validatePassword()
                 ['password', 'validatePassword'],
-                //  [['reCaptcha'], \himiklab\yii2\recaptcha\ReCaptchaValidator2::className(), 'uncheckedMessage' => 'Por favor confirma que no eres un robot'],
-                // [['reCaptcha'], \kekaadrenalin\recaptcha3\ReCaptchaValidator::className(), 'acceptance_score' => 0]
+                //  [['reCaptcha'], \himiklab\yii2\recaptcha\ReCaptchaValidator2::class, 'uncheckedMessage' => 'Por favor confirma que no eres un robot'],
+                // [['reCaptcha'], \kekaadrenalin\recaptcha3\ReCaptchaValidator::class, 'acceptance_score' => 0]
             ];
         } else {
             return [
@@ -81,7 +82,7 @@ class LoginForm extends Model
                     $this->addError($attribute, Yii::t('app', 'Incorrect username or password'));
                 }
 
-                else if ($user->status == Yii::$app->params['statusTodoText']['Inactivo']) {
+                else if ($user->status == CgEstados::getCodigoEstado('statusTodoText', 'inactivo')) {
                     $this->addError($attribute, Yii::t('app', 'Inactive User'));
                 }
 

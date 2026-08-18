@@ -32,6 +32,13 @@ use yii\bootstrap\ActiveForm;
 AppAsset::register($this);
 if (!Yii::$app->user->isGuest) {
     $model_clientes = ClientesCiudadanosDetalles::findOne(['idUser' => Yii::$app->user->identity->id]);
+    if($model_clientes->cliente){
+        $nombreCliente = $model_clientes->cliente->nombreCliente.' '.$model_clientes->cliente->segundoNombreCliente.' '.$model_clientes->cliente->primerApellidoCliente.' '.$model_clientes->cliente->segundoApellidoCliente;
+    }
+    else{
+        $nombreCliente = '';
+    }
+    
 }
 ?>
 <?php $this->beginPage() ?>
@@ -44,7 +51,7 @@ if (!Yii::$app->user->isGuest) {
         <?php $this->registerCsrfMetaTags() ?>
         <title><?= Html::encode($this->title) ?></title>
 	
-        <link rel="shortcut icon" href="<?php echo Yii::$app->request->baseUrl; ?>/img/logo-aeronautica.png" type="image/x-icon" />
+        <link rel="shortcut icon" href="<?php echo Yii::$app->request->baseUrl; ?>/img/logoEntidad.png" type="image/x-icon" />
         <?php $this->head() ?>
     </head>
     <body>
@@ -64,33 +71,33 @@ if (!Yii::$app->user->isGuest) {
                 </div>
                 <div id="sticky-header" class="main-header-area white-bg">
                     <div class="container">
-                        <div class="row align-items-center" style="height: 105px;">
+                        <div class="row align-items-center" style="height: 61px;">
 
                             <div class="col-xl-2 col-lg-2">
-                                <div class="logo-img" style="margin-top: -27px; margin-left: -40px;">
+                                <div class="logo-img" style="margin-top: -15px; margin-left: -24px;">
                                     <a href="<?= Yii::$app->homeUrl ?>">
-                                        <img src="<?php echo Yii::$app->request->baseUrl; ?>/img/logo.png" class="logoApartado" alt="">
+                                        <img src="<?php echo Yii::$app->request->baseUrl; ?>/img/logoEntidad.png" class="logoApartado" alt="">
                                     </a>
                                 </div>
                             </div>
 
-                            <div class="col-xl-7 col-lg-5">
+                            <div class="col-xl-7 col-lg-7">
                                 <div class="main-menu d-none d-lg-block">
                                     <nav>
                                         <ul id="navigation">
-                                            <!-- <li><a class="<?php //echo Url::current()==Url::toRoute('site/index')? 'active':''?>"  href="<?php echo Url::toRoute('site/index'); ?>">Inicio</a></li> -->
+                                            <!-- <li><a class="<?php echo Url::current()==Url::toRoute('site/index')? 'active':''?>"  href="<?php echo Url::toRoute('site/index'); ?>">Inicio</a></li> -->
                                             <?php
                                             if (Yii::$app->user->isGuest) {
                                                 ?>
-                                                <li><a class="<?php echo Url::current()==Url::toRoute('site/login')? 'active':''?>" href="<?php echo Url::toRoute('/site/login'); ?>">Consultar PQRSD</a></li>
-                                                <li><a class="<?php echo Url::current()==Url::toRoute('site/signup')? 'active':''?>" href="<?php echo Url::toRoute('/site/signup'); ?>" style="background: #365c8a; color: aliceblue;">Regístrar PQRSD</a></li>
+                                                <li><a class="<?php echo Url::current()==Url::toRoute('site/login')? 'active':''?>" href="<?php echo Url::toRoute('/site/login'); ?>">Consulta PQRSD</a></li>
+                                                <li><a class="<?php echo Url::current()==Url::toRoute('site/signup')? 'active':''?>" href="<?php echo Url::toRoute('/site/signup'); ?>">Regístrar PQRSD</a></li>
                                                 <!-- <li><a href="<?php echo Url::toRoute('/usuarios/index'); ?>">Usuarios</a></li> -->
                                                 <?php
                                             } else {
                                                 ?>
                                                 <!--li><a href="<?php echo Url::toRoute('/consulta/index'); ?>">  </a></li-->
-                                                <li><a class="<?php echo Url::current()==Url::toRoute('consulta-pqrs/index')? 'active':'' ?>" href="<?php echo Url::toRoute('/consulta-pqrs/index') ?>">Consultar PQRSD</a></li>
-                                                <li><a class="<?php echo Url::current()==Url::toRoute('registro-pqrs/index')? 'active':''?>" href="<?php echo Url::toRoute('/registro-pqrs/index') ?>" style="background: #365c8a; color: aliceblue;">Regístrar PQRSD</a></li>
+                                                <li><a class="<?php echo Url::current()==Url::toRoute('consulta-pqrs/index')? 'active':'' ?>" href="<?php echo Url::toRoute('/consulta-pqrs/index') ?>">Consulta PQRSD</a></li>
+                                                <li><a class="<?php echo Url::current()==Url::toRoute('registro-pqrs/index')? 'active':''?>" href="<?php echo Url::toRoute('/registro-pqrs/index') ?>">Regístrar PQRSD</a></li>
                                                 <li class="responsive">  
                                                     <?=
                                                     Html::a('<i class="fas fa-sign-out-alt"></i> Cerrar Sesión', ['/site/logout'], ['class' => 'btn btn-link logout'], //optional* -if you need to add style
@@ -105,19 +112,9 @@ if (!Yii::$app->user->isGuest) {
                                 </div>
                             </div>
 
-                            <!-- <div class="col-xl-2 col-lg-2">
-                                <div id="help">
-                                    <i class="fas fa-chalkboard-teacher help" style="font-size: x-large;float: right; cursor: pointer;" title="Ayuda PQR'S"></i>
-                                </div>
-                            </div> -->
-
-                            <div class="col-xl-3 col-lg-5">
+                            <div class="col-xl-3 col-lg-3">
                                 <div class="quote-area">
-                                    
-                                    <!-- <div class="search-bar">
-                                        <a id="search_1" href="javascript:void(0)"><i class="fa fa-search"></i></a>
-                                    </div> -->
-                                    
+
                                     <?php if (!Yii::$app->user->isGuest) { ?>
 
                                         <div class="flex-user d-none d-lg-block ">
@@ -142,10 +139,6 @@ if (!Yii::$app->user->isGuest) {
                                         </div>
 
                                     <?php } else { ?>
-
-                                        <!-- <div class="get-quote d-none d-lg-block">
-                                            <button class="boxed-btn" name="botonregistropqrs" id='botonregistropqrs'>Registrar PQR'S</button>
-                                        </div> -->
 
                                     <?php } ?>
 

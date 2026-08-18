@@ -50,6 +50,7 @@ use api\models\GdTrdSubseries;
 use api\models\User;
 use api\models\GaPiso;
 use api\models\GaBodega;
+use api\models\CgEstados;
 
 class DynamicFormsController extends Controller
 {
@@ -66,7 +67,7 @@ class DynamicFormsController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -74,15 +75,15 @@ class DynamicFormsController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index-all' => ['GET'],
                     'create'  => ['POST'],
@@ -998,7 +999,7 @@ class DynamicFormsController extends Controller
         switch ($request['option']) {
             case 'Departamentos':
                 $model = NivelGeografico2::find()
-                    ->where([ 'estadoNivelGeografico2' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->where([ 'estadoNivelGeografico2' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                     ->andWhere(['IN', 'idNivelGeografico1', $dep  ])
                 ->all();
 
@@ -1012,7 +1013,7 @@ class DynamicFormsController extends Controller
             
             case 'Municipios':
                 $model = NivelGeografico3::find()
-                    ->where([ 'estadoNivelGeografico3' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->where([ 'estadoNivelGeografico3' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                     ->andWhere(['IN', 'idNivelGeografico2', $dep  ])
                 ->all();
 
@@ -1026,7 +1027,7 @@ class DynamicFormsController extends Controller
 
             case 'Usuarios':
                 $model = User::find()
-                    ->where([ 'status' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->where([ 'status' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                     ->andWhere(['IN', 'idGdTrdDependencia', $dep  ])
                 ->all();
 
@@ -1043,7 +1044,7 @@ class DynamicFormsController extends Controller
 
             case 'Subseries':
                 $model = GdTrdSubseries::find()
-                    ->where([ 'estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->where([ 'estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                     ->andWhere(['IN', 'idGdTrdSerie', $dep ])
                 ->all();
 
@@ -1100,7 +1101,7 @@ class DynamicFormsController extends Controller
         switch ($request['option']) {
             case 'Departamentos':
                 $model = NivelGeografico2::find()
-                    ->where([ 'estadoNivelGeografico2' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->where([ 'estadoNivelGeografico2' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                     ->andWhere(['IN', 'idNivelGeografico1', $dep  ])
                 ->all();
 
@@ -1114,7 +1115,7 @@ class DynamicFormsController extends Controller
             
             case 'Municipios':
                 $model = NivelGeografico3::find()
-                    ->where([ 'estadoNivelGeografico3' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->where([ 'estadoNivelGeografico3' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                     ->andWhere(['IN', 'idNivelGeografico2', $dep  ])
                 ->all();
 
@@ -1128,7 +1129,7 @@ class DynamicFormsController extends Controller
 
             case 'Usuarios':
                 $model = User::find()
-                    ->where([ 'status' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->where([ 'status' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                     ->andWhere(['IN', 'idGdTrdDependencia', $dep  ])
                 ->all();
 
@@ -1145,7 +1146,7 @@ class DynamicFormsController extends Controller
 
             case 'Subseries':
                 $model = GdTrdSubseries::find()
-                    ->where([ 'estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->where([ 'estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                     ->andWhere(['IN', 'idGdTrdSerie', $dep ])
                 ->all();
 
@@ -1160,7 +1161,7 @@ class DynamicFormsController extends Controller
 
             case 'Pisos':
                 $model = GaPiso::find()
-                    ->where([ 'estadoGaPiso' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->where([ 'estadoGaPiso' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                     ->andWhere(['IN', 'idGaEdificio', $dep ])
                 ->all();
 
@@ -1175,7 +1176,7 @@ class DynamicFormsController extends Controller
 
             case 'Bodegas':
                 $model = GaBodega::find()
-                    ->where([ 'estadoGaBodega' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->where([ 'estadoGaBodega' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                     ->andWhere(['IN', 'idGaPiso', $dep ])
                 ->all();
 

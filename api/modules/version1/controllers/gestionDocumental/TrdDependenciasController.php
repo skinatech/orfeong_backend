@@ -26,8 +26,6 @@ use api\components\HelperUserMenu;
 use api\components\HelperValidatePermits;
 use api\components\HelperDynamicForms;
 
-use api\modules\version1\controllers\correo\CorreoController;
-
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 
@@ -43,11 +41,13 @@ use api\models\UserDetalles;
 use api\models\GdTrd;
 use api\models\CgRegionales;
 use api\models\CgNumeroRadicado;
-
+use api\models\CgGruposUsuarios;
 use api\components\HelperGenerateExcel;
 use api\components\HelperLoads;
 use api\components\HelperQueryDb;
 use api\modules\version1\TrdDependenciaController;
+use api\models\CgEstados;
+
 
 class TrdDependenciasController extends Controller{
     public function behaviors()
@@ -60,7 +60,7 @@ class TrdDependenciasController extends Controller{
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -68,15 +68,15 @@ class TrdDependenciasController extends Controller{
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -100,189 +100,196 @@ class TrdDependenciasController extends Controller{
      * @return mixed
      */
     public function actionIndex($request) {
-
-        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+        try{
+            if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
            
-            // El $request obtiene 'filterOperation' => [["codigoGdTrdDependencia"=>"01010", "nombreGdTrdDependencia"=>"", "creacionGdTrdDependencia"=>"", "idCgRegional"=>2 ]]
-            if (!empty($request)) {
-                //*** Inicio desencriptación POST ***//
-                $decrypted = HelperEncryptAes::decryptGET($request, true);
-                if ($decrypted['status'] == true) {
-                    $request = $decrypted['request'];
-                } else {
-                    $request = '';
-                }
-                //*** Fin desencriptación POST ***//          
-            }  
-
-            //Lista de dependencias
-            $dataList = [];   
-            $dataBase64Params = "";
-            $dependenciasList = [];    
-            $limitRecords = Yii::$app->params['limitRecords'];
-
-            //Se reitera el $request y obtener la informacion retornada
-            $dataWhere = [];
-            if ( is_array($request)) {
-                foreach($request['filterOperation'] as $field) {
-                    foreach($field as $key => $info){
-
-                        if ($key == 'inputFilterLimit') {
-                            $limitRecords = $info;
-                            continue;
-                        }
-
-                        //Se valida que los campos del filtro no esten vacios y se construye $dataWhere
-                        if ($key == 'fechaInicial' || $key == 'fechaFinal') {
-                            if( isset($info) && $info !== null && trim($info) !== ''){
-                                $dataWhere[$key] =  $info;
+                // El $request obtiene 'filterOperation' => [["codigoGdTrdDependencia"=>"01010", "nombreGdTrdDependencia"=>"", "creacionGdTrdDependencia"=>"", "idCgRegional"=>2 ]]
+                if (!empty($request)) {
+                    //*** Inicio desencriptación POST ***//
+                    $decrypted = HelperEncryptAes::decryptGET($request, true);
+                    if ($decrypted['status'] == true) {
+                        $request = $decrypted['request'];
+                    } else {
+                        $request = '';
+                    }
+                    //*** Fin desencriptación POST ***//          
+                }  
+    
+                //Lista de dependencias
+                $dataList = [];   
+                $dataBase64Params = "";
+                $dependenciasList = [];    
+                $limitRecords = Yii::$app->params['limitRecords'];
+    
+                //Se reitera el $request y obtener la informacion retornada
+                $dataWhere = [];
+                if ( is_array($request)) {
+                    foreach($request['filterOperation'] as $field) {
+                        foreach($field as $key => $info){
+    
+                            if ($key == 'inputFilterLimit') {
+                                $limitRecords = $info;
+                                continue;
                             }
-                        } elseif ($key == 'haveTrdActiva') {
-                            if ($info !== null) {
-                                $dataWhere[$key] =  $info;
-                            }
-                        } else {
-                            if( isset($info) && $info !== null && trim($info) != '' ){
-                                $dataWhere[$key] = $info;
+    
+                            //Se valida que los campos del filtro no esten vacios y se construye $dataWhere
+                            if ($key == 'fechaInicial' || $key == 'fechaFinal') {
+                                if( isset($info) && $info !== null && trim($info) !== ''){
+                                    $dataWhere[$key] =  $info;
+                                }
+                            } elseif ($key == 'haveTrdActiva') {
+                                if ($info !== null) {
+                                    $dataWhere[$key] =  $info;
+                                }
+                            } else {
+                                if( isset($info) && $info !== null && trim($info) != '' ){
+                                    $dataWhere[$key] = $info;
+                                }
                             }
                         }
                     }
-                }
-            }            
-
-            $camposSelect = [
+                }            
+    
+                $camposSelect = [
                     'gdTrdDependencias.idGdTrdDependencia', 'gdTrdDependencias.codigoGdTrdDependencia', 'gdTrdDependencias.nombreGdTrdDependencia',
                     'gdTrdDependencias.creacionGdTrdDependencia', 'gdTrdDependencias.estadoGdTrdDependencia', 'gdTrdDependencias.estadoGdTrdDependencia',
                     'gdTrdDependencias.codigoGdTrdDepePadre', 
                     'cgRegionales.nombreCgRegional', 'cgRegionales.nombreCgRegional'
-            ];
-
-            $columnCount = HelperQueryDb::getColumnCount('gdTrd', 'idGdTrd', 'cantidad');
-
-            // Consulta para relacionar la informacion de dependencias y obtener 100 registros, a partir del filtro
-            $dependencias = (new \yii\db\Query())
-                ->from('gdTrdDependencias')
-                ->select(array_merge($camposSelect, [$columnCount]))
-                ->groupBy($camposSelect);
+                ];
+    
+                $columnCount = HelperQueryDb::getColumnCount('gdTrd', 'idGdTrd', 'cantidad');
+    
+                // Consulta para relacionar la informacion de dependencias y obtener 100 registros, a partir del filtro
+                $dependencias = (new \yii\db\Query())
+                    ->from('gdTrdDependencias')
+                    ->select(array_merge($camposSelect, [$columnCount]))
+                    ->groupBy($camposSelect);
+                    
+                    $dependencias = HelperQueryDb::getQuery('innerJoin', $dependencias, 'cgRegionales', ['cgRegionales' => 'idCgRegional', 'gdTrdDependencias' => 'idCgRegional']);
+                    $dependencias = HelperQueryDb::getQuery('leftJoin', $dependencias, 'gdTrd', ['gdTrd' => 'idGdTrdDependencia', 'gdTrdDependencias' => 'idGdTrdDependencia'],
+                        [
+                            ['operador' => 'AND', 'type' => 'valueInput', 'tbl1' => 'gdTrd' , 'value1'=> 'estadoGdTrd', 'tbl2' => null,  'value2' => '10'],
+                        ],
+                    );
+                $dependencias = $dependencias; 
                 
-                $dependencias = HelperQueryDb::getQuery('innerJoin', $dependencias, 'cgRegionales', ['cgRegionales' => 'idCgRegional', 'gdTrdDependencias' => 'idCgRegional']);
-                $dependencias = HelperQueryDb::getQuery('leftJoin', $dependencias, 'gdTrd', ['gdTrd' => 'idGdTrdDependencia', 'gdTrdDependencias' => 'idGdTrdDependencia'],
-                    [
-                        ['operador' => 'AND', 'type' => 'valueInput', 'tbl1' => 'gdTrd' , 'value1'=> 'estadoGdTrd', 'tbl2' => null,  'value2' => '10'],
-                    ],
-                );
-            $dependencias = $dependencias; 
-            
-            //Se reitera $dataWhere para solo obtener los campos con datos
-            foreach($dataWhere as $field => $value){
-
-                switch ($field) {
-                    case 'estadoGdTrdDependencia':
-                        $dependencias->andWhere(['IN', 'gdTrdDependencias.'.$field , $value]);
+                //Se reitera $dataWhere para solo obtener los campos con datos
+                foreach($dataWhere as $field => $value){
+    
+                    switch ($field) {
+                        case 'estadoGdTrdDependencia':
+                            $dependencias->andWhere(['IN', 'gdTrdDependencias.'.$field , $value]);
+                            break;
+                        case 'codigoGdTrdDepePadre':
+                            $dependencias->andWhere(['IN', 'gdTrdDependencias.'.$field , $value]);
+                            break;
+                        case 'idGdTrdDependencia':
+                            $dependencias->andWhere(['IN', 'gdTrdDependencias.'.$field , $value]);
+                            break;
+    
+                        case 'fechaInicial':
+                            $dependencias->andWhere(['>=', 'gdTrdDependencias.creacionGdTrdDependencia', trim($value) . Yii::$app->params['timeStart']]);
                         break;
-                    case 'codigoGdTrdDepePadre':
-                        $dependencias->andWhere(['IN', 'gdTrdDependencias.'.$field , $value]);
+                        case 'fechaFinal':
+                            $dependencias->andWhere(['<=', 'gdTrdDependencias.creacionGdTrdDependencia', trim($value) . Yii::$app->params['timeEnd']]);
                         break;
-                    case 'idGdTrdDependencia':
-                        $dependencias->andWhere(['IN', 'gdTrdDependencias.'.$field , $value]);
+                        case 'haveTrdActiva':
+                            if ($value == 10) {
+                                $dependencias->andWhere(['IS NOT', 'gdTrd.idGdTrdDependencia' , NULL]);
+                            } else {
+                                $dependencias->andWhere(['IS', 'gdTrd.idGdTrdDependencia' , NULL]);
+                            }
                         break;
-
-                    case 'fechaInicial':
-                        $dependencias->andWhere(['>=', 'gdTrdDependencias.creacionGdTrdDependencia', trim($value) . Yii::$app->params['timeStart']]);
-                    break;
-                    case 'fechaFinal':
-                        $dependencias->andWhere(['<=', 'gdTrdDependencias.creacionGdTrdDependencia', trim($value) . Yii::$app->params['timeEnd']]);
-                    break;
-                    case 'haveTrdActiva':
-                        if ($value == 10) {
-                            $dependencias->andWhere(['IS NOT', 'gdTrd.idGdTrdDependencia' , NULL]);
-                        } else {
-                            $dependencias->andWhere(['IS', 'gdTrd.idGdTrdDependencia' , NULL]);
-                        }
-                    break;
-                    default:
-                        $dependencias->andWhere([Yii::$app->params['like'], $field , $value]);
-                    break;
+                        default:
+                            $dependencias->andWhere([Yii::$app->params['like'], $field , $value]);
+                        break;
+                    }                
                 }                
-            }                
-            //Limite de la consulta
-            $dependencias->orderBy(['idGdTrdDependencia' => SORT_DESC]); // Orden descendente para ver los últimos registros creados
-            $dependencias->limit($limitRecords);
-            $modelDependencias = $dependencias->all();
+                //Limite de la consulta
+                $dependencias->orderBy(['idGdTrdDependencia' => SORT_DESC]); // Orden descendente para ver los últimos registros creados
+                $dependencias->limit($limitRecords);
+                $modelDependencias = $dependencias->all();
 
-            /** Ordenando array de forma reversa para que el initial-list lo maneje con el mismo estandar actual */
-            $modelDependencias = array_reverse($modelDependencias);
-
-            foreach ($modelDependencias as $dependencia) {
-
-                $dataBase64Params = "";
-                $dataBase64Params = array(
-                    str_replace(array('/', '+'), array('_', '-'), base64_encode($dependencia['idGdTrdDependencia'])),
-                    str_replace(array('/', '+'), array('_', '-'), base64_encode($dependencia['codigoGdTrdDependencia']))
-                );
-
-                if( is_null($dependencia['codigoGdTrdDepePadre']) || $dependencia['codigoGdTrdDepePadre'] == 0 ) { 
-                    $data_padre = ''; 
-                }else{ 
-
-                    $depePadre = GdTrdDependencias::find()->where([ 'idGdTrdDependencia' => $dependencia['codigoGdTrdDepePadre']])->one();
-                    
-                    if(isset($depePadre['nombreGdTrdDependencia'])){
-                        $data_padre = $depePadre['nombreGdTrdDependencia'];
-                    }else{
-                        $data_padre = '';
+                /** Ordenando array de forma reversa para que el initial-list lo maneje con el mismo estandar actual */
+                $modelDependencias = array_reverse($modelDependencias);
+    
+                foreach ($modelDependencias as $dependencia) {
+    
+                    $dataBase64Params = "";
+                    $dataBase64Params = array(
+                        str_replace(array('/', '+'), array('_', '-'), base64_encode($dependencia['idGdTrdDependencia'])),
+                        str_replace(array('/', '+'), array('_', '-'), base64_encode($dependencia['codigoGdTrdDependencia']))
+                    );
+    
+                    if( is_null($dependencia['codigoGdTrdDepePadre']) || $dependencia['codigoGdTrdDepePadre'] == 0 ) { 
+                        $data_padre = ''; 
+                    }else{ 
+    
+                        $depePadre = GdTrdDependencias::find()->where([ 'idGdTrdDependencia' => $dependencia['codigoGdTrdDepePadre']])->one();
+                        
+                        if(isset($depePadre['nombreGdTrdDependencia'])){
+                            $data_padre = $depePadre['nombreGdTrdDependencia'];
+                        }else{
+                            $data_padre = '';
+                        }
+                        
                     }
-                    
+    
+                    $dataList[] = array(
+    
+                        'data' => $dataBase64Params,
+                        'id' => $dependencia['idGdTrdDependencia'],
+                        'codigoGdTrdDependencia' => $dependencia['codigoGdTrdDependencia'],
+                        'nombreGdTrdDependencia' => $dependencia['nombreGdTrdDependencia'],
+                        'creacionGdTrdDependencia' => $dependencia['creacionGdTrdDependencia'],
+                        'nombreCgRegional' => $dependencia['nombreCgRegional'],
+                        'codigoGdTrdDepePadre' => $data_padre,
+                        'haveTrdActiva' => ((int) $dependencia['cantidad'] > 0) ? 'Sí' : 'No',
+                        'statusText' => Yii::$app->params['statusTodoNumber'][$dependencia['estadoGdTrdDependencia']],
+                        'status' => $dependencia['estadoGdTrdDependencia'],
+                        'rowSelect' => false,
+                        'idInitialList' => 0
+                    );
+    
+    
                 }
-
-                $dataList[] = array(
-
-                    'data' => $dataBase64Params,
-                    'id' => $dependencia['idGdTrdDependencia'],
-                    'codigoGdTrdDependencia' => $dependencia['codigoGdTrdDependencia'],
-                    'nombreGdTrdDependencia' => $dependencia['nombreGdTrdDependencia'],
-                    'creacionGdTrdDependencia' => $dependencia['creacionGdTrdDependencia'],
-                    'nombreCgRegional' => $dependencia['nombreCgRegional'],
-                    'codigoGdTrdDepePadre' => $data_padre,
-                    'haveTrdActiva' => ((int) $dependencia['cantidad'] > 0) ? 'Sí' : 'No',
-                    'statusText' => Yii::$app->params['statusTodoNumber'][$dependencia['estadoGdTrdDependencia']],
-                    'status' => $dependencia['estadoGdTrdDependencia'],
-                    'rowSelect' => false,
-                    'idInitialList' => 0
-                );
-
-
+                
+                /** Validar que el formulario exista */
+                $formType = HelperDynamicForms::setListadoBD('indexDependencias');
+    
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => 'Ok',
+                    'data' => $dataList,
+                    'filtersData' => HelperDynamicForms::setInputLimit($formType, $limitRecords),
+                    'infoLimitRecords' => (count($dataList) === $limitRecords) ? Yii::t('app', 'messageInputFilterLimit', ['limitRecords' => $limitRecords]) : false,
+                    'status' => 200,
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+    
+            } else {
+                $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ACCESSDENIED'];
+                Yii::$app->response->statusCode = $error['code'];
+                return [
+                    'message' => $error['message'],
+                    'data' => [Yii::t('app', 'accessDenied')[0]],
+                    'status' => $error['error_code']
+                ];
             }
-            
-            /** Validar que el formulario exista */
-            $formType = HelperDynamicForms::setListadoBD('indexDependencias');
-
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => 'Ok',
-                'data' => $dataList,
-                'filtersData' => HelperDynamicForms::setInputLimit($formType, $limitRecords),
-                'infoLimitRecords' => (count($dataList) === $limitRecords) ? Yii::t('app', 'messageInputFilterLimit', ['limitRecords' => $limitRecords]) : false,
-                'status' => 200,
+        }catch (\Exception $e) {
+            Yii::error("Error en actionIndex: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
             ];
-            return HelperEncryptAes::encrypt($response, true);
-
-        } else {
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app', 'accessDenied')[0],
-                'data' => [],
-                'status' => Yii::$app->params['statusErrorAccessDenied'],
-            ];
-            return HelperEncryptAes::encrypt($response, true);
         }
     }
 
     public function actionIndexOne($request)
     {
-        
-        // if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
-            //*** Inicio desencriptación GET ***//
+        try{
             $decrypted = HelperEncryptAes::decryptGET($request, true);
             if ($decrypted['status'] == true) {
                 $request = $decrypted['request'];
@@ -316,24 +323,32 @@ class TrdDependenciasController extends Controller{
                 'status' => 200,
             ];
             return HelperEncryptAes::encrypt($response, true);
-        // } else {
-        //     Yii::$app->response->statusCode = 200;
-        //     $response = [
-        //         'message' => Yii::t('app', 'accessDenied')[1],
-        //         'data' => [],
-        //         'status' => Yii::$app->params['statusErrorAccessDenied'],
-        //     ];
-        //     return HelperEncryptAes::encrypt($response, true);
-        // }
+        }catch (\Exception $e) {
+            Yii::error("Error en actionIndexOne: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
+            ];
+        }
     }
 
     public function actionIndexList()
     {
         $dataList = [];
         $dependencias = GdTrdDependencias::find()
-            ->where(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->orderBy(['codigoGdTrdDependencia' => SORT_ASC])
             ->all();
+        $gruposUsiarios = CgGruposUsuarios::findAll(["estadoCgGrupoUsuarios" => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+
+        foreach ($gruposUsiarios as $group){
+            $dataList[] = array(
+                "id" => "gr/".(int) $group->idCgGrupoUsuarios,
+                "val" => "Grupo de usuarios: ". $group->nombreCgGrupoUsuarios
+            );
+        }
 
         foreach ($dependencias as $key => $dependencia) {
             $dataList[] = array(
@@ -357,85 +372,94 @@ class TrdDependenciasController extends Controller{
      * @throws NotFoundHttpException if the model cannot be found
      */
     public function actionView($request){
+        try{
+            if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
-        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
-
-            //*** Inicio desencriptación GET ***//
-            $decrypted = HelperEncryptAes::decryptGET($request, true);
-            if ($decrypted['status'] == true) {
-                $request = $decrypted['request'];
-
-            } else {
-                Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                //*** Inicio desencriptación GET ***//
+                $decrypted = HelperEncryptAes::decryptGET($request, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+    
+                } else {
+                    $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                    Yii::$app->response->statusCode = $error['code'];
+                    return [
+                        'message' => $error['message'],
+                        'data' => [Yii::t('app', 'errorDesencriptacion')],
+                        'status' => $error['error_code']
+                    ];
+                }
+                //*** Fin desencriptación GET ***//
+    
+                $id = $request['id'];
+    
+                $data = [];
+                $model = $this->findModel($id);
+    
+                $trdActiva = GdTrd::find()->select(['versionGdTrd'])
+                    ->where([
+                        'idGdTrdDependencia' => $model->idGdTrdDependencia,
+                        'estadoGdTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')
+                    ])->orderBy(['creacionGdTrd' => SORT_DESC])->limit(1)->one();
+    
+    
+                /***    Log de Auditoria  ***/
+                HelperLog::logAdd(
+                    false,
+                    Yii::$app->user->identity->id, //Id user
+                    Yii::$app->user->identity->username, //username
+                    Yii::$app->controller->route, //Modulo
+                    Yii::$app->params['eventosLogText']['View'].'la dependencia: '.$model->nombreGdTrdDependencia.' y su código: '.$model->codigoGdTrdDependencia, //texto para almacenar en el evento
+                    [], //DataOld
+                    [], //Data
+                    array() //No validar estos campos
+                );
+                /***    Fin log Auditoria   ***/
+    
+                if( is_null($model->codigoGdTrdDepePadre) || $model->codigoGdTrdDepePadre == 0 ) { 
+                    $data_padre = ''; 
+                }else{
+                    
+                    $depePadre = GdTrdDependencias::find()->where(['idGdTrdDependencia' => $model->codigoGdTrdDepePadre]) ->one();
+                    $data_padre = $depePadre->nombreGdTrdDependencia;
+                }
+    
+                //Retorna el nombre de tipo documental
+                $data[] = array('alias' => 'Código dependencia', 'value' => $model->codigoGdTrdDependencia);
+                $data[] = array('alias' => 'Nombre', 'value' => $model->nombreGdTrdDependencia);
+                $data[] = array('alias' => 'Unidad administrativa', 'value' => $data_padre );
+                $data[] = array('alias' => 'Regional', 'value' => $model->cgRegional->nombreCgRegional);
+                $data[] = array('alias' => 'Observación', 'value' => $model->observacionGdTrdDependencia);
+                $data[] = array('alias' => 'Consecutivo del expediente', 'value' => $model->consecExpedienteGdTrdDependencia);
+                if ($trdActiva != null) {
+                    $data[] = array('alias' => 'Versión TRD activa', 'value' => $trdActiva->versionGdTrd);
+                }
+    
+                Yii::$app->response->statusCode = 200;
                 $response = [
-                    'message' => Yii::t('app', 'errorDesencriptacion'),
-                    'data' => Yii::t('app', 'errorDesencriptacion'),
-                    'status' => Yii::$app->params['statusErrorEncrypt'],
+                    'message' => 'Ok',
+                    'data' => $data,
+                    'status' => 200,
                 ];
                 return HelperEncryptAes::encrypt($response, true);
-            }
-            //*** Fin desencriptación GET ***//
-
-            $id = $request['id'];
-
-            $data = [];
-            $model = $this->findModel($id);
-
-            $trdActiva = GdTrd::find()->select(['versionGdTrd'])
-                ->where([
-                    'idGdTrdDependencia' => $model->idGdTrdDependencia,
-                    'estadoGdTrd' => Yii::$app->params['statusTodoText']['Activo']
-                ])->orderBy(['creacionGdTrd' => SORT_DESC])->limit(1)->one();
-
-
-            /***    Log de Auditoria  ***/
-            HelperLog::logAdd(
-                false,
-                Yii::$app->user->identity->id, //Id user
-                Yii::$app->user->identity->username, //username
-                Yii::$app->controller->route, //Modulo
-                Yii::$app->params['eventosLogText']['View'].'la dependencia: '.$model->nombreGdTrdDependencia.' y su código: '.$model->codigoGdTrdDependencia, //texto para almacenar en el evento
-                [], //DataOld
-                [], //Data
-                array() //No validar estos campos
-            );
-            /***    Fin log Auditoria   ***/
-
-            if( is_null($model->codigoGdTrdDepePadre) || $model->codigoGdTrdDepePadre == 0 ) { 
-                $data_padre = ''; 
-            }else{
-                
-                $depePadre = GdTrdDependencias::find()->where(['idGdTrdDependencia' => $model->codigoGdTrdDepePadre]) ->one();
-                $data_padre = $depePadre->nombreGdTrdDependencia;
-            }
-
-            //Retorna el nombre de tipo documental
-            $data[] = array('alias' => 'Código dependencia', 'value' => $model->codigoGdTrdDependencia);
-            $data[] = array('alias' => 'Nombre', 'value' => $model->nombreGdTrdDependencia);
-            $data[] = array('alias' => 'Unidad administrativa', 'value' => $data_padre );
-            $data[] = array('alias' => 'Regional', 'value' => $model->cgRegional->nombreCgRegional);
-            $data[] = array('alias' => 'Observación', 'value' => $model->observacionGdTrdDependencia);
-            $data[] = array('alias' => 'Consecutivo del expediente', 'value' => $model->consecExpedienteGdTrdDependencia);
-            if ($trdActiva != null) {
-                $data[] = array('alias' => 'Versión TRD activa', 'value' => $trdActiva->versionGdTrd);
-            }
-
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => 'Ok',
-                'data' => $data,
-                'status' => 200,
+    
+            } else {
+                $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ACCESSDENIED'];
+                Yii::$app->response->statusCode = $error['code'];
+                return [
+                    'message' => $error['message'],
+                    'data' => [Yii::t('app', 'accessDenied')[0]],
+                    'status' => $error['error_code']
+                ];
+            }        
+        }catch (\Exception $e) {
+            Yii::error("Error en actionView: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
             ];
-            return HelperEncryptAes::encrypt($response, true);
-
-        } else {
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app', 'accessDenied')[0],
-                'data' => [],
-                'status' => Yii::$app->params['statusErrorAccessDenied'],
-            ];
-            return HelperEncryptAes::encrypt($response, true);
         }
     }
 
@@ -446,176 +470,185 @@ class TrdDependenciasController extends Controller{
      */
     public function actionCreate()
     {
-        
-        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+        try{
+            if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
-            $jsonSend = Yii::$app->request->post('jsonSend');
-            if (!empty($jsonSend)) {
-
-                //*** Inicio desencriptación POST ***//
-                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
-                if ($decrypted['status'] == true) {
-                    $request = $decrypted['request'];
-                } else {
-                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
-                    $response = [
-                        'message' => Yii::t('app', 'errorDesencriptacion'),
-                        'data' => Yii::t('app', 'errorDesencriptacion'),
-                        'status' => Yii::$app->params['statusErrorEncrypt'],
-                    ];  
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-                //*** Fin desencriptación POST ***//
-
-                /** Validar longitud del código de dependencia */
-                $modelNumeroRadicado = CgNumeroRadicado::find()->select(['longitudDependenciaCgNumeroRadicado'])
-                    ->where(['estadoCgNumeroRadicado' => Yii::$app->params['statusTodoText']['Activo']])
-                ->one();
-                if ($modelNumeroRadicado == null) {
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => [ 'error' => [Yii::t('app', 'errConfigRadicado')]],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                } else {
-                    $request['codigoGdTrdDependencia'] = trim((string) $request['codigoGdTrdDependencia']);
-                    if ( 
-                        strlen( $request['codigoGdTrdDependencia'] ) < 3 ||
-                        strlen( $request['codigoGdTrdDependencia'] ) > $modelNumeroRadicado->longitudDependenciaCgNumeroRadicado
-                    ) {
-                        Yii::$app->response->statusCode = 200;
-                        $response = [
-                            'message' => Yii::t('app', 'errorValidacion'),
-                            'data' => [ 'error' => [Yii::t('app', 'errLongitudDependencia', ['min' => 3, 'max'=> $modelNumeroRadicado->longitudDependenciaCgNumeroRadicado])]],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
+                $jsonSend = Yii::$app->request->post('jsonSend');
+                if (!empty($jsonSend)) {
+    
+                    //*** Inicio desencriptación POST ***//
+                    $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                    if ($decrypted['status'] == true) {
+                        $request = $decrypted['request'];
+                    } else {
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ENCRYPT'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' =>  $error['message'],
+                            'data' => [],
+                            'status' => $error['error_code']
                         ];
-                        return HelperEncryptAes::encrypt($response, true);
                     }
-                }
-                /** Fin Validar longitud del código de dependencia */
-
-                $transaction = Yii::$app->db->beginTransaction();
-                $data = '';
-                unset($request['idGdTrDependencia']);            
-
-                $modelGdDependecias = new GdTrdDependencias();
-                $modelGdDependecias->attributes = $request;
-                $modelGdDependecias->toUpperCaseCodigo();
-
-                //Verificar si el nombre ya existe
-                $modelExistente = GdTrdDependencias::find()
-                    ->where(['nombreGdTrdDependencia' => $modelGdDependecias->nombreGdTrdDependencia])
-                    ->andWhere(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    //*** Fin desencriptación POST ***//
+    
+                    /** Validar longitud del código de dependencia */
+                    $modelNumeroRadicado = CgNumeroRadicado::find()->select(['longitudDependenciaCgNumeroRadicado'])
+                        ->where(['estadoCgNumeroRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                     ->one();
 
-                if(!empty($modelExistente)){
-                    $transaction->rollBack();
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => [ 'error' => Yii::t('app', 'nomDepDuplicated').' '.$modelExistente->nombreGdTrdDependencia],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-                //fin de verificación de nombre existente
-                
-                //Verificar si el codigo ya existe
-                $modelExistente = GdTrdDependencias::find()
-                    ->where(['codigoGdTrdDependencia' => $modelGdDependecias->codigoGdTrdDependencia])
-                    ->andWhere(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo'] ])
-                    ->all();
-
-                if(!empty($modelExistente)){
-                    $transaction->rollBack();
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => [ 'error' => Yii::t('app', 'depDuplicated').' '.$modelGdDependecias->codigoGdTrdDependencia ],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-                //fin de verificación de codigo existente
-
-                if ($modelGdDependecias->save()) {
-
-                    $dependencia = GdTrdDependencias::findOne(['idGdTrdDependencia' => $modelGdDependecias->idGdTrdDependencia]);
-                    $unidadAdministrativa = GdTrdDependencias::findOne(['codigoGdTrdDepePadre' => $dependencia->codigoGdTrdDepePadre]);
-                    $regional = CgRegionales::findOne(['idCgRegional' => $dependencia->idCgRegional]);
-                    
-                    if($unidadAdministrativa){
-                        $nombre = $unidadAdministrativa->nombreGdTrdDependencia;
-                    }else{
-                        $nombre = 'Sin asignar';
+                    if ($modelNumeroRadicado == null) {
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' =>  $error['message'],
+                            'data' => [Yii::t('app', 'errConfigRadicado')],
+                            'status' => $error['error_code']
+                        ];
+                    } else {
+                        $request['codigoGdTrdDependencia'] = trim((string) $request['codigoGdTrdDependencia']);
+                        if ( 
+                            strlen( $request['codigoGdTrdDependencia'] ) < 3 ||
+                            strlen( $request['codigoGdTrdDependencia'] ) > $modelNumeroRadicado->longitudDependenciaCgNumeroRadicado
+                        ) {
+                            $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                            Yii::$app->response->statusCode = $error['code'];
+                            return [
+                                'message' =>  $error['message'],
+                                'data' => [Yii::t('app', 'errLongitudDependencia', ['min' => 3, 'max'=> $modelNumeroRadicado->longitudDependenciaCgNumeroRadicado])],
+                                'status' => $error['error_code']
+                            ];
+                        }
                     }
-
-                    $data = 'Id Dependencia: '.$dependencia->idGdTrdDependencia;
-                    $data .= ', Código Dependencia: '.$dependencia->codigoGdTrdDependencia;
-                    $data .= ', Nombre Dependencia: '.$dependencia->nombreGdTrdDependencia;
-                    $data .= ', Unidad Administrativa: '.$nombre; 
-                    $data .= ', Regional: '.$regional->nombreCgRegional;               
-                    $data .= ', Estado: '.Yii::$app->params['statusTodoNumber'][$dependencia->estadoGdTrdDependencia];
-                    $data .= ', Fecha creación: '.date("Y-m-d H:i:s", strtotime($dependencia->creacionGdTrdDependencia));
+                    /** Fin Validar longitud del código de dependencia */
+    
+                    $transaction = Yii::$app->db->beginTransaction();
+                    $data = '';
+                    unset($request['idGdTrDependencia']);            
+    
+                    $modelGdDependecias = new GdTrdDependencias();
+                    $modelGdDependecias->attributes = $request;
+                    $modelGdDependecias->toUpperCaseCodigo();
+    
+                    //Verificar si el nombre ya existe
+                    $modelExistente = GdTrdDependencias::find()
+                        ->where(['nombreGdTrdDependencia' => $modelGdDependecias->nombreGdTrdDependencia])
+                        ->andWhere(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
+                        ->one();
+    
+                    if(!empty($modelExistente)){
+                        $transaction->rollBack();
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' =>  $error['message'],
+                            'data' => [Yii::t('app', 'nomDepDuplicated').' '.$modelExistente->nombreGdTrdDependencia],
+                            'status' => $error['error_code']
+                        ];
+                    }
+                    //fin de verificación de nombre existente
                     
-                    $transaction->commit();
-
-                    /***    Log de Auditoria  ***/
-                        HelperLog::logAdd(
-                            true,
-                            Yii::$app->user->identity->id, //Id user
-                            Yii::$app->user->identity->username, //username
-                            Yii::$app->controller->route, //Modulo
-                            Yii::$app->params['eventosLogText']['crear'] . ", en la tabla gdTrdDependencias", //texto para almacenar en el evento
-                            '', // data old
-                            $data, //Data
-                            array() //No validar estos campos
-                        );     
-                    /***    Fin log Auditoria   ***/
-
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'successSave'),
-                        'data' => $modelGdDependecias,
-                        'status' => 200,
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-
+                    //Verificar si el codigo ya existe
+                    $modelExistente = GdTrdDependencias::find()
+                        ->where(['codigoGdTrdDependencia' => $modelGdDependecias->codigoGdTrdDependencia])
+                        ->andWhere(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
+                        ->all();
+    
+                    if(!empty($modelExistente)){
+                        $transaction->rollBack();
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' =>  $error['message'],
+                            'data' => [Yii::t('app', 'depDuplicated').' '.$modelGdDependecias->codigoGdTrdDependencia],
+                            'status' => $error['error_code']
+                        ];
+                    }
+                    //fin de verificación de codigo existente
+                    if ($modelGdDependecias->save()) {
+    
+                        $dependencia = GdTrdDependencias::findOne(['idGdTrdDependencia' => $modelGdDependecias->idGdTrdDependencia]);
+                        $unidadAdministrativa = GdTrdDependencias::findOne(['codigoGdTrdDepePadre' => $dependencia->codigoGdTrdDepePadre]);
+                        $regional = CgRegionales::findOne(['idCgRegional' => $dependencia->idCgRegional]);
+                        
+                        if($unidadAdministrativa){
+                            $nombre = $unidadAdministrativa->nombreGdTrdDependencia;
+                        }else{
+                            $nombre = 'Sin asignar';
+                        }
+    
+                        $data = 'Id Dependencia: '.$dependencia->idGdTrdDependencia;
+                        $data .= ', Código Dependencia: '.$dependencia->codigoGdTrdDependencia;
+                        $data .= ', Nombre Dependencia: '.$dependencia->nombreGdTrdDependencia;
+                        $data .= ', Unidad Administrativa: '.$nombre; 
+                        $data .= ', Regional: '.$regional->nombreCgRegional;               
+                        $data .= ', Estado: '.Yii::$app->params['statusTodoNumber'][$dependencia->estadoGdTrdDependencia];
+                        $data .= ', Fecha creación: '.date("Y-m-d H:i:s", strtotime($dependencia->creacionGdTrdDependencia));
+                        
+                        $transaction->commit();
+    
+                        /***    Log de Auditoria  ***/
+                            HelperLog::logAdd(
+                                true,
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->username, //username
+                                Yii::$app->controller->route, //Modulo
+                                Yii::$app->params['eventosLogText']['crear'] . ", en la tabla gdTrdDependencias", //texto para almacenar en el evento
+                                '', // data old
+                                $data, //Data
+                                array() //No validar estos campos
+                            );     
+                        /***    Fin log Auditoria   ***/
+    
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'successSave'),
+                            'data' => $modelGdDependecias,
+                            'status' => 200,
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+    
+                    } else {
+                        $transaction->rollBack();
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' =>  $error['message'],
+                            'data' => [$modelGdDependecias->getErrors()],
+                            'status' => $error['error_code']
+                        ];
+                    }
+    
                 } else {
-                    $transaction->rollBack();
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => $modelGdDependecias->getErrors(),
-                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                    Yii::$app->response->statusCode = $error['code'];
+                    return [
+                        'message' =>  $error['message'],
+                        'data' => [Yii::t('app', 'emptyJsonSend')],
+                        'status' => $error['error_code']
                     ];
-                    return HelperEncryptAes::encrypt($response, true);
                 }
-
+    
             } else {
-                Yii::$app->response->statusCode = 200;
-                $response = [
-                    'message' => Yii::t('app', 'errorValidacion'),
-                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
-                    'status' => Yii::$app->params['statusErrorValidacion'],
-                ];
-                return HelperEncryptAes::encrypt($response, true);
+                    $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                    Yii::$app->response->statusCode = $error['code'];
+                    return [
+                        'message' =>  $error['message'],
+                        'data' => [Yii::t('app', 'accessDenied')[1]],
+                        'status' => $error['error_code']
+                    ];
             }
-
-        } else {
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app', 'accessDenied')[1],
-                'data' => [],
-                'status' => Yii::$app->params['statusErrorAccessDenied'],
+        }catch (\Exception $e) {
+            Yii::error("Error en actionCreate: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
             ];
-            return HelperEncryptAes::encrypt($response, true);
         }
     }
 
-     /**
+    /**
      * Updates an existing Tipos documentales model.
      * If update is successful, the browser will be redirected to the 'view' page.
      * @param integer $id
@@ -623,339 +656,354 @@ class TrdDependenciasController extends Controller{
      * @throws NotFoundHttpException if the model cannot be found
      */
     public function actionUpdate()
-    {        
-        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+    {     
+        try{
+            if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
+                $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
+                if (!empty($jsonSend)) {
+    
+                    //*** Inicio desencriptación POST, PUT ***//
+                    $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                    if ($decrypted['status'] == true) {
+                        $request = $decrypted['request'];
+    
+                    } else {
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ENCRYPT'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => $error['message'],
+                            'data' => [Yii::t('app', 'errorDesencriptacion')],
+                            'status' => $error['error_code']
+                        ];
+                    }
+                    //*** Fin desencriptación POST, PUT ***//
+    
+                    $id = $request['id'];
+    
+                    $transaction = Yii::$app->db->beginTransaction();
+                   
+                    $modelDependencias = $this->findModel($id);
+                    $unidadAdministrativa = GdTrdDependencias::findOne(['codigoGdTrdDepePadre' => $modelDependencias->codigoGdTrdDepePadre]);
+                    $regional = CgRegionales::findOne(['idCgRegional' => $modelDependencias->idCgRegional]);
+                        
+                    if($unidadAdministrativa){
+                        $nombre = $unidadAdministrativa->nombreGdTrdDependencia;
+                    }else{
+                        $nombre = 'Sin asignar';
+                    }
+    
+                    $modelDependenciasOld = 'Id Dependencia: '.$modelDependencias->idGdTrdDependencia;
+                    $modelDependenciasOld .= ', Código Dependencia: '.$modelDependencias->codigoGdTrdDependencia;
+                    $modelDependenciasOld .= ', Nombre Dependencia: '.$modelDependencias->nombreGdTrdDependencia;
+                    $modelDependenciasOld .= ', Unidad Administrativa: '.$nombre;
+                    $modelDependenciasOld .= ', Regional: '.$regional->nombreCgRegional;
+                    $modelDependenciasOld .= ', Estado: '.Yii::$app->params['statusTodoNumber'][$modelDependencias->estadoGdTrdDependencia];
+    
+                    $modelDependencias->attributes = $request;
+    
+                    //Verificar si el nombre ya existe
+                    $modelExistente = GdTrdDependencias::find()
+                        ->where(['nombreGdTrdDependencia' => $modelDependencias->nombreGdTrdDependencia])
+                        ->andWhere(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
+                        ->one();
+    
+                    if(!empty($modelExistente) &&
+                        $modelExistente->idGdTrdDependencia != $modelDependencias->idGdTrdDependencia &&
+                        $modelDependencias->estadoGdTrdDependencia == CgEstados::getCodigoEstado('statusTodoText', 'activo')){
+                        $transaction->rollBack();
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => $error['message'],
+                            'data' => [Yii::t('app', 'nomDepDuplicated').' '.$modelExistente->nombreGdTrdDependencia],
+                            'status' => $error['error_code']
+                        ];
+                    }
+                    //fin de verificación de nombre existente
+                    
+                    //Verificar si el codigo ya existe
+                    $modelExistente = GdTrdDependencias::find()
+                        ->where(['codigoGdTrdDependencia' => $modelDependencias->codigoGdTrdDependencia])
+                        ->andWhere(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
+                        ->one();
+    
+                    if(!empty($modelExistente) &&
+                            $modelExistente->idGdTrdDependencia != $modelDependencias->idGdTrdDependencia &&
+                            $modelDependencias->estadoGdTrdDependencia == CgEstados::getCodigoEstado('statusTodoText', 'activo')
+                        ){
+                        $transaction->rollBack();
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => $error['message'],
+                            'data' => [Yii::t('app', 'depDuplicated').' '.$modelDependencias->codigoGdTrdDependencia],
+                            'status' => $error['error_code']
+                        ];
+                    }
+                    //Fin de la validacion  de nombre existe
+    
+                    if ($modelDependencias->save()) {
+    
+                        $dependencia = GdTrdDependencias::findOne(['idGdTrdDependencia' => $modelDependencias->idGdTrdDependencia]);
+                        $unidadAdministrativa = GdTrdDependencias::findOne(['codigoGdTrdDepePadre' => $dependencia->codigoGdTrdDepePadre]);
+                        $regional = CgRegionales::findOne(['idCgRegional' => $dependencia->idCgRegional]);
+                        
+                        if($unidadAdministrativa){
+                            $nombre = $unidadAdministrativa->nombreGdTrdDependencia;
+                        }else{
+                            $nombre = 'Sin asignar';
+                        }
+    
+                        $dataDependencias = 'Id Dependencia: '.$dependencia->idGdTrdDependencia;
+                        $dataDependencias .= ', Código Dependencia: '.$dependencia->codigoGdTrdDependencia;
+                        $dataDependencias .= ', Nombre Dependencia: '.$dependencia->nombreGdTrdDependencia;
+                        $dataDependencias .= ', Unidad Administrativa: '.$nombre;
+                        $dataDependencias .= ', Regional: '.$regional->nombreCgRegional;  
+                        $dataDependencias .= ', Estado: '.Yii::$app->params['statusTodoNumber'][$dependencia->estadoGdTrdDependencia];
+    
+                        /***    Log de Auditoria  ***/
+                            HelperLog::logAdd(
+                                true,
+                                Yii::$app->user->identity->id, //Id user
+                                Yii::$app->user->identity->username, //username
+                                Yii::$app->controller->route, //Modulo
+                                Yii::$app->params['eventosLogText']['Edit'] . ", en la tabla gdTrdDependecias", //texto para almacenar en el evento
+                                $modelDependenciasOld, //DataOld
+                                $dataDependencias, //Data
+                                array() //No validar estos campos
+                            );                    
+                        /***    Fin log Auditoria   ***/
+    
+                        $transaction->commit();
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'successUpdate'),
+                            'data' => $modelDependencias,
+                            'status' => 200,
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+    
+                    } else {
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => $error['message'],
+                            'data' => [$modelDependencias->getErrors()],
+                            'status' => $error['error_code']
+                        ];
+                    }
+    
+                } else {
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'accessDenied')[1],
+                    'data' => [],
+                    'status' => Yii::$app->params['statusErrorAccessDenied'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+        }catch (\Exception $e) {
+            Yii::error("Error en actionUpdate: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
+            ];
+        }
+    }
+
+    public function actionChangeStatus()
+    {       
+        try {
+            $errors = [];
+            $dataResponse = [];
+            $dataExplode = "";
             $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
+
             if (!empty($jsonSend)) {
 
                 //*** Inicio desencriptación POST, PUT ***//
                 $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
                 if ($decrypted['status'] == true) {
                     $request = $decrypted['request'];
-
                 } else {
-                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
-                    $response = [
-                        'message' => Yii::t('app', 'errorDesencriptacion'),
-                        'data' => Yii::t('app', 'errorDesencriptacion'),
-                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ENCRYPT'];
+                    Yii::$app->response->statusCode = $error['code'];
+                    return [
+                        'message' => $error['message'],
+                        'data' => [],
+                        'status' => $error['error_code']
                     ];
-                    return HelperEncryptAes::encrypt($response, true);
                 }
                 //*** Fin desencriptación POST, PUT ***//
 
-                $id = $request['id'];
-
+                $saveDataValid = true;
+                $dataResponseValidicion = [];
+                $arrayDepeTrdInactivas = [];
                 $transaction = Yii::$app->db->beginTransaction();
-               
-                $modelDependencias = $this->findModel($id);
-                $unidadAdministrativa = GdTrdDependencias::findOne(['codigoGdTrdDepePadre' => $modelDependencias->codigoGdTrdDepePadre]);
-                $regional = CgRegionales::findOne(['idCgRegional' => $modelDependencias->idCgRegional]);
-                    
-                if($unidadAdministrativa){
-                    $nombre = $unidadAdministrativa->nombreGdTrdDependencia;
-                }else{
-                    $nombre = 'Sin asignar';
-                }
 
-                $modelDependenciasOld = 'Id Dependencia: '.$modelDependencias->idGdTrdDependencia;
-                $modelDependenciasOld .= ', Código Dependencia: '.$modelDependencias->codigoGdTrdDependencia;
-                $modelDependenciasOld .= ', Nombre Dependencia: '.$modelDependencias->nombreGdTrdDependencia;
-                $modelDependenciasOld .= ', Unidad Administrativa: '.$nombre;
-                $modelDependenciasOld .= ', Regional: '.$regional->nombreCgRegional;
-                $modelDependenciasOld .= ', Estado: '.Yii::$app->params['statusTodoNumber'][$modelDependencias->estadoGdTrdDependencia];
+                foreach ($request as $value) {
 
-                $modelDependencias->attributes = $request;
+                    $dataExplode = explode('|', $value);
+                    $id = $dataExplode[0];
+                    // Busca el registro
+                    $model = self::findModel($id);
+                    $dataResponseValidicion[] = array('id' => $model->idGdTrdDependencia, 'status' => $model->estadoGdTrdDependencia, 'statusText' => Yii::t('app','statusTodoNumber')[$model->estadoGdTrdDependencia], 'idInitialList' => $dataExplode[1] * 1);
 
-                //Verificar si el nombre ya existe
-                $modelExistente = GdTrdDependencias::find()
-                    ->where(['nombreGdTrdDependencia' => $modelDependencias->nombreGdTrdDependencia])
-                    ->andWhere(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo'] ])
-                    ->one();
+                    $estadoModel = $model->estadoGdTrdDependencia;
+                    $estado = $estadoModel;
 
-                if(!empty($modelExistente) &&
-                    $modelExistente->idGdTrdDependencia != $modelDependencias->idGdTrdDependencia &&
-                    $modelDependencias->estadoGdTrdDependencia == Yii::$app->params['statusTodoText']['Activo']){
-                    $transaction->rollBack();
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => [ 'error' => Yii::t('app', 'nomDepDuplicated').' '.$modelExistente->nombreGdTrdDependencia],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-                //fin de verificación de nombre existente
-                
-                //Verificar si el codigo ya existe
-                $modelExistente = GdTrdDependencias::find()
-                    ->where(['codigoGdTrdDependencia' => $modelDependencias->codigoGdTrdDependencia])
-                    ->andWhere(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo'] ])
-                    ->one();
+                    if($estadoModel == CgEstados::getCodigoEstado('statusTodoText', 'activo')){
 
-                if(!empty($modelExistente) &&
-                        $modelExistente->idGdTrdDependencia != $modelDependencias->idGdTrdDependencia &&
-                        $modelDependencias->estadoGdTrdDependencia == Yii::$app->params['statusTodoText']['Activo']
-                    ){
-                    $transaction->rollBack();
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => [ 'error' => Yii::t('app', 'depDuplicated').' '.$modelDependencias->codigoGdTrdDependencia ],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-                //Fin de la validacion  de nombre existe
+                        # validacion en caso de dependencia activa y con usuarios
+                        if($this->checkUsersStatus($id)){
+                            $estado = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+                        }else{
 
+                            $saveDataValid = false;
+                            $errors[] = $model->nombreGdTrdDependencia.' - '.Yii::t('app', 'usersActived');
+                            $dataResponse[] = array('id' => $model->idGdTrdDependencia, 'status' => $model->estadoGdTrdDependencia, 'statusText' => Yii::t('app','statusTodoNumber')[$model->estadoGdTrdDependencia], 'idInitialList' => $dataExplode[1] * 1);
+                        }
 
-                if ($modelDependencias->save()) {
-
-                    $dependencia = GdTrdDependencias::findOne(['idGdTrdDependencia' => $modelDependencias->idGdTrdDependencia]);
-                    $unidadAdministrativa = GdTrdDependencias::findOne(['codigoGdTrdDepePadre' => $dependencia->codigoGdTrdDepePadre]);
-                    $regional = CgRegionales::findOne(['idCgRegional' => $dependencia->idCgRegional]);
-                    
-                    if($unidadAdministrativa){
-                        $nombre = $unidadAdministrativa->nombreGdTrdDependencia;
                     }else{
-                        $nombre = 'Sin asignar';
+                    
+                        # validacion si existen mas registros con el mismo codigo de dependencia
+                        $dependencias = GdTrdDependencias::findAll(['codigoGdTrdDependencia' => $model->codigoGdTrdDependencia]);
+
+                        foreach($dependencias as $depe){
+                            if($id != $depe->idGdTrdDependencia && $depe->estadoGdTrdDependencia == CgEstados::getCodigoEstado('statusTodoText', 'activo')){
+                                $saveDataValid = false;   
+                            }
+                        }
+
+                        if($saveDataValid == false){
+
+                            $errors[] = Yii::t('app', 'depeActive',[ 'dependencia' => $model->codigoGdTrdDependencia."-".$model->nombreGdTrdDependencia]);
+                            $dataResponse[] = array('id' => $model->idGdTrdDependencia, 'status' => $model->estadoGdTrdDependencia, 'statusText' => Yii::t('app','statusTodoNumber')[$model->estadoGdTrdDependencia], 'idInitialList' => $dataExplode[1] * 1);
+                                
+                        }else{
+                            
+                            $estado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                        }
+                    }               
+
+                    if($estado == CgEstados::getCodigoEstado('statusTodoText', 'inactivo')){
+
+                        $modelTRD = GdTrd::findOne(['idGdTrdDependencia' => $model->idGdTrdDependencia, "estadoGdTrd" => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+
+                        if($modelTRD){
+                            TrdTmpController::desactivarTrd($model->idGdTrdDependencia);
+                        }                   
+                    } else {
+                        # Validar mensaje si la dependencia a activar no tiene TRD activa
+                        $trdActiva = GdTrd::find()->select(['versionGdTrd'])
+                            ->where([
+                                'idGdTrdDependencia' => $model->idGdTrdDependencia,
+                                'estadoGdTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')
+                            ])->orderBy(['creacionGdTrd' => SORT_DESC])->limit(1)->one();
+
+                        if ($trdActiva == null) {
+                            $arrayDepeTrdInactivas[] = $model->codigoGdTrdDependencia;
+                        }
+
                     }
 
-                    $dataDependencias = 'Id Dependencia: '.$dependencia->idGdTrdDependencia;
-                    $dataDependencias .= ', Código Dependencia: '.$dependencia->codigoGdTrdDependencia;
-                    $dataDependencias .= ', Nombre Dependencia: '.$dependencia->nombreGdTrdDependencia;
-                    $dataDependencias .= ', Unidad Administrativa: '.$nombre;
-                    $dataDependencias .= ', Regional: '.$regional->nombreCgRegional;  
-                    $dataDependencias .= ', Estado: '.Yii::$app->params['statusTodoNumber'][$dependencia->estadoGdTrdDependencia];
+                    $model->estadoGdTrdDependencia = $estado;
 
-                    /***    Log de Auditoria  ***/
+                    if($model->save()) { 
+                                            
+                        $dataResponse[] = array('id' => $model->idGdTrdDependencia, 'status' => $model->estadoGdTrdDependencia, 'statusText' => Yii::t('app','statusTodoNumber')[$model->estadoGdTrdDependencia], 'idInitialList' => $dataExplode[1] * 1 );
+
+                        /***    Log de Auditoria  ***/
                         HelperLog::logAdd(
-                            true,
+                            false,
                             Yii::$app->user->identity->id, //Id user
                             Yii::$app->user->identity->username, //username
                             Yii::$app->controller->route, //Modulo
-                            Yii::$app->params['eventosLogText']['Edit'] . ", en la tabla gdTrdDependecias", //texto para almacenar en el evento
-                            $modelDependenciasOld, //DataOld
-                            $dataDependencias, //Data
+                            Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$model->estadoGdTrdDependencia] . ', id: '. $model->idGdTrdDependencia.' de la dependencia: '.$model->nombreGdTrdDependencia,// texto para almacenar en el evento
+                            [], //DataOld
+                            [], //Data
                             array() //No validar estos campos
-                        );                    
-                    /***    Fin log Auditoria   ***/
+                        );
+                        /***    Fin log Auditoria   ***/
+                    
+                    } else {
+                        $errors[] = $model->getErrors();
+                        $saveDataValid = false;
+                    }
 
+                }
+
+                // Valida si hay errores envia un error por cada dependencia
+                if( $saveDataValid == true ){
+
+                    if (count($arrayDepeTrdInactivas) == 0) {
+                        $message = Yii::t('app', 'successChangeStatus');
+                    } elseif (count($arrayDepeTrdInactivas) == 1) {
+                        $message = Yii::t('app', 'successChangeStatusDepeWithoutTrdOne', ['codigoDependencia'  => implode(', ', $arrayDepeTrdInactivas)]);
+                    } else {
+                        $message = Yii::t('app', 'successChangeStatusDepeWithoutTrdMulti', ['codigosDependencias'  => implode(', ', $arrayDepeTrdInactivas)]);
+                    }
+                    
                     $transaction->commit();
+
                     Yii::$app->response->statusCode = 200;
                     $response = [
-                        'message' => Yii::t('app', 'successUpdate'),
-                        'data' => $modelDependencias,
+                        'message' => $message,
+                        'data' => $dataResponse,
                         'status' => 200,
                     ];
                     return HelperEncryptAes::encrypt($response, true);
-
-                } else {
-                    $transaction->rollBack();
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => $modelDependencias->getErrors(),
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-
-            } else {
-                Yii::$app->response->statusCode = 200;
-                $response = [
-                    'message' => Yii::t('app', 'errorValidacion'),
-                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
-                    'status' => Yii::$app->params['statusErrorValidacion'],
-                ];
-                return HelperEncryptAes::encrypt($response, true);
-            }
-            
-        } else {
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app', 'accessDenied')[1],
-                'data' => [],
-                'status' => Yii::$app->params['statusErrorAccessDenied'],
-            ];
-            return HelperEncryptAes::encrypt($response, true);
-        }
-    }
-
-    public function actionChangeStatus()
-    {       
-
-        $errors = [];
-        $dataResponse = [];
-        $dataExplode = "";
-        $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
-
-        if (!empty($jsonSend)) {
-
-            //*** Inicio desencriptación POST, PUT ***//
-            $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
-            if ($decrypted['status'] == true) {
-                $request = $decrypted['request'];
-            } else {
-                Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
-                $response = [
-                    'message' => Yii::t('app', 'errorDesencriptacion'),
-                    'data' => Yii::t('app', 'errorDesencriptacion'),
-                    'status' => Yii::$app->params['statusErrorEncrypt'],
-                ];
-                return HelperEncryptAes::encrypt($response, true);
-            }
-            //*** Fin desencriptación POST, PUT ***//
-
-            $saveDataValid = true;
-            $dataResponseValidicion = [];
-            $arrayDepeTrdInactivas = [];
-            $transaction = Yii::$app->db->beginTransaction();
-
-
-            foreach ($request as $value) {
-
-                $dataExplode = explode('|', $value);
-                $id = $dataExplode[0];
-                // Busca el registro
-                $model = self::findModel($id);
-                $dataResponseValidicion[] = array('id' => $model->idGdTrdDependencia, 'status' => $model->estadoGdTrdDependencia, 'statusText' => Yii::t('app','statusTodoNumber')[$model->estadoGdTrdDependencia], 'idInitialList' => $dataExplode[1] * 1);
-
-                $estadoModel = $model->estadoGdTrdDependencia;
-                $estado = $estadoModel;
-
-                if($estadoModel == yii::$app->params['statusTodoText']['Activo']){
-
-                    # validacion en caso de dependencia activa y con usuarios
-                    if($this->checkUsersStatus($id)){
-                        $estado = Yii::$app->params['statusTodoText']['Inactivo'];
-                    }else{
-
-                        $saveDataValid = false;
-                        $errors[] = $model->nombreGdTrdDependencia.' - '.Yii::t('app', 'usersActived');
-                        $dataResponse[] = array('id' => $model->idGdTrdDependencia, 'status' => $model->estadoGdTrdDependencia, 'statusText' => Yii::t('app','statusTodoNumber')[$model->estadoGdTrdDependencia], 'idInitialList' => $dataExplode[1] * 1);
-                    }
-
+                    
                 }else{
-                
-                    # validacion si existen mas registros con el mismo codigo de dependencia
-                    $dependencias = GdTrdDependencias::findAll(['codigoGdTrdDependencia' => $model->codigoGdTrdDependencia]);
 
-                    foreach($dependencias as $depe){
-                        if($id != $depe->idGdTrdDependencia && $depe->estadoGdTrdDependencia == yii::$app->params['statusTodoText']['Activo']){
-                            $saveDataValid = false;   
-                        }
-                    }
-
-                    if($saveDataValid == false){
-
-                        $errors[] = Yii::t('app', 'depeActive',[ 'dependencia' => $model->codigoGdTrdDependencia."-".$model->nombreGdTrdDependencia]);
-                        $dataResponse[] = array('id' => $model->idGdTrdDependencia, 'status' => $model->estadoGdTrdDependencia, 'statusText' => Yii::t('app','statusTodoNumber')[$model->estadoGdTrdDependencia], 'idInitialList' => $dataExplode[1] * 1);
-                            
-                    }else{
-                        
-                        $estado = yii::$app->params['statusTodoText']['Activo'];
-                    }
-                }               
-
-                if($estado == yii::$app->params['statusTodoText']['Inactivo']){
-
-                    $modelTRD = GdTrd::findOne(['idGdTrdDependencia' => $model->idGdTrdDependencia]);
-                    
-                    if($modelTRD){
-                        TrdTmpController::desactivarTrd($model->idGdTrdDependencia);
-                    }                   
-                } else {
-                    # Validar mensaje si la dependencia a activar no tiene TRD activa
-                    $trdActiva = GdTrd::find()->select(['versionGdTrd'])
-                        ->where([
-                            'idGdTrdDependencia' => $model->idGdTrdDependencia,
-                            'estadoGdTrd' => Yii::$app->params['statusTodoText']['Activo']
-                        ])->orderBy(['creacionGdTrd' => SORT_DESC])->limit(1)->one();
-
-                    if ($trdActiva == null) {
-                        $arrayDepeTrdInactivas[] = $model->codigoGdTrdDependencia;
-                    }
-
-                }
-
-                $model->estadoGdTrdDependencia = $estado;
-
-                if($model->save()) {  
-                    
-                    $dataResponse[] = array('id' => $model->idGdTrdDependencia, 'status' => $model->estadoGdTrdDependencia, 'statusText' => Yii::t('app','statusTodoNumber')[$model->estadoGdTrdDependencia], 'idInitialList' => $dataExplode[1] * 1 );
-
-                    /***    Log de Auditoria  ***/
-                    HelperLog::logAdd(
-                        false,
-                        Yii::$app->user->identity->id, //Id user
-                        Yii::$app->user->identity->username, //username
-                        Yii::$app->controller->route, //Modulo
-                        Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$model->estadoGdTrdDependencia] . ', id: '. $model->idGdTrdDependencia.' de la dependencia: '.$model->nombreGdTrdDependencia,// texto para almacenar en el evento
-                        [], //DataOld
-                        [], //Data
-                        array() //No validar estos campos
-                    );
-                    /***    Fin log Auditoria   ***/
-                
-                } else {
-                    $errors[] = $model->getErrors();
-                    $saveDataValid = false;
-                }
-
-
-            }
-
-            // Valida si hay errores envia un error por cada dependencia
-            if( $saveDataValid == true ){
-
-                if (count($arrayDepeTrdInactivas) == 0) {
-                    $message = Yii::t('app', 'successChangeStatus');
-                } elseif (count($arrayDepeTrdInactivas) == 1) {
-                    $message = Yii::t('app', 'successChangeStatusDepeWithoutTrdOne', ['codigoDependencia'  => implode(', ', $arrayDepeTrdInactivas)]);
-                } else {
-                    $message = Yii::t('app', 'successChangeStatusDepeWithoutTrdMulti', ['codigosDependencias'  => implode(', ', $arrayDepeTrdInactivas)]);
+                    $transaction->commit();
+                    $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                    Yii::$app->response->statusCode = $error['code'];
+                    return [
+                        'message' => $error['message'],
+                        'data' => [$errors],
+                        'status' => $error['error_code']
+                    ];
                 }
                 
-                $transaction->commit();
-                Yii::$app->response->statusCode = 200;
-                $response = [
-                    'message' => $message,
-                    'data' => $dataResponse,
-                    'status' => 200,
+            } else {
+                $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                Yii::$app->response->statusCode = $error['code'];
+                return [
+                    'message' => $error['message'],
+                    'data' => [Yii::t('app', 'emptyJsonSend')],
+                    'status' => $error['error_code']
                 ];
-                return HelperEncryptAes::encrypt($response, true);
-                
-            }else{
-
-                $transaction->commit();
-                $response = [
-                    'message' => Yii::t('app', 'errorValidacion'),
-                    'data' => $errors,
-                    'dataStatus' => $dataResponseValidicion,
-                    'status' => Yii::$app->params['statusErrorValidacion'],
-                ];
-                return HelperEncryptAes::encrypt($response, true);
-            }
-            
-        } else {
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app', 'emptyJsonSend'),
-                'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
-                'status' => Yii::$app->params['statusErrorValidacion'],
+            }    
+        } catch (\Exception $e) {
+            Yii::error("Error en actionChangeStatus: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
             ];
-            return HelperEncryptAes::encrypt($response, true);
         }
-
     }
 
     protected function checkUsersStatus($idDependencia)
     {       
         $user = User::find()->where(['idGdTrdDependencia' => $idDependencia])->all();
         foreach($user as $userItem){
-            if($userItem->status == Yii::$app->params['statusTodoText']['Activo']){
+            if($userItem->status == CgEstados::getCodigoEstado('statusTodoText', 'activo')){
                 return false;
             }            
         }        
@@ -1007,149 +1055,156 @@ class TrdDependenciasController extends Controller{
      **/
     public function actionDownloadClassification() 
     {
-
-        # Aumento de memoria para procesar la escritura del archivos
-        ini_set('memory_limit', '3073741824');
-        ini_set('max_execution_time', 900);        
+        try {
+            # Aumento de memoria para procesar la escritura del archivos
+            ini_set('memory_limit', '3073741824');
+            ini_set('max_execution_time', 900);        
         
-        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
-            //$response = ['id' => [7,2] ];
-            $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
+            if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+                //$response = ['id' => [7,2] ];
+                $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
 
-            if (!empty($jsonSend)) {
+                if (!empty($jsonSend)) {
 
-                //*** Inicio desencriptación POST ***//
-                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
-                if ($decrypted['status'] == true) {
-                    $request = $decrypted['request'];
+                    //*** Inicio desencriptación POST ***//
+                    $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                    if ($decrypted['status'] == true) {
+                        $request = $decrypted['request'];
 
-                } else {
-                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
-                    $response = [
-                        'message' => Yii::t('app', 'errorDesencriptacion'),
-                        'data' => Yii::t('app', 'errorDesencriptacion'),
-                        'status' => Yii::$app->params['statusErrorEncrypt'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-                //*** Fin desencriptación POST ***//
+                    } else {
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ENCRYPT'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => $error['message'],
+                            'data' => [],
+                            'status' => $error['error_code']
+                        ];
+                    }
+                    //*** Fin desencriptación POST ***//
 
-                $idsDependencia = $request['id'];
+                    $idsDependencia = $request['id'];
 
-                // Recorre los Ids que llegan para que se vean reflejados en el log 
-                $idDepeLog = '';
-                foreach ($idsDependencia as $value) {
-                    $idDepeLog = $value.', '.strval($idDepeLog);
-                }
-                
-                // Nombre del archivo para generar
-                $fileName = 'cuadro-de-clasificacion-documental-' . Yii::$app->user->identity->id . '.xlsx';
+                    // Recorre los Ids que llegan para que se vean reflejados en el log 
+                    $idDepeLog = '';
+                    foreach ($idsDependencia as $value) {
+                        $idDepeLog = $value.', '.strval($idDepeLog);
+                    }
+                    
+                    // Nombre del archivo para generar
+                    $fileName = 'cuadro-de-clasificacion-documental-' . Yii::$app->user->identity->id . '.xlsx';
 
-                /** Llamado de función para obtener la data de la dependencia seleccionada */
-                $cuadroDocumental = HelperLoads::getCuadroDocumental($idsDependencia);
+                    /** Llamado de función para obtener la data de la dependencia seleccionada */
+                    $cuadroDocumental = HelperLoads::getCuadroDocumental($idsDependencia);
 
-                if($cuadroDocumental['status'] == 'OK'){
-                    $generateExcel = HelperGenerateExcel::generarExcel('cuadro_documental', $fileName, $cuadroDocumental['arrayExcel'], $array = [], $cuadroDocumental['mergeCells'], $cuadroDocumental['arrayTitulos'], $cuadroDocumental['arrayCabeceras'], $cuadroDocumental['arrayCuerpo'], true);
-                
-                }else{
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => ['error' => Yii::t('app', 'trdDoesntExist')],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-
-                if($generateExcel['status'] == false){
-
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => $cuadroDocumental['message'], 
-                        'data' => $cuadroDocumental['errors'],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-
-                } else {
-                    $rutaCuadro = $generateExcel['rutaDocumento'];
-                }
-                
-                /* Enviar archivo en base 64 como respuesta de la petición **/
-                if(file_exists($rutaCuadro))
-                {
-                    $independienteInfoIds = [];
-                    $independienteInfoNombres = [];
-
-                    # Se obtiene el arreglo de los ids de la dependencia
-                    $idsDependenciaLogs = implode(',', $idsDependencia); 
-
-                    // $selectDependencia = GdTrdDependencias::find()->where(['IN','idGdTrdDependencia',$idsDependenciaLogs])->all();
-                    $selectDependencia = GdTrdDependencias::find()->where(['IN', 'idGdTrdDependencia', $idsDependencia])->all(); // Se debe pasar un array, no el implode
-
-                    // $selectDependencia = (new \yii\db\Query())
-                    //     ->select(['dp.idGdTrdDependencia','dp.nombreGdTrdDependencia'])
-                    //     ->from('gdTrdDependencias AS dp')
-                    //     ->where('dp.idGdTrdDependencia IN ('. $idsDependenciaLogs .')')
-                    //     ->all();
-
-                    foreach ($selectDependencia as $key => $datoIndependiente) {
-
-                        $independienteInfoIds[] = $datoIndependiente['idGdTrdDependencia'];
-                        $independienteInfoNombres[] = $datoIndependiente['nombreGdTrdDependencia'];
+                    if($cuadroDocumental['status'] == 'OK'){
+                        $generateExcel = HelperGenerateExcel::generarExcel('cuadro_documental', $fileName, $cuadroDocumental['arrayExcel'], $array = [], $cuadroDocumental['mergeCells'], $cuadroDocumental['arrayTitulos'], $cuadroDocumental['arrayCabeceras'], $cuadroDocumental['arrayCuerpo'], true);
+                    
+                    }else{
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => $error['message'],
+                            'data' => [Yii::t('app', 'trdDoesntExist')],
+                            'status' => $error['error_code']
+                        ];
                     }
 
-                    $dataDependencias = 'Id dependencia: '.implode(', ',$independienteInfoIds);
-                    $dataDependencias .= ', Nombre dependencia: '.implode(', ',$independienteInfoNombres);            
+                    if($generateExcel['status'] == false){
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => $error['message'],
+                            'data' => [$cuadroDocumental['errors']],
+                            'status' => $error['error_code']
+                        ];
 
-                    /***    Log de Auditoria  ***/
-                    HelperLog::logAdd(
-                        false,
-                        Yii::$app->user->identity->id, //Id user
-                        Yii::$app->user->identity->username, //username
-                        Yii::$app->controller->route, //Modulo
-                        Yii::$app->params['eventosLogText']['DownloadFile'].' de cuadro de clasificación documental (CCD): '.$dataDependencias, //texto para almacenar en el evento
-                        [], //DataOld
-                        [], //Data
-                        array() //No validar estos campos
-                    );
-                    /***    Fin log Auditoria   ***/
+                    } else {
+                        $rutaCuadro = $generateExcel['rutaDocumento'];
+                    }
+                    
+                    /* Enviar archivo en base 64 como respuesta de la petición **/
+                    if(file_exists($rutaCuadro))
+                    {
+                        $independienteInfoIds = [];
+                        $independienteInfoNombres = [];
 
-                    //Lee el archivo dentro de una cadena en base 64
-                    $dataFile = base64_encode(file_get_contents($rutaCuadro));
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => 'Ok',
-                        'data' => $fileName, //Se envia el nombre del archivo
-                        'status' => 200,
-                    ];
-                    $return = HelperEncryptAes::encrypt($response, true);
+                        # Se obtiene el arreglo de los ids de la dependencia
+                        $idsDependenciaLogs = implode(',', $idsDependencia); 
 
-                    // Anexando el archivo por fuera de la cadena encriptada para que no sea tan pesada la respuesta del servicio
-                    $return['datafile'] = $dataFile;
-                    return $return;
+                        // $selectDependencia = GdTrdDependencias::find()->where(['IN','idGdTrdDependencia',$idsDependenciaLogs])->all();
+                        $selectDependencia = GdTrdDependencias::find()->where(['IN', 'idGdTrdDependencia', $idsDependencia])->all(); // Se debe pasar un array, no el implode
 
-                } else {
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app','errorValidacion'),
-                        'data' => ['error' => Yii::t('app', 'fileWithoutInformationClasification') ],                        
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
+                        // $selectDependencia = (new \yii\db\Query())
+                        //     ->select(['dp.idGdTrdDependencia','dp.nombreGdTrdDependencia'])
+                        //     ->from('gdTrdDependencias AS dp')
+                        //     ->where('dp.idGdTrdDependencia IN ('. $idsDependenciaLogs .')')
+                        //     ->all();
+
+                        foreach ($selectDependencia as $key => $datoIndependiente) {
+
+                            $independienteInfoIds[] = $datoIndependiente['idGdTrdDependencia'];
+                            $independienteInfoNombres[] = $datoIndependiente['nombreGdTrdDependencia'];
+                        }
+
+                        $dataDependencias = 'Id dependencia: '.implode(', ',$independienteInfoIds);
+                        $dataDependencias .= ', Nombre dependencia: '.implode(', ',$independienteInfoNombres);            
+
+                        /***    Log de Auditoria  ***/
+                        HelperLog::logAdd(
+                            false,
+                            Yii::$app->user->identity->id, //Id user
+                            Yii::$app->user->identity->username, //username
+                            Yii::$app->controller->route, //Modulo
+                            Yii::$app->params['eventosLogText']['DownloadFile'].' de cuadro de clasificación documental (CCD): '.$dataDependencias, //texto para almacenar en el evento
+                            [], //DataOld
+                            [], //Data
+                            array() //No validar estos campos
+                        );
+                        /***    Fin log Auditoria   ***/
+
+                        //Lee el archivo dentro de una cadena en base 64
+                        $dataFile = base64_encode(file_get_contents($rutaCuadro));
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => 'Ok',
+                            'data' => $fileName, //Se envia el nombre del archivo
+                            'status' => 200,
+                        ];
+                        $return = HelperEncryptAes::encrypt($response, true);
+
+                        // Anexando el archivo por fuera de la cadena encriptada para que no sea tan pesada la respuesta del servicio
+                        $return['datafile'] = $dataFile;
+                        return $return;
+
+                    } else {
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => $error['message'],
+                            'data' => [Yii::t('app', 'fileWithoutInformationClasification')],
+                            'status' => $error['error_code']
+                        ];
+                    }
                 }
+
+            } else {
+                $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ACCESSDENIED'];
+                Yii::$app->response->statusCode = $error['code'];
+                return [
+                    'message' => $error['message'],
+                    'data' => [Yii::t('app','accessDenied')[1]],
+                    'status' => $error['error_code']
+                ];
             }
-
-        } else {
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app','accessDenied')[1],
-                'data' => [],
-                'status' => Yii::$app->params['statusErrorAccessDenied'],
+        } catch (\Exception $e) {
+            Yii::error("Error en actionDownloadClassification: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
             ];
-            return HelperEncryptAes::encrypt($response, true);
         }
-
     }
 
     public function getList(){
@@ -1170,7 +1225,7 @@ class TrdDependenciasController extends Controller{
     {
         $dataDependencias = [];
 
-        $modelDependencias = GdTrdDependencias::findAll(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']]);
+        $modelDependencias = GdTrdDependencias::findAll(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
         foreach ($modelDependencias as $row) {
             $dataDependencias[] = array(
@@ -1190,22 +1245,32 @@ class TrdDependenciasController extends Controller{
 
     /** Obtener la configuración del sistema para límite de códigos... */
     public function actionGetConfig()
-    {
-        $data = [];
+    {   
+        try{
+            $data = [];
 
-        $modelNumeroRadicado = CgNumeroRadicado::find()->select(['longitudDependenciaCgNumeroRadicado'])
-            ->where(['estadoCgNumeroRadicado' => Yii::$app->params['statusTodoText']['Activo']])
-        ->one();
+            $modelNumeroRadicado = CgNumeroRadicado::find()->select(['longitudDependenciaCgNumeroRadicado'])
+                ->where(['estadoCgNumeroRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+            ->one();
 
-        $longitudDependencia = $modelNumeroRadicado->longitudDependenciaCgNumeroRadicado;
+            $longitudDependencia = $modelNumeroRadicado->longitudDependenciaCgNumeroRadicado;
 
-        Yii::$app->response->statusCode = 200;
-        $response = [
-            'message' => 'Ok',
-            'longitudDependencia' => $longitudDependencia,
-            'status' => 200,
-        ];
-        return HelperEncryptAes::encrypt($response, true);
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => 'Ok',
+                'longitudDependencia' => $longitudDependencia,
+                'status' => 200,
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }catch (\Exception $e) {
+            Yii::error("Error en actionIndexList: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
+            ];
+        }
     }
 
     public function actionFuncionarios()
@@ -1235,7 +1300,7 @@ class TrdDependenciasController extends Controller{
                 $funcionarios = HelperQueryDb::getQuery('innerJoin', $funcionarios, 'user', ['user' => 'id', 'userDetalles' => 'idUser']);
                 // ->innerJoin('gdTrdDependencias', '`gdTrdDependencias`.`idGdTrdDependencia` = `user`.`idGdTrdDependencia`')
                 $funcionarios = HelperQueryDb::getQuery('innerJoin', $funcionarios, 'gdTrdDependencias', ['gdTrdDependencias' => 'idGdTrdDependencia', 'user' => 'idGdTrdDependencia']);
-                $funcionarios = $funcionarios->where(['`user`.`status`' => Yii::$app->params['statusTodoText']['Activo']])
+                $funcionarios = $funcionarios->where(['`user`.`status`' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->andWhere(['`user`.`idGdTrdDependencia`' => $decrypted['dependencia']])
             ->all();
 

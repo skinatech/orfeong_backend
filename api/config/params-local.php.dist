@@ -25,41 +25,29 @@ return [
     'debugEmail' => 'correo@dominio',
 
     # Separador para la estructura del radicado, ejemplo '-' => SAL-ESA-00001-2021, '.' => SAL.ESA.00001.2021, '' => SALESA000012021
-    'separadorEstructuraRadicado' => '-',
+    'separadorEstructuraRadicado' => '',
 
     /**
      * Forma de realizar el consecutivo del radicado
      * tipoRad: 'por tipo de radicado'
      * tipoRad&regional: 'por tipo de radicado y regional'
      */
-    'tipoConsecutivoRadicado' => 'tipoRad&regional',
+    'tipoConsecutivoRadicado' => 'tipoRad',
 
     # Activar función de generación de radicados temporales.
     'activateRadiTmp' => true, // [true, false]
     # correo a enviar copia de transacción "respuesta por correo"
     'radiSendReplyEMail' => 'correo@dominio',
 
-    # Conexion de directorio activo
-        // 'ldapServer' => 'xxxxxx.gov.co',
-        // 'ldapServer' => 'xx.xx.xx.xx',
-        // 'cadenaBusqLDAP' => 'DC=xx,DC=gov,DC=co',
-        // 'campoBusqLDAP' => 'sAMAccountName',
-        // 'adminLDAP' => 'orfeo',
-        // 'paswLDAP' => 'xxx',
-    
-
-
     # Motor utilizado para la base de datos principal: ['MYSQL', 'POSTGRESQL', 'MSSQL', 'ORACLE']
         'motorDB' => 'MYSQL', 
-
-
 
     # Usuario y clave de la página pública (ANONIMO)
         'userPublicPage' => 'anonimo',
         'passwordPublicPage' => '4n0N1m0$',
         
     # Id Usuario anonimo, segun el id de la tabla de dicho cliente se debe poner este valor
-    'idRemitenteAnonimo' => 3,
+    'idRemitenteAnonimo' => 2,
 
     # INidica si la autenticación al IMAP va con correo o con usuario 0= con usuario y 1 con correo
     'autenticacion' => '0',
@@ -72,11 +60,9 @@ return [
         'fondo' => 'SKINA TECHNOLOGIES S.A.S', // Nombre del fondo documental (CCD)
         'entidad' => 'SKINA TECHNOLOGIES S.A.S',
 
-        'rutaLogo' => 'vertical-color_aero.png', // Logo utilizado en "CCD", "acta de anulación" y pdf de "indice electronico"
-        'rutaLogoPrint' => 'vertical-color_aero_printsticker.png', // Logo del sticker
-        'rutaLogoPdf' => 'vertical-color_aero.png', // Logo en acta de aceptación de anulaciones
-
-
+        'rutaLogo' => 'logoEntidad.png', // Logo utilizado en "CCD", "acta de anulación" y pdf de "indice electronico"
+        'rutaLogoPrint' => 'logoEntidad_stiker.png', // Logo del sticker
+        'rutaLogoPdf' => 'logoEntidad.png', // Logo en acta de aceptación de anulaciones
 
     # Configuración general del cliente    
         'usuarioNotificadorTransferencia' => 'correo@dominio', // Correo del Administrador de Transferencias Documentales
@@ -85,8 +71,6 @@ return [
         'longitudDependencia' => 5, // Longitud de la dependencia
         'lengthNumberFiling' => 6, // Longitud asignada para el consecutivo del radicado
 
-
-    
     # Configuración del tipo de radicado de PQRS 
         'diasNotificacion' => 3, //  Variable para tiempos de respuesta
         'usuarioNotificadorPqrs' => 'correo@dominio', // Correo electrónico usuario administrador de PQR
@@ -98,8 +82,6 @@ return [
         'idGdTrdTipoDocumentalPqrs' => 1,
         'diasRespuestaPqrs' => 5, // Plazo que tiene un ciudadano de dar respuesta a un PQRSD después de devolverlo
         
-
-
     # Configuración tipos de radicados
         /** 
          * Esta campo permite saber como es la configuración del tipo de radicado

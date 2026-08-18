@@ -40,6 +40,8 @@ use api\models\GdTrdSubseriesTmp;
 use api\models\GdTrdTiposDocumentales;
 use api\models\GdTrdTiposDocumentalesTmp;
 use api\models\GdTrdTmp;
+use api\models\ngConfigs;
+use api\models\CgEstados;
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -66,7 +68,7 @@ class TrdController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -74,15 +76,15 @@ class TrdController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index' => ['GET'],
                     'create' => ['POST'],
@@ -151,7 +153,7 @@ class TrdController extends Controller
                 // ->innerJoin('gdTrdTiposDocumentales', 'gdTrd.idGdTrdTipoDocumental=gdTrdTiposDocumentales.idGdTrdTipoDocumental')
                 $GdTrd = HelperQueryDb::getQuery('innerJoin', $GdTrd, 'gdTrdTiposDocumentales', ['gdTrdTiposDocumentales' => 'idGdTrdTipoDocumental', 'gdTrd' => 'idGdTrdTipoDocumental']);
 
-            $GdTrd = $GdTrd->where(["estadoGdTrd" => Yii::$app->params['statusTodoText']['Activo']]); 
+            $GdTrd = $GdTrd->where(["estadoGdTrd" => CgEstados::getCodigoEstado('statusTodoText', 'activo')]); 
 
             //Se reitera $dataWhere para solo obtener los campos con datos
             foreach ($dataWhere as $field => $value) {
@@ -298,176 +300,200 @@ class TrdController extends Controller
      */
     public function actionGetVersion($request)
     {
-
-        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
-            //Desencriptar
-            if (!empty($request)) {
-                //*** Inicio desencriptación Get ***//
-                $decrypted = HelperEncryptAes::decryptGET($request, true);
-                if ($decrypted['status'] == true) {
-                    $request = $decrypted['request'];
-                } else {
-                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
-                    $response = [
-                        'message' => Yii::t('app', 'errorDesencriptacion'),
-                        'data' => Yii::t('app', 'errorDesencriptacion'),
-                        'status' => Yii::$app->params['statusErrorEncrypt'],
+        try {
+            if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+                //Desencriptar
+                if (!empty($request)) {
+                    //*** Inicio desencriptación Get ***//
+                    $decrypted = HelperEncryptAes::decryptGET($request, true);
+                    if ($decrypted['status'] == true) {
+                        $request = $decrypted['request'];
+                    } else {
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ENCRYPT'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => $error['message'],
+                            'data' => [],
+                            'status' => $error['error_code']
+                        ];
+                    }
+                    //*** Fin desencriptación POST ***//
+                }
+    
+                $codigo = $request['id'];
+                $dependenciaCorrecta = GdTrdDependencias::findOne(['codigoGdTrdDependencia' => $codigo]);
+    
+                // Recorre los codigos que llegan para que se vean reflejados en el log 
+                $codigosDepeLog = '';
+                if(is_array($codigo) ){
+                    foreach ($codigo as $value) {
+                        $codigosDepeLog = $value.', '.strval($codigosDepeLog);
+                    }
+                }else{
+                    $codigosDepeLog = $codigo;
+                }
+    
+                /***    Log de Auditoria  ***/
+                HelperLog::logAdd(
+                    false,
+                    Yii::$app->user->identity->id, //Id user
+                    Yii::$app->user->identity->username, //username
+                    Yii::$app->controller->route, //Modulo
+                    Yii::$app->params['eventosLogText']['ViewVersionTRD'].$codigosDepeLog. ' de la dependencia: '.$dependenciaCorrecta->nombreGdTrdDependencia, //texto para almacenar en el evento
+                    [], //DataOld
+                    [], //Data
+                    array() //No validar estos campos
+                );
+                /***    Fin log Auditoria   ***/
+    
+                $gdTrdModel = GdTrd::find();
+                    // ->innerJoin('gdTrdDependencias', 'gdTrd.idGdTrdDependencia=gdTrdDependencias.idGdTrdDependencia')
+                    $gdTrdModel = HelperQueryDb::getQuery('innerJoin', $gdTrdModel, 'gdTrdDependencias', ['gdTrdDependencias' => 'idGdTrdDependencia', 'gdTrd' => 'idGdTrdDependencia']);
+                    $gdTrdModel = $gdTrdModel->where(['gdTrdDependencias.codigoGdTrdDependencia' => $codigo])
+                    ->orderBy(['creacionGdTrd' => SORT_DESC]);
+                $gdTrdModel = $gdTrdModel->all();
+    
+                if (empty($gdTrdModel)) {
+                    $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                    Yii::$app->response->statusCode = $error['code'];
+                    return [
+                        'message' => $error['message'],
+                        'data' => [Yii::t('app', 'trdDoesntExist')],
+                        'status' => $error['error_code']
                     ];
-                    return HelperEncryptAes::encrypt($response, true);
                 }
-                //*** Fin desencriptación POST ***//
-            }
-
-            $codigo = $request['id'];
-            $dependenciaCorrecta = GdTrdDependencias::findOne(['codigoGdTrdDependencia' => $codigo]);
-
-            // Recorre los codigos que llegan para que se vean reflejados en el log 
-            $codigosDepeLog = '';
-            if(is_array($codigo) ){
-                foreach ($codigo as $value) {
-                    $codigosDepeLog = $value.', '.strval($codigosDepeLog);
-                }
-            }else{
-                $codigosDepeLog = $codigo;
-            }
-
-            /***    Log de Auditoria  ***/
-            HelperLog::logAdd(
-                false,
-                Yii::$app->user->identity->id, //Id user
-                Yii::$app->user->identity->username, //username
-                Yii::$app->controller->route, //Modulo
-                Yii::$app->params['eventosLogText']['ViewVersionTRD'].$codigosDepeLog. ' de la dependencia: '.$dependenciaCorrecta->nombreGdTrdDependencia, //texto para almacenar en el evento
-                [], //DataOld
-                [], //Data
-                array() //No validar estos campos
-            );
-            /***    Fin log Auditoria   ***/
-
-            $gdTrdModel = GdTrd::find();
-                // ->innerJoin('gdTrdDependencias', 'gdTrd.idGdTrdDependencia=gdTrdDependencias.idGdTrdDependencia')
-                $gdTrdModel = HelperQueryDb::getQuery('innerJoin', $gdTrdModel, 'gdTrdDependencias', ['gdTrdDependencias' => 'idGdTrdDependencia', 'gdTrd' => 'idGdTrdDependencia']);
-                $gdTrdModel = $gdTrdModel->where(['gdTrdDependencias.codigoGdTrdDependencia' => $codigo])
-                ->orderBy(['creacionGdTrd' => SORT_DESC])
-                ->all();
-
-            if (empty($gdTrdModel)) {
-                Yii::$app->response->statusCode = 200;
-                $response = [
-                    'message' => Yii::t('app', 'errorValidacion'),
-                    'data' => ['error' => Yii::t('app', 'trdDoesntExist')],
-                    'status' => Yii::$app->params['statusErrorValidacion'],
-                ];
-                return HelperEncryptAes::encrypt($response, true);
-            }
-
-            $dataDep = [];
-            $dataSeries = [];
-            $dataSubseries = [];
-            $dataTipDoc = [];
-            $data = []; // Data de la subserie
-
-            foreach ($gdTrdModel as $gdTrdModelItem) {
-                //Trd Activa
-
-                // Se agregan los atributos a variables para que se puedan utilizar de mejor manera
-
-                if (isset($gdTrdModelItem->idGdTrdSerie) && isset($gdTrdModelItem->idGdTrdSubserie) && isset($gdTrdModelItem->idGdTrdTipoDocumental)) {
-
-                    // UUID
-                    $uuid = $gdTrdModelItem->identificadorUnicoGdTrd;
-
-                    // Dependencias
-                    $idDep = $gdTrdModelItem->idGdTrdDependencia;
-                    $codDep = $gdTrdModelItem->gdTrdDependencia->codigoGdTrdDependencia;
-                    $nomDep = $gdTrdModelItem->gdTrdDependencia->nombreGdTrdDependencia;
-                    $obsDep = $gdTrdModelItem->gdTrdDependencia->observacionGdTrdDependencia;
-                    $idCgRegional = $gdTrdModelItem->gdTrdDependencia->idCgRegional;
-                    /** Se llama la regional */
-                    $modelRegional = CgRegionales::find()
-                        ->where(['idCgRegional' => $idCgRegional])
-                        ->one();
-                    $regional = $modelRegional->nombreCgRegional;
-
-                    // Dependencia padre
-                    $depPadre = $gdTrdModelItem->gdTrdDependencia->gdTrdDependenciaPadre;
-                    $codPadre = !empty($depPadre)? $depPadre->codigoGdTrdDependencia : '';
-                    $nomPadre = !empty($depPadre)? $depPadre->nombreGdTrdDependencia : '';
-
-                    // Se consulta la configuración del cliente para la lectura de la TRD
-                    // se valida que llegue soporte ya que si llega se debe mandar al frontend para que muestre los datos
-                    // de lo contrario no se deben enviar.
-                    $modelCgTrd = CgTrd::findOne(['estadoCgTrd' => Yii::$app->params['statusTodoText']['Activo']]);
-
-                    if(!is_null($modelCgTrd->columnPSoporteCgTrd) || !is_null($modelCgTrd->columnESoporteCgTrd)){
-                        $soporte = true;
-                    }else{
-                        $soporte = false;
-                    } 
-
-                    if(!is_null($modelCgTrd->columnNormaCgTrd)){
-                        $norma = true;
-                    }else{
-                        $norma = false;
-                    }
-
-                    $formatter = \Yii::$app->formatter;
-                    $fechaAct = $formatter->asDate($gdTrdModelItem->gdTrdDependencia->creacionGdTrdDependencia, 'long');
-                    
-                    $nomDepe = $codPadre . ' - ' . $nomPadre;
-                    $oficinaProd = $codDep . ' - ' . $nomDep;
-                    $validaDepe = array('idDepe' => $idDep, 'codDepe' => $codDep, 'nomDepe' => $nomDepe, 'obsDep' => $obsDep, 'regional' => $regional, 'oficinaProd' => $oficinaProd, 'fechaAct' => $fechaAct, 'version' => $gdTrdModelItem->versionGdTrd ,'soporte' => $soporte, 'norma' => $norma, 'uuid' => $uuid);
-                    // Series
-                    $idSerie = $gdTrdModelItem->idGdTrdSerie;
-                    $codSerie = $gdTrdModelItem->gdTrdSerie->codigoGdTrdSerie;
-                    $nomSerie = $gdTrdModelItem->gdTrdSerie->nombreGdTrdSerie;
-                    $nomSerie = $codSerie . ' - ' . $nomSerie;
-                    $validaSerie = array('idSerie' => $idSerie, 'codSerie' => $codSerie, 'nomSerie' => $nomSerie);
-                    // Subseries
-                    $idSubserie = $gdTrdModelItem->idGdTrdSubserie;
-                    $codSubserie = $gdTrdModelItem->gdTrdSubserie->codigoGdTrdSubserie;
-                    $nomSubserie = $gdTrdModelItem->gdTrdSubserie->nombreGdTrdSubserie;
-                    $nomSubserie = $codSubserie . ' - ' . $nomSubserie;
-                    $validaSubserie = array('idSubserie' => $idSubserie, 'codSubserie' => $codSubserie, 'nomSubserie' => $nomSubserie);
-                    // Tipos documentales
-                    $idTipDocu = $gdTrdModelItem->idGdTrdTipoDocumental;
-                    $validaTipDoc = array('idTipDocu' => $idTipDocu, 'diasTipDoc' => null, 'nomTipDoc' => null);
-                    if ($gdTrdModelItem->idGdTrdTipoDocumental != null) {
-                        $diasTipDoc = $gdTrdModelItem->gdTrdTipoDocumental->diasTramiteTipoDocumental;
-                        $nomTipDoc = $gdTrdModelItem->gdTrdTipoDocumental->nombreTipoDocumental;
-                        $validaTipDoc = array('idTipDocu' => $idTipDocu, 'diasTipDoc' => $diasTipDoc, 'nomTipDoc' => $nomTipDoc);
-                    }
-
-                    // Validacion para crear la estrucctura para enviarla al frontend
-
-                    // Dependencias
-                    if (!in_array($validaDepe, $dataDep)) {
-                        $dataDep[] = $validaDepe;
-                    }
-
-                    // Series
-                    if (isset($dataSeries[$idDep])) {
-
-                        if (!in_array($validaSerie, $dataSeries[$idDep])) {
+    
+                $dataDep = [];
+                $dataSeries = [];
+                $dataSubseries = [];
+                $dataTipDoc = [];
+                $data = []; // Data de la subserie
+    
+                foreach ($gdTrdModel as $gdTrdModelItem) {
+                    //Trd Activa
+    
+                    // Se agregan los atributos a variables para que se puedan utilizar de mejor manera
+    
+                    if (isset($gdTrdModelItem->idGdTrdSerie) && isset($gdTrdModelItem->idGdTrdSubserie) && isset($gdTrdModelItem->idGdTrdTipoDocumental)) {
+    
+                        // UUID
+                        $uuid = $gdTrdModelItem->identificadorUnicoGdTrd;
+    
+                        // Dependencias
+                        $idDep = $gdTrdModelItem->idGdTrdDependencia;
+                        $codDep = $gdTrdModelItem->gdTrdDependencia->codigoGdTrdDependencia;
+                        $nomDep = $gdTrdModelItem->gdTrdDependencia->nombreGdTrdDependencia;
+                        $obsDep = $gdTrdModelItem->gdTrdDependencia->observacionGdTrdDependencia;
+                        $idCgRegional = $gdTrdModelItem->gdTrdDependencia->idCgRegional;
+                        /** Se llama la regional */
+                        $modelRegional = CgRegionales::find()
+                            ->where(['idCgRegional' => $idCgRegional])
+                            ->one();
+                        $regional = $modelRegional->nombreCgRegional;
+    
+                        // Dependencia padre
+                        $depPadre = $gdTrdModelItem->gdTrdDependencia->gdTrdDependenciaPadre;
+                        $codPadre = !empty($depPadre)? $depPadre->codigoGdTrdDependencia : '';
+                        $nomPadre = !empty($depPadre)? $depPadre->nombreGdTrdDependencia : '';
+    
+                        // Se consulta la configuración del cliente para la lectura de la TRD
+                        // se valida que llegue soporte ya que si llega se debe mandar al frontend para que muestre los datos
+                        // de lo contrario no se deben enviar.
+                        $modelCgTrd = CgTrd::findOne(['estadoCgTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+    
+                        if(!is_null($modelCgTrd->columnPSoporteCgTrd) || !is_null($modelCgTrd->columnESoporteCgTrd)){
+                            $soporte = true;
+                        }else{
+                            $soporte = false;
+                        } 
+    
+                        if(!is_null($modelCgTrd->columnNormaCgTrd)){
+                            $norma = true;
+                        }else{
+                            $norma = false;
+                        }
+    
+                        $formatter = \Yii::$app->formatter;
+                        $fechaAct = $formatter->asDate($gdTrdModelItem->gdTrdDependencia->creacionGdTrdDependencia, 'long');
+                        
+                        $nomDepe = $codPadre . ' - ' . $nomPadre;
+                        $oficinaProd = $codDep . ' - ' . $nomDep;
+                        $validaDepe = array('idDepe' => $idDep, 'codDepe' => $codDep, 'nomDepe' => $nomDepe, 'obsDep' => $obsDep, 'regional' => $regional, 'oficinaProd' => $oficinaProd, 'fechaAct' => $fechaAct, 'version' => $gdTrdModelItem->versionGdTrd ,'soporte' => $soporte, 'norma' => $norma, 'uuid' => $uuid);
+                        // Series
+                        $idSerie = $gdTrdModelItem->idGdTrdSerie;
+                        $codSerie = $gdTrdModelItem->gdTrdSerie->codigoGdTrdSerie;
+                        $nomSerie = $gdTrdModelItem->gdTrdSerie->nombreGdTrdSerie;
+                        $nomSerie = $codSerie . ' - ' . $nomSerie;
+                        $validaSerie = array('idSerie' => $idSerie, 'codSerie' => $codSerie, 'nomSerie' => $nomSerie);
+                        // Subseries
+                        $idSubserie = $gdTrdModelItem->idGdTrdSubserie;
+                        $codSubserie = $gdTrdModelItem->gdTrdSubserie->codigoGdTrdSubserie;
+                        $nomSubserie = $gdTrdModelItem->gdTrdSubserie->nombreGdTrdSubserie;
+                        $nomSubserie = $codSubserie . ' - ' . $nomSubserie;
+                        $validaSubserie = array('idSubserie' => $idSubserie, 'codSubserie' => $codSubserie, 'nomSubserie' => $nomSubserie);
+                        // Tipos documentales
+                        $idTipDocu = $gdTrdModelItem->idGdTrdTipoDocumental;
+                        $validaTipDoc = array('idTipDocu' => $idTipDocu, 'diasTipDoc' => null, 'nomTipDoc' => null);
+                        if ($gdTrdModelItem->idGdTrdTipoDocumental != null) {
+                            $diasTipDoc = $gdTrdModelItem->gdTrdTipoDocumental->diasTramiteTipoDocumental;
+                            $nomTipDoc = $gdTrdModelItem->gdTrdTipoDocumental->nombreTipoDocumental;
+                            $validaTipDoc = array('idTipDocu' => $idTipDocu, 'diasTipDoc' => $diasTipDoc, 'nomTipDoc' => $nomTipDoc);
+                        }
+    
+                        // Validacion para crear la estrucctura para enviarla al frontend
+    
+                        // Dependencias
+                        if (!in_array($validaDepe, $dataDep)) {
+                            $dataDep[] = $validaDepe;
+                        }
+    
+                        // Series
+                        if (isset($dataSeries[$idDep])) {
+    
+                            if (!in_array($validaSerie, $dataSeries[$idDep])) {
+                                $dataSeries[$idDep][] = $validaSerie;
+                            }
+    
+                        } else {
                             $dataSeries[$idDep][] = $validaSerie;
                         }
-
-                    } else {
-                        $dataSeries[$idDep][] = $validaSerie;
-                    }
-
-                    // Subseries
-                    if (isset($dataSubseries[$idSerie])) {
-
-                        if (!in_array($validaSubserie, $dataSubseries[$idSerie])) {
-
+    
+                        // Subseries
+                        if (isset($dataSubseries[$idSerie])) {
+    
+                            if (!in_array($validaSubserie, $dataSubseries[$idSerie])) {
+    
+                                if($gdTrdModelItem->gdTrdSubserie->pSoporteGdTrdSubserie == '10') {$pSoporte = 'X';} else{ $pSoporte = '';}
+                                if($gdTrdModelItem->gdTrdSubserie->eSoporteGdTrdSubserie == '10') {$eSoporte = 'X';} else{ $eSoporte = '';}
+                                if($gdTrdModelItem->gdTrdSubserie->oSoporteGdTrdSubserie == '10') {$oSoporte = 'X';} else{ $oSoporte = '';}
+    
+                                if(!is_null($gdTrdModelItem->gdTrdSubserie->normaGdTrdSubserie)){ $normaSubserie = $gdTrdModelItem->gdTrdSubserie->normaGdTrdSubserie; }
+                                else{ $normaSubserie = 'No tiene norma registrada';}
+    
+                                $dataSubseries[$idSerie][] = $validaSubserie;
+                                $data[$idSubserie]['tiempoGestion'] = $gdTrdModelItem->gdTrdSubserie->tiempoGestionGdTrdSubserie;
+                                $data[$idSubserie]['tiempoCentral'] = $gdTrdModelItem->gdTrdSubserie->tiempoCentralGdTrdSubserie;
+                                $data[$idSubserie]['pSoporte'] = $pSoporte;
+                                $data[$idSubserie]['eSoporte'] = $eSoporte;
+                                $data[$idSubserie]['oSoporte'] = $oSoporte;
+                                $data[$idSubserie]['procedimientos'] = $gdTrdModelItem->gdTrdSubserie->procedimientoGdTrdSubserie;
+                                $data[$idSubserie]['disposicionCT'] = $gdTrdModelItem->gdTrdSubserie->ctDisposicionFinalGdTrdSubserie;
+                                $data[$idSubserie]['disposicionE'] = $gdTrdModelItem->gdTrdSubserie->eDisposicionFinalGdTrdSubserie;
+                                $data[$idSubserie]['disposicionS'] = $gdTrdModelItem->gdTrdSubserie->sDisposicionFinalGdTrdSubserie;
+                                $data[$idSubserie]['disposicionM'] = $gdTrdModelItem->gdTrdSubserie->mDisposicionFinalGdTrdSubserie;
+                                $data[$idSubserie]['norma'] = $normaSubserie;
+    
+                            }
+    
+                        } else {
+    
                             if($gdTrdModelItem->gdTrdSubserie->pSoporteGdTrdSubserie == '10') {$pSoporte = 'X';} else{ $pSoporte = '';}
                             if($gdTrdModelItem->gdTrdSubserie->eSoporteGdTrdSubserie == '10') {$eSoporte = 'X';} else{ $eSoporte = '';}
                             if($gdTrdModelItem->gdTrdSubserie->oSoporteGdTrdSubserie == '10') {$oSoporte = 'X';} else{ $oSoporte = '';}
-
+    
                             if(!is_null($gdTrdModelItem->gdTrdSubserie->normaGdTrdSubserie)){ $normaSubserie = $gdTrdModelItem->gdTrdSubserie->normaGdTrdSubserie; }
                             else{ $normaSubserie = 'No tiene norma registrada';}
-
+    
                             $dataSubseries[$idSerie][] = $validaSubserie;
                             $data[$idSubserie]['tiempoGestion'] = $gdTrdModelItem->gdTrdSubserie->tiempoGestionGdTrdSubserie;
                             $data[$idSubserie]['tiempoCentral'] = $gdTrdModelItem->gdTrdSubserie->tiempoCentralGdTrdSubserie;
@@ -480,66 +506,51 @@ class TrdController extends Controller
                             $data[$idSubserie]['disposicionS'] = $gdTrdModelItem->gdTrdSubserie->sDisposicionFinalGdTrdSubserie;
                             $data[$idSubserie]['disposicionM'] = $gdTrdModelItem->gdTrdSubserie->mDisposicionFinalGdTrdSubserie;
                             $data[$idSubserie]['norma'] = $normaSubserie;
-
                         }
-
-                    } else {
-
-                        if($gdTrdModelItem->gdTrdSubserie->pSoporteGdTrdSubserie == '10') {$pSoporte = 'X';} else{ $pSoporte = '';}
-                        if($gdTrdModelItem->gdTrdSubserie->eSoporteGdTrdSubserie == '10') {$eSoporte = 'X';} else{ $eSoporte = '';}
-                        if($gdTrdModelItem->gdTrdSubserie->oSoporteGdTrdSubserie == '10') {$oSoporte = 'X';} else{ $oSoporte = '';}
-
-                        if(!is_null($gdTrdModelItem->gdTrdSubserie->normaGdTrdSubserie)){ $normaSubserie = $gdTrdModelItem->gdTrdSubserie->normaGdTrdSubserie; }
-                        else{ $normaSubserie = 'No tiene norma registrada';}
-
-                        $dataSubseries[$idSerie][] = $validaSubserie;
-                        $data[$idSubserie]['tiempoGestion'] = $gdTrdModelItem->gdTrdSubserie->tiempoGestionGdTrdSubserie;
-                        $data[$idSubserie]['tiempoCentral'] = $gdTrdModelItem->gdTrdSubserie->tiempoCentralGdTrdSubserie;
-                        $data[$idSubserie]['pSoporte'] = $pSoporte;
-                        $data[$idSubserie]['eSoporte'] = $eSoporte;
-                        $data[$idSubserie]['oSoporte'] = $oSoporte;
-                        $data[$idSubserie]['procedimientos'] = $gdTrdModelItem->gdTrdSubserie->procedimientoGdTrdSubserie;
-                        $data[$idSubserie]['disposicionCT'] = $gdTrdModelItem->gdTrdSubserie->ctDisposicionFinalGdTrdSubserie;
-                        $data[$idSubserie]['disposicionE'] = $gdTrdModelItem->gdTrdSubserie->eDisposicionFinalGdTrdSubserie;
-                        $data[$idSubserie]['disposicionS'] = $gdTrdModelItem->gdTrdSubserie->sDisposicionFinalGdTrdSubserie;
-                        $data[$idSubserie]['disposicionM'] = $gdTrdModelItem->gdTrdSubserie->mDisposicionFinalGdTrdSubserie;
-                        $data[$idSubserie]['norma'] = $normaSubserie;
-                    }
-
-                    // Tipos documentales
-                    if (isset($dataTipDoc[$idSubserie])) {
-
-                        if (!in_array($validaTipDoc, $dataTipDoc[$idSubserie])) {
+    
+                        // Tipos documentales
+                        if (isset($dataTipDoc[$idSubserie])) {
+    
+                            if (!in_array($validaTipDoc, $dataTipDoc[$idSubserie])) {
+                                $dataTipDoc[$idSubserie][] = $validaTipDoc;
+                            }
+    
+                        } else {
                             $dataTipDoc[$idSubserie][] = $validaTipDoc;
                         }
-
-                    } else {
-                        $dataTipDoc[$idSubserie][] = $validaTipDoc;
+    
                     }
-
                 }
+    
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => 'Ok',
+                    'data' => $data,
+                    'dataDep' => $dataDep,
+                    'dataSeries' => $dataSeries,
+                    'dataSubseries' => $dataSubseries,
+                    'dataTipDoc' => $dataTipDoc,
+                    'status' => 200,
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+    
+            } else {
+                $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ACCESSDENIED'];
+                Yii::$app->response->statusCode = $error['code'];
+                return [
+                    'message' => $error['message'],
+                    'data' => [Yii::t('app', 'accessDenied')[1]],
+                    'status' => $error['error_code']
+                ];
             }
-
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => 'Ok',
-                'data' => $data,
-                'dataDep' => $dataDep,
-                'dataSeries' => $dataSeries,
-                'dataSubseries' => $dataSubseries,
-                'dataTipDoc' => $dataTipDoc,
-                'status' => 200,
+        } catch (\Exception $e) {
+            Yii::error("Error en actionGetVersion: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
             ];
-            return HelperEncryptAes::encrypt($response, true);
-
-        } else {
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app', 'accessDenied')[1],
-                'data' => [],
-                'status' => Yii::$app->params['statusErrorAccessDenied'],
-            ];
-            return HelperEncryptAes::encrypt($response, true);
         }
     }
 
@@ -574,7 +585,7 @@ class TrdController extends Controller
                     case 'Dependencias':
                         $model = GdTrdDependencias::find()
                             ->where(['idGdTrdDependencia' => $id])
-                            ->andWhere(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->andWhere(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                             ->one();
                         $nombreModel = 'nombreGdTrdDependencia';
                         break;
@@ -582,7 +593,7 @@ class TrdController extends Controller
                     case 'Series':
                         $model = GdTrdSeries::find()
                             ->where(['idGdTrdSerie' => $id])
-                            ->andWhere(['estadoGdTrdSerie' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->andWhere(['estadoGdTrdSerie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                             ->one();
                         $nombreModel = 'nombreGdTrdSerie';
                         break;
@@ -590,7 +601,7 @@ class TrdController extends Controller
                     case 'Subseries':
                         $model = GdTrdSubseries::find()
                             ->where(['idGdTrdSubserie' => $id])
-                            ->andWhere(['estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->andWhere(['estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                             ->one();
                         $nombreModel = 'nombreGdTrdSubserie';
                         break;
@@ -598,7 +609,7 @@ class TrdController extends Controller
                     case 'TiposDocumentales':
                         $model = GdTrdTiposDocumentales::find()
                             ->where(['idGdTrdTipoDocumental' => $id])
-                            ->andWhere(['estadoTipoDocumental' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->andWhere(['estadoTipoDocumental' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                             ->one();
                         $nombreModel = 'nombreTipoDocumental';
                         break;
@@ -606,7 +617,7 @@ class TrdController extends Controller
                     case 'TiposDocumentalesDia':
                         $model = GdTrdTiposDocumentales::find()
                             ->where(['idGdTrdTipoDocumental' => $id])
-                            ->andWhere(['estadoTipoDocumental' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->andWhere(['estadoTipoDocumental' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                             ->one();
                         $nombreModel = 'diasTramiteTipoDocumental';
                         break;
@@ -719,7 +730,10 @@ class TrdController extends Controller
                     break;                
                     case 'estadoTipoDocumental':
                         $dataLog .= $labelModel[$key].': '.Yii::$app->params['statusTodoNumber'][$model->estadoTipoDocumental].', ';
-                    break;                
+                    break; 
+                    case 'homologacionGdTrd':
+                        $dataLog .= $labelModel[$key].': '.Yii::$app->params['statusTodoNumber'][$model->estadoTipoDocumental].', ';
+                    break;              
                     default:
                         $dataLog .= $labelModel[$key].': '.$value.', ';
                     break;
@@ -737,177 +751,202 @@ class TrdController extends Controller
      */
     public function actionActiveVersion($request)
     {
-
-        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
-            //*** Inicio desencriptación GET ***//
-
-            $decrypted = HelperEncryptAes::decryptGET($request, true);
-            if ($decrypted['status'] == true) {
-                $request = $decrypted['request'];
-            } else {
-                Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
-                $response = [
-                    'message' => Yii::t('app', 'errorDesencriptacion'),
-                    'data' => Yii::t('app', 'errorDesencriptacion'),
-                    'status' => Yii::$app->params['statusErrorEncrypt'],
-                ];
-                return HelperEncryptAes::encrypt($response, true);
-            }
-            //*** Fin desencriptación GET ***//
-
-            $id = $request['data'];
-
-            $modelGdTrd = GdTrd::find()
-            //->all();
-            ->where(['idGdTrdDependencia' => $id])
-            ->orderBy(['creacionGdTrd' => SORT_DESC])
-            ->all();
-
-            // Recorre los codigos que llegan para que se vean reflejados en el log 
-            $idTrdActiva = '';
-            if(is_array($id) ){
-                foreach ($id as $value) {
-                    $idTrdActiva = $value.', '.strval($idTrdActiva);
+        try{
+            if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+                //*** Inicio desencriptación GET ***//
+    
+                $decrypted = HelperEncryptAes::decryptGET($request, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+                } else {
+                    $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ENCRYPT'];
+                    Yii::$app->response->statusCode = $error['code'];
+                    return [
+                        'message' => $error['message'],
+                        'data' => [],
+                        'status' => $error['error_code']
+                    ];
                 }
-            }else{
-                $idTrdActiva = $id;
-            }
-
-            if (empty($modelGdTrd)) {
-                Yii::$app->response->statusCode = 200;
-                $response = [
-                    'message' => Yii::t('app', 'errorValidacion'),
-                    'data' => ['error' => Yii::t('app', 'trdDoesntExist')],
-                    'status' => Yii::$app->params['statusErrorValidacion'],
-                ];
-                return HelperEncryptAes::encrypt($response, true);
-            }
-
-            $dependencia = $modelGdTrd[0]->gdTrdDependencia;
-
-            /***    Log de Auditoria  ***/
-                HelperLog::logAdd(
-                false,
-                Yii::$app->user->identity->id, //Id user
-                Yii::$app->user->identity->username, //username
-                Yii::$app->controller->route, //Modulo
-                Yii::$app->params['eventosLogText']['ViewActiveTRD'].$dependencia->codigoGdTrdDependencia. ' de la dependencia: '.$dependencia->nombreGdTrdDependencia /* $idTrdActiva */, //texto para almacenar en el evento
-                [], //DataOlds
-                [], //Data
-                array() //No validar estos campos
-            );
-            /***    Fin log Auditoria   ***/
-
-            if (!$dependencia->estadoGdTrdDependencia == Yii::$app->params['statusTodoText']['Activo']) {
-                Yii::$app->response->statusCode = 200;
-                $response = [
-                    'message' => Yii::t('app', 'errorValidacion'),
-                    'data' => ['error' => Yii::t('app', 'depInactived')],
-                    'status' => Yii::$app->params['statusErrorValidacion'],
-                ];
-                return HelperEncryptAes::encrypt($response, true);
-            }
-
-            $dataDep = [];
-            $dataSeries = [];
-            $dataSubseries = [];
-            $dataTipDoc = [];
-            $data = []; // Data de la subserie
-
-            foreach ($modelGdTrd as $model) {
-
-                // Se agregan los atributos a variables para que se puedan utilizar de mejor manera
-
-                // Dependencias
-                $idDep = $model->idGdTrdDependencia;
-                $codDep = $model->gdTrdDependencia->codigoGdTrdDependencia;
-                $nomDep = $model->gdTrdDependencia->nombreGdTrdDependencia;
-                $idCgRegional = $model->gdTrdDependencia->idCgRegional;
-                /** Se llama la regional */
-                $modelRegional = CgRegionales::find()
-                    ->where(['idCgRegional' => $idCgRegional])
-                    ->one();
-                $regional = $modelRegional->nombreCgRegional;
-
-                // Dependencia padre
-                $depPadre = $model->gdTrdDependencia->gdTrdDependenciaPadre;
-                $codPadre = !empty($depPadre)? $depPadre->codigoGdTrdDependencia : '';
-                $nomPadre = !empty($depPadre)? $depPadre->nombreGdTrdDependencia : '';
-
-                // Se consulta la configuración del cliente para la lectura de la TRD
-                // se valida que llegue soporte ya que si llega se debe mandar al frontend para que muestre los datos
-                // de lo contrario no se deben enviar.
-                $modelCgTrd = CgTrd::findOne(['estadoCgTrd' => Yii::$app->params['statusTodoText']['Activo']]);
-
-                if(!is_null($modelCgTrd->columnPSoporteCgTrd) || !is_null($modelCgTrd->columnESoporteCgTrd)){
-                    $soporte = true;
+                //*** Fin desencriptación GET ***//
+    
+                $id = $request['data'];
+    
+                $modelGdTrd = GdTrd::find()
+                ->where(['idGdTrdDependencia' => $id, 'estadoGdTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+                ->orderBy(['creacionGdTrd' => SORT_DESC]);
+                // dd($modelGdTrd->createCommand()->getRawSql());
+                $modelGdTrd = $modelGdTrd->all();
+    
+                // Recorre los codigos que llegan para que se vean reflejados en el log 
+                $idTrdActiva = '';
+                if(is_array($id) ){
+                    foreach ($id as $value) {
+                        $idTrdActiva = $value.', '.strval($idTrdActiva);
+                    }
                 }else{
-                    $soporte = false;
-                } 
-
-                if(!is_null($modelCgTrd->columnNormaCgTrd)){
-                    $norma = true;
-                }else{
-                    $norma = false;
+                    $idTrdActiva = $id;
                 }
-
-                $formatter = \Yii::$app->formatter;
-                $fechaAct = $formatter->asDate($model->gdTrdDependencia->creacionGdTrdDependencia, 'long');
-
-                $nomDepe = $codPadre . ' - ' . $nomPadre;                
-                $oficinaProd = $codDep . ' - ' . $nomDep;
-                $validaDepe = array('idDepe' => $idDep, 'codDepe' => $codDep, 'nomDepe' => $nomDepe, 'regional' => $regional, 'oficinaProd' => $oficinaProd, 'fechaAct' => $fechaAct, 'version' => $model->versionGdTrd, 'soporte' => $soporte, 'norma' => $norma);
-                // Series
-                $idSerie = $model->idGdTrdSerie;
-                $codSerie = $model->gdTrdSerie->codigoGdTrdSerie;
-                $nomSerie = $model->gdTrdSerie->nombreGdTrdSerie;
-                // $nomSerie = $codSerie.' - '.$nomSerie;
-                $validaSerie = array('idSerie' => $idSerie, 'codSerie' => $codSerie, 'nomSerie' => $nomSerie);
-                // Subseries
-                $idSubserie = $model->idGdTrdSubserie;
-                $codSubserie = $model->gdTrdSubserie->codigoGdTrdSubserie;
-                $nomSubserie = $model->gdTrdSubserie->nombreGdTrdSubserie;
-                // $nomSubserie = $codSubserie.' - '.$nomSubserie;
-                $validaSubserie = array('idSubserie' => $idSubserie, 'codSubserie' => $codSubserie, 'nomSubserie' => $nomSubserie);
-                // Tipos documentales
-                $idTipDocu = $model->idGdTrdTipoDocumental;
-                $validaTipDoc = array('idTipDocu' => $idTipDocu, 'diasTipDoc' => '', 'nomTipDoc' => '');
-                if ($model->idGdTrdTipoDocumental != null) {
-                    $diasTipDoc = $model->gdTrdTipoDocumental->diasTramiteTipoDocumental;
-                    $nomTipDoc = $model->gdTrdTipoDocumental->nombreTipoDocumental;
-                    $validaTipDoc = array('idTipDocu' => $idTipDocu, 'diasTipDoc' => $diasTipDoc, 'nomTipDoc' => $nomTipDoc);
+    
+                if (empty($modelGdTrd)) {
+                    $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                    Yii::$app->response->statusCode = $error['code'];
+                    return [
+                        'message' => $error['message'],
+                        'data' => [Yii::t('app', 'trdDoesntExist')],
+                        'status' => $error['error_code']
+                    ];
                 }
-
-                // Validacion para crear la estrucctura para enviarla al frontend
-
-                // Dependencias
-                if (!in_array($validaDepe, $dataDep)) {
-                    $dataDep[] = $validaDepe;
+    
+                $dependencia = $modelGdTrd[0]->gdTrdDependencia;
+    
+                /***    Log de Auditoria  ***/
+                    HelperLog::logAdd(
+                    false,
+                    Yii::$app->user->identity->id, //Id user
+                    Yii::$app->user->identity->username, //username
+                    Yii::$app->controller->route, //Modulo
+                    Yii::$app->params['eventosLogText']['ViewActiveTRD'].$dependencia->codigoGdTrdDependencia. ' de la dependencia: '.$dependencia->nombreGdTrdDependencia /* $idTrdActiva */, //texto para almacenar en el evento
+                    [], //DataOlds
+                    [], //Data
+                    array() //No validar estos campos
+                );
+                /***    Fin log Auditoria   ***/
+    
+                if (!$dependencia->estadoGdTrdDependencia == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                    $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                    Yii::$app->response->statusCode = $error['code'];
+                    return [
+                        'message' => $error['message'],
+                        'data' => [Yii::t('app', 'depInactived')],
+                        'status' => $error['error_code']
+                    ];
                 }
-
-                // Series
-                if (isset($dataSeries[$idDep])) {
-
-                    if (!in_array($validaSerie, $dataSeries[$idDep])) {
+    
+                $dataDep = [];
+                $dataSeries = [];
+                $dataSubseries = [];
+                $dataTipDoc = [];
+                $data = []; // Data de la subserie
+    
+                foreach ($modelGdTrd as $model) {
+    
+                    // Se agregan los atributos a variables para que se puedan utilizar de mejor manera
+    
+                    // Dependencias
+                    $idDep = $model->idGdTrdDependencia;
+                    $codDep = $model->gdTrdDependencia->codigoGdTrdDependencia;
+                    $nomDep = $model->gdTrdDependencia->nombreGdTrdDependencia;
+                    $idCgRegional = $model->gdTrdDependencia->idCgRegional;
+                    /** Se llama la regional */
+                    $modelRegional = CgRegionales::find()
+                        ->where(['idCgRegional' => $idCgRegional])
+                        ->one();
+                    $regional = $modelRegional->nombreCgRegional;
+    
+                    // Dependencia padre
+                    $depPadre = $model->gdTrdDependencia->gdTrdDependenciaPadre;
+                    $codPadre = !empty($depPadre)? $depPadre->codigoGdTrdDependencia : '';
+                    $nomPadre = !empty($depPadre)? $depPadre->nombreGdTrdDependencia : '';
+    
+                    // Se consulta la configuración del cliente para la lectura de la TRD
+                    // se valida que llegue soporte ya que si llega se debe mandar al frontend para que muestre los datos
+                    // de lo contrario no se deben enviar.
+                    $modelCgTrd = CgTrd::findOne(['estadoCgTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+    
+                    if(!is_null($modelCgTrd->columnPSoporteCgTrd) || !is_null($modelCgTrd->columnESoporteCgTrd)){
+                        $soporte = true;
+                    }else{
+                        $soporte = false;
+                    } 
+    
+                    if(!is_null($modelCgTrd->columnNormaCgTrd)){
+                        $norma = true;
+                    }else{
+                        $norma = false;
+                    }
+    
+                    $formatter = \Yii::$app->formatter;
+                    $fechaAct = $formatter->asDate($model->gdTrdDependencia->creacionGdTrdDependencia, 'long');
+    
+                    $nomDepe = $codPadre . ' - ' . $nomPadre;                
+                    $oficinaProd = $codDep . ' - ' . $nomDep;
+                    $validaDepe = array('idDepe' => $idDep, 'codDepe' => $codDep, 'nomDepe' => $nomDepe, 'regional' => $regional, 'oficinaProd' => $oficinaProd, 'fechaAct' => $fechaAct, 'version' => $model->versionGdTrd, 'soporte' => $soporte, 'norma' => $norma);
+                    // Series
+                    $idSerie = $model->idGdTrdSerie;
+                    $codSerie = $model->gdTrdSerie->codigoGdTrdSerie;
+                    $nomSerie = $model->gdTrdSerie->nombreGdTrdSerie;
+                    // $nomSerie = $codSerie.' - '.$nomSerie;
+                    $validaSerie = array('idSerie' => $idSerie, 'codSerie' => $codSerie, 'nomSerie' => $nomSerie);
+                    // Subseries
+                    $idSubserie = $model->idGdTrdSubserie;
+                    $codSubserie = $model->gdTrdSubserie->codigoGdTrdSubserie;
+                    $nomSubserie = $model->gdTrdSubserie->nombreGdTrdSubserie;
+                    // $nomSubserie = $codSubserie.' - '.$nomSubserie;
+                    $validaSubserie = array('idSubserie' => $idSubserie, 'codSubserie' => $codSubserie, 'nomSubserie' => $nomSubserie);
+                    // Tipos documentales
+                    $idTipDocu = $model->idGdTrdTipoDocumental;
+                    $validaTipDoc = array('idTipDocu' => $idTipDocu, 'diasTipDoc' => '', 'nomTipDoc' => '');
+                    if ($model->idGdTrdTipoDocumental != null) {
+                        $diasTipDoc = $model->gdTrdTipoDocumental->diasTramiteTipoDocumental;
+                        $nomTipDoc = $model->gdTrdTipoDocumental->nombreTipoDocumental;
+                        $validaTipDoc = array('idTipDocu' => $idTipDocu, 'diasTipDoc' => $diasTipDoc, 'nomTipDoc' => $nomTipDoc);
+                    }
+    
+                    // Validacion para crear la estrucctura para enviarla al frontend
+    
+                    // Dependencias
+                    if (!in_array($validaDepe, $dataDep)) {
+                        $dataDep[] = $validaDepe;
+                    }
+    
+                    // Series
+                    if (isset($dataSeries[$idDep])) {
+    
+                        if (!in_array($validaSerie, $dataSeries[$idDep])) {
+                            $dataSeries[$idDep][] = $validaSerie;
+                        }
+    
+                    } else {
                         $dataSeries[$idDep][] = $validaSerie;
                     }
-
-                } else {
-                    $dataSeries[$idDep][] = $validaSerie;
-                }
-
-                // Subseries
-                if (isset($dataSubseries[$idSerie])) {
-
-                    if (!in_array($validaSubserie, $dataSubseries[$idSerie])) {
-
+    
+                    // Subseries
+                    if (isset($dataSubseries[$idSerie])) {
+    
+                        if (!in_array($validaSubserie, $dataSubseries[$idSerie])) {
+    
+                            if($model->gdTrdSubserie->pSoporteGdTrdSubserie == '10') {$pSoporte = 'X';} else{ $pSoporte = '';}
+                            if($model->gdTrdSubserie->eSoporteGdTrdSubserie == '10') {$eSoporte = 'X';} else{ $eSoporte = '';}
+                            if($model->gdTrdSubserie->oSoporteGdTrdSubserie == '10') {$oSoporte = 'X';} else{ $oSoporte = '';}
+    
+                            if(!is_null($model->gdTrdSubserie->normaGdTrdSubserie)){ $normaSubserie = $model->gdTrdSubserie->normaGdTrdSubserie; }
+                            else{ $normaSubserie = 'No tiene norma registrada';}
+    
+                            $dataSubseries[$idSerie][] = $validaSubserie;
+                            // Adjunta la data de la Subserie
+                            $data[$idSubserie]['tiempoGestion'] = $model->gdTrdSubserie->tiempoGestionGdTrdSubserie;
+                            $data[$idSubserie]['tiempoCentral'] = $model->gdTrdSubserie->tiempoCentralGdTrdSubserie;
+                            $data[$idSubserie]['pSoporte'] = $pSoporte;
+                            $data[$idSubserie]['eSoporte'] = $eSoporte;
+                            $data[$idSubserie]['oSoporte'] = $oSoporte;
+                            $data[$idSubserie]['procedimientos'] = $model->gdTrdSubserie->procedimientoGdTrdSubserie;
+                            $data[$idSubserie]['disposicionCT'] = $model->gdTrdSubserie->ctDisposicionFinalGdTrdSubserie;
+                            $data[$idSubserie]['disposicionE'] = $model->gdTrdSubserie->eDisposicionFinalGdTrdSubserie;
+                            $data[$idSubserie]['disposicionS'] = $model->gdTrdSubserie->sDisposicionFinalGdTrdSubserie;
+                            $data[$idSubserie]['disposicionM'] = $model->gdTrdSubserie->mDisposicionFinalGdTrdSubserie;
+                            $data[$idSubserie]['norma'] = $normaSubserie;
+    
+                        }
+    
+                    } else {
+    
                         if($model->gdTrdSubserie->pSoporteGdTrdSubserie == '10') {$pSoporte = 'X';} else{ $pSoporte = '';}
                         if($model->gdTrdSubserie->eSoporteGdTrdSubserie == '10') {$eSoporte = 'X';} else{ $eSoporte = '';}
                         if($model->gdTrdSubserie->oSoporteGdTrdSubserie == '10') {$oSoporte = 'X';} else{ $oSoporte = '';}
-
+    
                         if(!is_null($model->gdTrdSubserie->normaGdTrdSubserie)){ $normaSubserie = $model->gdTrdSubserie->normaGdTrdSubserie; }
                         else{ $normaSubserie = 'No tiene norma registrada';}
-
+    
                         $dataSubseries[$idSerie][] = $validaSubserie;
                         // Adjunta la data de la Subserie
                         $data[$idSubserie]['tiempoGestion'] = $model->gdTrdSubserie->tiempoGestionGdTrdSubserie;
@@ -921,233 +960,227 @@ class TrdController extends Controller
                         $data[$idSubserie]['disposicionS'] = $model->gdTrdSubserie->sDisposicionFinalGdTrdSubserie;
                         $data[$idSubserie]['disposicionM'] = $model->gdTrdSubserie->mDisposicionFinalGdTrdSubserie;
                         $data[$idSubserie]['norma'] = $normaSubserie;
-
                     }
-
-                } else {
-
-                    if($model->gdTrdSubserie->pSoporteGdTrdSubserie == '10') {$pSoporte = 'X';} else{ $pSoporte = '';}
-                    if($model->gdTrdSubserie->eSoporteGdTrdSubserie == '10') {$eSoporte = 'X';} else{ $eSoporte = '';}
-                    if($model->gdTrdSubserie->oSoporteGdTrdSubserie == '10') {$oSoporte = 'X';} else{ $oSoporte = '';}
-
-                    if(!is_null($model->gdTrdSubserie->normaGdTrdSubserie)){ $normaSubserie = $model->gdTrdSubserie->normaGdTrdSubserie; }
-                    else{ $normaSubserie = 'No tiene norma registrada';}
-
-                    $dataSubseries[$idSerie][] = $validaSubserie;
-                    // Adjunta la data de la Subserie
-                    $data[$idSubserie]['tiempoGestion'] = $model->gdTrdSubserie->tiempoGestionGdTrdSubserie;
-                    $data[$idSubserie]['tiempoCentral'] = $model->gdTrdSubserie->tiempoCentralGdTrdSubserie;
-                    $data[$idSubserie]['pSoporte'] = $pSoporte;
-                    $data[$idSubserie]['eSoporte'] = $eSoporte;
-                    $data[$idSubserie]['oSoporte'] = $oSoporte;
-                    $data[$idSubserie]['procedimientos'] = $model->gdTrdSubserie->procedimientoGdTrdSubserie;
-                    $data[$idSubserie]['disposicionCT'] = $model->gdTrdSubserie->ctDisposicionFinalGdTrdSubserie;
-                    $data[$idSubserie]['disposicionE'] = $model->gdTrdSubserie->eDisposicionFinalGdTrdSubserie;
-                    $data[$idSubserie]['disposicionS'] = $model->gdTrdSubserie->sDisposicionFinalGdTrdSubserie;
-                    $data[$idSubserie]['disposicionM'] = $model->gdTrdSubserie->mDisposicionFinalGdTrdSubserie;
-                    $data[$idSubserie]['norma'] = $normaSubserie;
-                }
-
-                // Tipos documentales
-                if (isset($dataTipDoc[$idSubserie])) {
-
-                    if (!in_array($validaTipDoc, $dataTipDoc[$idSubserie])) {
+    
+                    // Tipos documentales
+                    if (isset($dataTipDoc[$idSubserie])) {
+    
+                        if (!in_array($validaTipDoc, $dataTipDoc[$idSubserie])) {
+                            $dataTipDoc[$idSubserie][] = $validaTipDoc;
+                        }
+    
+                    } else {
                         $dataTipDoc[$idSubserie][] = $validaTipDoc;
                     }
-
-                } else {
-                    $dataTipDoc[$idSubserie][] = $validaTipDoc;
+    
                 }
-
+    
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => 'Ok',
+                    'data' => $data,
+                    'dataDep' => $dataDep,
+                    'dataSeries' => $dataSeries,
+                    'dataSubseries' => $dataSubseries,
+                    'dataTipDoc' => $dataTipDoc,
+                    'status' => 200,
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+                
+            } else {
+                $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ACCESSDENIED'];
+                Yii::$app->response->statusCode = $error['code'];
+                return [
+                    'message' => $error['message'],
+                    'data' => [Yii::t('app', 'accessDenied')[1]],
+                    'status' => $error['error_code']
+                ];
             }
-
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => 'Ok',
-                'data' => $data,
-                'dataDep' => $dataDep,
-                'dataSeries' => $dataSeries,
-                'dataSubseries' => $dataSubseries,
-                'dataTipDoc' => $dataTipDoc,
-                'status' => 200,
+        }catch (\Exception $e) {
+            Yii::error("Error en actionActiveVersion: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
             ];
-            return HelperEncryptAes::encrypt($response, true);
-            
-        } else {
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app', 'accessDenied')[1],
-                'data' => [],
-                'status' => Yii::$app->params['statusErrorAccessDenied'],
-            ];
-            return HelperEncryptAes::encrypt($response, true);
         }
     }
 
     public function actionDownloadTrdFile()
-    {
-        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+    {   
+        try{
+            if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
-            $jsonSend = Yii::$app->request->post('jsonSend');
-            if (!empty($jsonSend)) {
-
-                /*** Inicio desencriptación POST ***/
-                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
-                if ($decrypted['status'] == true) {
-                    $request = $decrypted['request'];
-                } else {
-                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
-                    $response = [
-                        'message' => Yii::t('app', 'errorDesencriptacion'),
-                        'data' => Yii::t('app', 'errorDesencriptacion'),
-                        'status' => Yii::$app->params['statusErrorEncrypt'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-                //*** Fin desencriptación POST ***//
-
-                ini_set('memory_limit', '3073741824');
-                ini_set('max_execution_time', 900);
-
-                $sheets = [];
-
-                # Nombre del archivo
-                $fileName = 'formato_trd_' . Yii::$app->user->identity->id . '.xlsx';                
-
-                # Validación para que descargue todas las TRDs activas, 
-                # de lo contrario descarga las dependencias seleccionadas
-                if( $request['id'][0] == "0" ){
-
-                    $modelGdTrd = GdTrd::find()
-                        ->where(['estadoGdTrd' => Yii::$app->params['statusTodoText']['Activo']])
-                        ->orderBy([
-                            'idGdTrdDependencia' => SORT_ASC,
-                            'idGdTrdSerie' => SORT_ASC,
-                            'idGdTrdSubserie' => SORT_ASC,
-                            'idGdTrd' => SORT_ASC
-                        ])
-                    ->all();
-                    
-                    foreach($modelGdTrd as $dataTrd){
-                        if(!in_array($dataTrd->idGdTrdDependencia, $request['id']))
-                            $request['id'][] = $dataTrd->idGdTrdDependencia; 
-                    }                   
-                } 
-                
-                # Se itera los ids de la dependencia
-                foreach ($request['id'] as $id) {     
-
-                    # Construcción del excel
-                    $data = HelperLoads::generateDownloadTrd($id);
-
-                    if ($data['status'] == 'OK') {
-                        $sheets[] = [
-                            'cells' => $data['cells'],
-                            'listSelect' => [],
-                            'mergeCells' => $data['mergeCells'],
-                            'titles' => [],
-                            'headers' => [],
-                            'borders' => $data['borders'],
-                            'wrappedCells' => $data['wrappedCells'],
-                            'boldCells' => $data['boldCells'],
-                            'centerCells' => $data['centerCells'],
-                            'sheetName' => $data['sheetName'],
+                $jsonSend = Yii::$app->request->post('jsonSend');
+                if (!empty($jsonSend)) {
+    
+                    /*** Inicio desencriptación POST ***/
+                    $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                    if ($decrypted['status'] == true) {
+                        $request = $decrypted['request'];
+                    } else {
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ENCRYPT'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => $error['message'],
+                            'data' => [],
+                            'status' => $error['error_code']
                         ];
-                        //return HelperEncryptAes::encrypt($response, true);
                     }
-                }
-
-                if (count($sheets) == 0) {
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => ['error' => Yii::t('app', 'trdDoesntExist')],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
-
-                $generacion = HelperGenerateExcel::generarExcelSheet('trd_formats', $fileName, $sheets, true);
-
-                $rutaDocumento = $generacion['rutaDocumento'];
-
-                /* Enviar archivo en base 64 como respuesta de la petición **/
-                if ($generacion['status'] && file_exists($rutaDocumento)) {
-
-                    # Consulta para obtener el nombre de la dependencia descargada
-                    $modelDepend = GdTrdDependencias::findAll(['idGdTrdDependencia' => $request['id']]);
-
-                    if(!is_null($modelDepend)){
-
-                        $namesDepend = [];
-                        $nameDepend = '';
-                        $idsDependence = [];
-                        $idDependence = '';
-
-                        foreach($modelDepend as $info){
-                            $namesDepend[] = $info['nombreGdTrdDependencia'];
-                            $idsDependence[] = $info->idGdTrdDependencia;
+                    //*** Fin desencriptación POST ***//
+    
+                    ini_set('memory_limit', '3073741824');
+                    ini_set('max_execution_time', 900);
+    
+                    $sheets = [];
+    
+                    # Nombre del archivo
+                    $fileName = 'formato_trd_' . Yii::$app->user->identity->id . '.xlsx';                
+    
+                    # Validación para que descargue todas las TRDs activas, 
+                    # de lo contrario descarga las dependencias seleccionadas
+                    if( $request['id'][0] == "0" ){
+    
+                        $modelGdTrd = GdTrd::find()
+                            ->where(['estadoGdTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+                            ->orderBy([
+                                'idGdTrdDependencia' => SORT_ASC,
+                                'idGdTrdSerie' => SORT_ASC,
+                                'idGdTrdSubserie' => SORT_ASC,
+                                'idGdTrd' => SORT_ASC
+                            ])
+                        ->all();
+                        
+                        foreach($modelGdTrd as $dataTrd){
+                            if(!in_array($dataTrd->idGdTrdDependencia, $request['id']))
+                                $request['id'][] = $dataTrd->idGdTrdDependencia; 
+                        }                   
+                    } 
+                    
+                    # Se itera los ids de la dependencia
+                    foreach ($request['id'] as $id) {     
+    
+                        # Construcción del excel
+                        $data = HelperLoads::generateDownloadTrd($id);
+    
+                        if ($data['status'] == 'OK') {
+                            $sheets[] = [
+                                'cells' => $data['cells'],
+                                'listSelect' => [],
+                                'mergeCells' => $data['mergeCells'],
+                                'titles' => [],
+                                'headers' => [],
+                                'borders' => $data['borders'],
+                                'wrappedCells' => $data['wrappedCells'],
+                                'boldCells' => $data['boldCells'],
+                                'centerCells' => $data['centerCells'],
+                                'sheetName' => $data['sheetName'],
+                            ];
+                            //return HelperEncryptAes::encrypt($response, true);
                         }
-
-                        // Variables para el log
-                        $idDependence = implode(", ", $idsDependence);
-                        $nameDepend = implode(', ', $namesDepend);
                     }
-
-                    /***    Log de Auditoria  ***/
-                    HelperLog::logAdd(
-                        false,
-                        Yii::$app->user->identity->id, //Id user
-                        Yii::$app->user->identity->username, //username
-                        Yii::$app->controller->route, //Modulo
-                        Yii::$app->params['eventosLogText']['DownloadFile'].' de TRD id: '.$idDependence. ' de la dependencia: '.$nameDepend, //texto para almacenar en el evento
-                        [], //DataOld
-                        [], //Data
-                        array() //No validar estos campos
-                    );
-                    /***    Fin log Auditoria   ***/
-
-                    $dataFile = base64_encode(file_get_contents($rutaDocumento));
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => 'Ok',
-                        'data' => $fileName,
-                        'status' => 200,
-                    ];
-                    $return = HelperEncryptAes::encrypt($response, true);
-
-                    // Anexando el archivo por fuera de la cadena encriptada para que no sea tan pesada la respuesta del servicio
-                    $return['datafile'] = $dataFile;
-
-                    return $return;
-
+    
+                    if (count($sheets) == 0) {
+                        $error = Yii::$app->params['errorCodes']['EMPTY_QUERY'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => Yii::t('app', 'trdDoesntExist'),
+                            'status' => $error['error_code']
+                        ];
+                    }
+    
+                    $generacion = HelperGenerateExcel::generarExcelSheet('trd_formats', $fileName, $sheets, true);
+    
+                    $rutaDocumento = $generacion['rutaDocumento'];
+    
+                    /* Enviar archivo en base 64 como respuesta de la petición **/
+                    if ($generacion['status'] && file_exists($rutaDocumento)) {
+    
+                        # Consulta para obtener el nombre de la dependencia descargada
+                        $modelDepend = GdTrdDependencias::findAll(['idGdTrdDependencia' => $request['id']]);
+    
+                        if(!is_null($modelDepend)){
+    
+                            $namesDepend = [];
+                            $nameDepend = '';
+                            $idsDependence = [];
+                            $idDependence = '';
+    
+                            foreach($modelDepend as $info){
+                                $namesDepend[] = $info['nombreGdTrdDependencia'];
+                                $idsDependence[] = $info->idGdTrdDependencia;
+                            }
+    
+                            // Variables para el log
+                            $idDependence = implode(", ", $idsDependence);
+                            $nameDepend = implode(', ', $namesDepend);
+                        }
+    
+                        /***    Log de Auditoria  ***/
+                        HelperLog::logAdd(
+                            false,
+                            Yii::$app->user->identity->id, //Id user
+                            Yii::$app->user->identity->username, //username
+                            Yii::$app->controller->route, //Modulo
+                            Yii::$app->params['eventosLogText']['DownloadFile'].' de TRD id: '.$idDependence. ' de la dependencia: '.$nameDepend, //texto para almacenar en el evento
+                            [], //DataOld
+                            [], //Data
+                            array() //No validar estos campos
+                        );
+                        /***    Fin log Auditoria   ***/
+    
+                        $dataFile = base64_encode(file_get_contents($rutaDocumento));
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => 'Ok',
+                            'data' => $fileName,
+                            'status' => 200,
+                        ];
+                        $return = HelperEncryptAes::encrypt($response, true);
+    
+                        // Anexando el archivo por fuera de la cadena encriptada para que no sea tan pesada la respuesta del servicio
+                        $return['datafile'] = $dataFile;
+    
+                        return $return;
+    
+                    } else {
+                        $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                        Yii::$app->response->statusCode = $error['code'];
+                        return [
+                            'message' => $error['message'],
+                            'data' => [Yii::t('app', 'fileDonotDownloaded')],
+                            'status' => $error['error_code']
+                        ];
+                    }
+                    
                 } else {
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => ['error' => Yii::t('app', 'fileDonotDownloaded')],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+                    Yii::$app->response->statusCode = $error['code'];
+                    return [
+                        'message' => $error['message'],
+                        'data' => [Yii::t('app', 'emptyJsonSend')],
+                        'status' => $error['error_code']
                     ];
-                    return HelperEncryptAes::encrypt($response, true);
                 }
-                
             } else {
-                Yii::$app->response->statusCode = 200;
-                $response = [
-                    'message' => Yii::t('app', 'errorValidacion'),
-                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
-                    'status' => Yii::$app->params['statusErrorValidacion'],
+                $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ACCESSDENIED'];
+                Yii::$app->response->statusCode = $error['code'];
+                return [
+                    'message' => $error['message'],
+                    'data' => [Yii::t('app', 'accessDenied')[0]],
+                    'status' => $error['error_code']
                 ];
-                return HelperEncryptAes::encrypt($response, true);
             }
-        } else {
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app', 'accessDenied')[0],
-                'data' => [],
-                'status' => Yii::$app->params['statusErrorAccessDenied'],
+        }catch (\Exception $e) {
+            Yii::error("Error en actionDownloadTrdFile: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
             ];
-            return HelperEncryptAes::encrypt($response, true);
         }
     }
 
@@ -1300,7 +1333,7 @@ class TrdController extends Controller
         if (file_exists($pathUploadFile)) {
 
             # Consulta del model de configuracion de la TRD que esta activa
-            $modelCgTrd = CgTrd::find()->where(['estadoCgTrd' => Yii::$app->params['statusTodoText']['Activo']])->one();
+            $modelCgTrd = CgTrd::find()->where(['estadoCgTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->one();
 
             if ($modelCgTrd == null) {
                 Yii::$app->response->statusCode = 200;
@@ -1314,7 +1347,7 @@ class TrdController extends Controller
 
             # Consulta el tipo de mascara escogida por el cliente para saber como empezar a
             # leer la información del archivo que se carga
-            $modelMascara = CgTrdMascaras::find()->where(['estadoCgTrdMascara' => Yii::$app->params['statusTodoText']['Activo']])
+            $modelMascara = CgTrdMascaras::find()->where(['estadoCgTrdMascara' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->andWhere(['idCgTrdMascara' => $modelCgTrd->idMascaraCgTrd])
                 ->one();
 
@@ -1503,7 +1536,7 @@ class TrdController extends Controller
                 }
 
             } else {
-                $nombreRegional = Yii::$app->params['regionalDefaul'];
+                $nombreRegional = ngConfigs::findOne(['name' => 'ConfigRegionDefecto'])->value;
             }
 
             # Fila y columna donde inicia los datos del formato
@@ -1513,7 +1546,7 @@ class TrdController extends Controller
 
             /** Se valida que la regional exista en la D.B */
             $modelRegional = CgRegionales::find()
-                ->where(['estadoCgRegional' => Yii::$app->params['statusTodoText']['Activo']])
+                ->where(['estadoCgRegional' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->andWhere(['nombreCgRegional' => $nombreRegional])
                 ->one();
 
@@ -1527,7 +1560,7 @@ class TrdController extends Controller
             /** Fin Se valida que la regional exista en la D.B */
 
             # Se consulta la longitud de la dependencia.
-            $modelLengthDependence = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => Yii::$app->params['statusTodoText']['Activo']]);
+            $modelLengthDependence = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
             
             $length = '';
             if(!is_null($modelLengthDependence)){
@@ -1539,14 +1572,14 @@ class TrdController extends Controller
 
                 //Primero se valida que la dependencia no exista en la D.B
                 $modelDependencia = GdTrdDependencias::find()
-                    ->where(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->where(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                     ->andWhere(['codigoGdTrdDependencia' => $dependencia])
                     ->one();
 
                 //Se realiza consulta del nombre de la dependencia Unidad Administrativa
                 //si existe el nombre se extrae el código y se guarda en la dependenciaPadre
                 $modelDependenciaPadre = GdTrdDependencias::find()
-                    ->where(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->where(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                     ->andWhere(['nombreGdTrdDependencia' => trim($nombreDependenciaPadre)])
                     ->orderBy(['idGdTrdDependencia' => SORT_DESC])
                     ->one();
@@ -1591,7 +1624,7 @@ class TrdController extends Controller
 
                             //Luego se verifica que el id de dependencia no exista en la D.B
                             $modelGdTrd = GdTrd::find()
-                                ->where(['estadoGdTrd' => Yii::$app->params['statusTodoText']['Activo']])
+                                ->where(['estadoGdTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                                 ->andWhere(['idGdTrdDependencia' => $gdTrdDepend->idGdTrdDependencia])
                                 ->one();
 
@@ -1990,7 +2023,7 @@ class TrdController extends Controller
 
                     //Luego se verifica que el id de dependencia no exista en la D.B
                     $modelGdTrd = GdTrd::find()
-                        ->where(['estadoGdTrd' => Yii::$app->params['statusTodoText']['Activo']])
+                        ->where(['estadoGdTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                         ->andWhere(['idGdTrdDependencia' => $modelDependencia->idGdTrdDependencia])
                         ->one();
                     
@@ -2614,7 +2647,7 @@ class TrdController extends Controller
                     }
 
                 } else {
-                    $nombreRegional = Yii::$app->params['regionalDefaul'];
+                    $nombreRegional = ngConfigs::findOne(['name' => 'ConfigRegionDefecto'])->value;
                 }
 
                 # Fila y columna donde inicia los datos del formato
@@ -2624,7 +2657,7 @@ class TrdController extends Controller
 
                 /** Se valida que la regional exista en la D.B */
                 $modelRegional = CgRegionales::find()
-                    ->where(['estadoCgRegional' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->where(['estadoCgRegional' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                     ->andWhere(['nombreCgRegional' => $nombreRegional])
                     ->one();
 
@@ -2638,7 +2671,7 @@ class TrdController extends Controller
                 /** Fin Se valida que la regional exista en la D.B */
 
                 # Se consulta la longitud de la dependencia.
-                $modelLengthDependence = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => Yii::$app->params['statusTodoText']['Activo']]);
+                $modelLengthDependence = CgNumeroRadicado::findOne(['estadoCgNumeroRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
                 $length = '';
                 if(!is_null($modelLengthDependence)){
@@ -2650,14 +2683,14 @@ class TrdController extends Controller
 
                     //Primero se valida que la dependencia no exista en la D.B
                     $modelDependencia = GdTrdDependencias::find()
-                        ->where(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']])
+                        ->where(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                         ->andWhere(['codigoGdTrdDependencia' => $dependencia])
                         ->one();
 
                     //Se realiza consulta del nombre de la dependencia Unidad Administrativa
                     //si existe el nombre se extrae el código y se guarda en la dependenciaPadre
                     $modelDependenciaPadre = GdTrdDependencias::find()
-                        ->where(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']])
+                        ->where(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                         ->andWhere(['nombreGdTrdDependencia' => trim($nombreDependenciaPadre)])
                         ->orderBy(['idGdTrdDependencia' => SORT_DESC])
                         ->one();
@@ -2695,7 +2728,7 @@ class TrdController extends Controller
 
                                 //Luego se verifica que el id de dependencia no exista en la D.B
                                 $modelGdTrd = GdTrd::find()
-                                    ->where(['estadoGdTrd' => Yii::$app->params['statusTodoText']['Activo']])
+                                    ->where(['estadoGdTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                                     ->andWhere(['idGdTrdDependencia' => $gdTrdDepend->idGdTrdDependencia])
                                     ->one();
 
@@ -2999,7 +3032,7 @@ class TrdController extends Controller
 
                         //Luego se verifica que el id de dependencia no exista en la D.B
                         $modelGdTrd = GdTrd::find()
-                            ->where(['estadoGdTrd' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->where(['estadoGdTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                             ->andWhere(['idGdTrdDependencia' => $modelDependencia->idGdTrdDependencia])
                             ->one();
 
@@ -3401,7 +3434,8 @@ class TrdController extends Controller
 
                 $gdTrdSerie = new GdTrdSeries();
                 $gdTrdSerie->codigoGdTrdSerie = trim($codigoSerie);
-                $gdTrdSerie->nombreGdTrdSerie = utf8_encode(trim($nombreSerie));
+                // $gdTrdSerie->nombreGdTrdSerie = utf8_encode(trim($nombreSerie));
+                $gdTrdSerie->nombreGdTrdSerie = trim($nombreSerie);
                 $datosBloque['serie'] = $gdTrdSerie;
                 
                 $idSerie = $datosBloque['serie']->idGdTrdSerie;
@@ -3503,7 +3537,8 @@ class TrdController extends Controller
               
                 $gdTrdSubserie = new GdTrdSubseries;
                 $gdTrdSubserie->codigoGdTrdSubserie = $codigoSubserie;
-                $gdTrdSubserie->nombreGdTrdSubserie = utf8_encode(trim($nombreGdTrdSubserie));
+                // $gdTrdSubserie->nombreGdTrdSubserie = utf8_encode(trim($nombreGdTrdSubserie));
+                $gdTrdSubserie->nombreGdTrdSubserie = trim($nombreGdTrdSubserie);
                 $gdTrdSubserie->tiempoGestionGdTrdSubserie = $columnAg;
                 $gdTrdSubserie->tiempoCentralGdTrdSubserie = $columnAc;
                 $gdTrdSubserie->pSoporteGdTrdSubserie = $columnSoportePapel;
@@ -3513,7 +3548,8 @@ class TrdController extends Controller
                 $gdTrdSubserie->eDisposicionFinalGdTrdSubserie = $columnEliminacion;
                 $gdTrdSubserie->sDisposicionFinalGdTrdSubserie = $columnSeleccion;
                 $gdTrdSubserie->mDisposicionFinalGdTrdSubserie = $columnMagnetico;
-                $gdTrdSubserie->procedimientoGdTrdSubserie = utf8_encode($procedimientoGdTrdSubserie);
+                // $gdTrdSubserie->procedimientoGdTrdSubserie = utf8_encode($procedimientoGdTrdSubserie);
+                $gdTrdSubserie->procedimientoGdTrdSubserie = trim($procedimientoGdTrdSubserie);
                 $gdTrdSubserie->normaGdTrdSubserie = $columnNorma;
                 $gdTrdSubserie->idGdTrdSerie = $idSerie;
                 $datosBloque['subserie'] = $gdTrdSubserie;
@@ -3556,7 +3592,8 @@ class TrdController extends Controller
         if (!$tipoDoc) {
 
             $tiposDocumental = new GdTrdTiposDocumentales;
-            $tiposDocumental->nombreTipoDocumental = utf8_encode(trim($nombreTipoDoc));
+            // $tiposDocumental->nombreTipoDocumental = utf8_encode(trim($nombreTipoDoc));
+            $tiposDocumental->nombreTipoDocumental = trim($nombreTipoDoc);
             $tiposDocumental->diasTramiteTipoDocumental = $tipoDocumentalDias;
             $datosBloque['tiposDocumental'] = $tiposDocumental;
 
@@ -4849,7 +4886,7 @@ class TrdController extends Controller
                 $gdTrdSubserie->eDisposicionFinalGdTrdSubserie = $row[$this->numberByLetter($modelCgTrd->columnECgTrd)];
                 $gdTrdSubserie->sDisposicionFinalGdTrdSubserie = $row[$this->numberByLetter($modelCgTrd->columnSCgTrd)];
                 $gdTrdSubserie->mDisposicionFinalGdTrdSubserie = $row[$this->numberByLetter($modelCgTrd->columnMCgTrd)];
-                $gdTrdSubserie->procedimientoGdTrdSubserie = ucfirst(strtolower($process));
+                $gdTrdSubserie->procedimientoGdTrdSubserie = trim(ucfirst(strtolower($process)));
 
                 $datosBloque['subserie'] = $gdTrdSubserie;
 
@@ -5278,13 +5315,13 @@ class TrdController extends Controller
 
         # Se valida si ya existe el código de serie y esta activa.
         $modelSeries = GdTrdSeries::find()
-            ->where(['estadoGdTrdSerie' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoGdTrdSerie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->andWhere(['codigoGdTrdSerie' => $numSerie])
             ->one();
 
         # Se valida si ya existe el nombre de serie y esta activa.
         $modelSeriesNombre = GdTrdSeries::find()
-            ->where(['estadoGdTrdSerie' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoGdTrdSerie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->andWhere(['nombreGdTrdSerie' => $nombreSerie])
             ->one();    
 
@@ -5307,7 +5344,7 @@ class TrdController extends Controller
 
         # Se valida si ya existe el código de serie y esta activa.
         $modelSeries = GdTrdSeries::find()
-            ->where(['estadoGdTrdSerie' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoGdTrdSerie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->andWhere(['codigoGdTrdSerie' => $numSerie])
             ->one();
 
@@ -5326,7 +5363,7 @@ class TrdController extends Controller
 
         # Se valida si ya existe el código de serie y esta activa.
         $modelSeries = GdTrdSeries::find()
-            ->where(['estadoGdTrdSerie' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoGdTrdSerie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->andWhere(['nombreGdTrdSerie' => $nombreSerie])
             ->one();
 
@@ -5349,7 +5386,7 @@ class TrdController extends Controller
         # Se valida si ya existe el código de subserie y el nombre, ya que si el nombre
         # existe y esta activo quiere decir que se esta haciendo una nueva versión
         $modelSubseries = GdTrdSubseries::find()
-            ->where(['estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->andWhere(['codigoGdTrdSubserie' => $numSubserie])
             ->andWhere(['idGdTrdSerie' => $idGdTrdSeries])
             ->one();
@@ -5371,7 +5408,7 @@ class TrdController extends Controller
         $nombreSubserie = ucfirst(strtolower($nombreSubserie));
 
         $modelSeries = GdTrdSeries::find()
-            ->where(['codigoGdTrdSerie' => $idGdTrdSeries, 'estadoGdTrdSerie' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['codigoGdTrdSerie' => $idGdTrdSeries, 'estadoGdTrdSerie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->one();
 
         if (!is_null($modelSeries)) {$idSerie = $modelSeries->idGdTrdSerie;} else { $idSerie = 0;}
@@ -5379,7 +5416,7 @@ class TrdController extends Controller
         # Se valida si ya existe el código de subserie y el nombre, ya que si el nombre
         # existe y esta activo quiere decir que se esta haciendo una nueva versión
         $modelSubseries = GdTrdSubseries::find()
-            ->where(['estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->andWhere(['codigoGdTrdSubserie' => $numSubserie])
             ->andWhere(['idGdTrdSerie' => $idSerie])
             ->one();
@@ -5401,7 +5438,7 @@ class TrdController extends Controller
         $nombreSubserie = ucfirst(strtolower($nombreSubserie));
 
         $modelSeries = GdTrdSeries::find()
-            ->where(['nombreGdTrdSerie' => $nombreSubserie, 'estadoGdTrdSerie' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['nombreGdTrdSerie' => $nombreSubserie, 'estadoGdTrdSerie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->one();
 
         if ($modelSeries) {$idSerie = $modelSeries->idGdTrdSerie;} else { $idSerie = 0;}
@@ -5409,7 +5446,7 @@ class TrdController extends Controller
         # Se valida si ya existe el código de subserie y el nombre, ya que si el nombre
         # existe y esta activo quiere decir que se esta haciendo una nueva versión
         $modelSubseries = GdTrdSubseries::find()
-            ->where(['estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->andWhere(['codigoGdTrdSubserie' => $numSubserie])
             ->andWhere(['idGdTrdSerie' => $idSerie])
             ->one();
@@ -5428,7 +5465,7 @@ class TrdController extends Controller
 
         # Se valida si ya existe el nombre de tipo documental
         $modelTipoDoc = GdTrdTiposDocumentales::find()
-            ->where(['estadoTipoDocumental' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoTipoDocumental' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->andWhere(['nombreTipoDocumental' => $nombreTipoDoc])
             ->one();
 

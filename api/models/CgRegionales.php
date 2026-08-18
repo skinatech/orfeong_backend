@@ -54,7 +54,7 @@ class CgRegionales extends \yii\db\ActiveRecord
             [['creacionCgRegional'], 'safe'],
             [['nombreCgRegional'], 'string', 'max' => 80],
             [['nombreCgRegional','siglaCgRegional'], 'unique'],
-            [['idNivelGeografico3'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico3::className(), 'targetAttribute' => ['idNivelGeografico3' => 'nivelGeografico3']],
+            [['idNivelGeografico3'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico3::class, 'targetAttribute' => ['idNivelGeografico3' => 'nivelGeografico3']],
         ];
     }
 
@@ -78,7 +78,7 @@ class CgRegionales extends \yii\db\ActiveRecord
      */
     public function getNivelGeografico3()
     {
-        return $this->hasOne(NivelGeografico3::className(), ['nivelGeografico3' => 'idNivelGeografico3']);
+        return $this->hasOne(NivelGeografico3::class, ['nivelGeografico3' => 'idNivelGeografico3']);
     }
 
     /**
@@ -86,6 +86,6 @@ class CgRegionales extends \yii\db\ActiveRecord
      */
     public function getGdTrdDependencias()
     {
-        return $this->hasMany(GdTrdDependencias::className(), ['idCgRegional' => 'idCgRegional']);
+        return $this->hasMany(GdTrdDependencias::class, ['idCgRegional' => 'idCgRegional']);
     }
 }

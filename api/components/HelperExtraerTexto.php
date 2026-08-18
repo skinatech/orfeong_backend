@@ -25,30 +25,37 @@ class HelperExtraerTexto
 {
 
     private $filename;
-    private $pathinfo;
+    private $basename;
+    private $extension;
     private $routetmp;
     private $deleteTmp;
 
-    public function __construct($file) 
-	{
+    public function __construct($filePath, $extension = null)
+    {
 
         # Aumento de memoria para procesar la escritura del archivos
         ini_set('memory_limit', '3073741824');
-        ini_set('max_execution_time', 900);  
-        
-        $this->filename = $file;
-        $this->routetmp = Yii::getAlias('@webroot') . "/tmp_docs". "/";
-        # por si se sube un documento desde la pagina publica encuentre la ruta.
-        $this->routetmp = str_replace('frontend/','api/', $this->routetmp);
-        $this->pathinfo = pathinfo($file);
+        ini_set('max_execution_time', 900);
 
+        $this->filename = $filePath;
+        $this->routetmp = Yii::getAlias('@webroot') . "/tmp_docs" . "/";
+        # por si se sube un documento desde la pagina publica encuentre la ruta.
+        $this->routetmp = str_replace('frontend/', 'api/', $this->routetmp);
+
+        $pathinfo = pathinfo($filePath);
+        $this->basename = $pathinfo['filename'];
+
+        if (!$extension && isset($pathinfo['extension'])) {
+            $this->extension = $pathinfo['extension'];
+        } else {
+            $this->extension = $extension;
+        }
     }
 
     /**
      *  Valida si la plantilal existe - la convierte a texto y agrega estructura segun el esquema del documento
-     *  @param array $pathinfo
      */
-    public function convertToText() 
+    public function convertToText()
     {
 
         if(isset($this->filename) && !file_exists($this->filename)) {
@@ -59,7 +66,7 @@ class HelperExtraerTexto
             ];
         }
 
-        $file_ext = strtolower($this->pathinfo['extension']);
+        $file_ext = strtolower($this->extension);
 
         switch($file_ext){
 
@@ -129,7 +136,7 @@ class HelperExtraerTexto
      */
     public function read_ext($ext = false)
     {
-        $filename = $this->pathinfo['filename'];
+        $filename = $this->basename;
 
         if(file_exists($this->routetmp.$filename.$ext)) {
             $text = utf8_encode(file_get_contents("{$this->routetmp}{$filename}{$ext}")); 
@@ -179,17 +186,17 @@ class HelperExtraerTexto
 
         $linea = 0; $text = '';
         //Abrimos nuestro archivo
-        $file = $this->routetmp.$this->pathinfo['filename'].$ext;
+        $file = $this->routetmp . $this->basename . $ext;
 
         if(file_exists($file)) {
 
             $archivo = fopen($file, "r"); 
 
-            while (($datos = fgetcsv($archivo, ",")) !== FALSE) {
+            while (($datos = fgetcsv($archivo, 1000, ",")) !== FALSE) {
                 $numero = count($datos);
                 $linea++;
-                for ($c=0; $c < $numero; $c++) {
-                    $text = $text . $datos[$c] . "<br/>";
+                for ($c = 0; $c < $numero; $c++) {
+                    $text .= $datos[$c] . "<br/>";
                 }
             }
 
@@ -259,7 +266,7 @@ class HelperExtraerTexto
         $cadenaSalida = '';
 
         for($i=0; $i<strlen($cadena); $i++){
-            if (in_array($cadena¨[$i], $permitidos)) {
+            if (in_array($cadena[$i], $permitidos)) {
                 $cadenaSalida .= $cadena[$i];
             } else {
                 $cadenaSalida .= ' ';

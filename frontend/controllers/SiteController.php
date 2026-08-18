@@ -18,6 +18,8 @@
 
 namespace frontend\controllers;
 
+use api\components\correo\HelperCorreo;
+use api\components\HelperBodega;
 use api\components\HelperLog;
 use api\components\HelperQueryDb;
 use common\models\User;
@@ -40,8 +42,9 @@ use api\models\UserDetalles;
 use api\models\UserPqrs;
 use api\models\CgGeneral;
 use api\models\CgFormulariosPqrsDetalle;
+use api\models\CgEstados;
+
 use api\modules\version1\controllers\configuracionApp\ConfiguracionGeneralController;
-use api\modules\version1\controllers\correo\CorreoController;
 use frontend\models\ResendVerificationEmailForm;
 use frontend\models\VerifyEmailForm;
 use Yii;
@@ -60,7 +63,7 @@ use api\models\CgEncuestas;
 use api\models\CgEncuestaPreguntas;
 use api\models\ClienteEncuestas;
 use api\models\EncuestaCalificaciones;
-
+use api\models\CgEncuestaCalificacion;
 use api\models\CgClasificacionPqrs;
 use api\models\CgGeneroPqrs;
 use api\models\CgRangoEdadPqrs;
@@ -72,6 +75,14 @@ use api\models\CgEstratoPqrs;
 use api\models\CgGrupoInteresPqrs;
 use api\models\CgGrupoSisbenPqrs;
 use api\models\CgEscolaridadPqrs;
+
+use api\models\CgTipoDesplazamientoPqrs;
+use api\models\ClientesEtnias;
+use api\models\CgTipoDiscapacidadPqrs;
+use api\models\ClientesGrupoCaracterizacion;
+use api\models\ClientesDiscapacidad;
+
+use api\models\ngConfigs;
 
 use frontend\controllers\RegistroPqrsController;
 use frontend\models\RadiRadicadosForm;
@@ -99,7 +110,7 @@ class SiteController extends Controller
     {
         return [
             'access' => [
-                'class' => AccessControl::className(),
+                'class' => AccessControl::class,
                 'only' => ['logout', 'signup'],
                 'rules' => [
                     [
@@ -115,7 +126,7 @@ class SiteController extends Controller
                 ],
             ],
             'verbs' => [
-                'class' => VerbFilter::className(),
+                'class' => VerbFilter::class,
                 'actions' => [
                     'logout' => ['GET'],
                     'request-password' => ['POST']
@@ -148,7 +159,7 @@ class SiteController extends Controller
     public function actionIndex()
     {
         // Consulta la configuración general del sistema para tomar los terminos y condiciones configurados para que se muestren el frontend
-        $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  Yii::$app->params['statusTodoText']['Activo']]);
+        $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
         # Filtro de búsqueda
         $request = Yii::$app->request;
@@ -290,9 +301,13 @@ class SiteController extends Controller
                 'nombreArchivo' => $nombreArchivo,
             ];
         }
-        
+
+        $config = ngConfigs::findOne(['name' => 'ConfigNombreCliente']);
+        $configNombreCliente = (string) $config->value; // Casteo explícito a string
+
         return $this->render('index', [
-            'model' => $documentos
+            'model' => $documentos,
+            'configNombreCliente' => $configNombreCliente
         ]);
 
     }
@@ -308,13 +323,14 @@ class SiteController extends Controller
             return $this->goHome();
         }
 
-        $model = new LoginForm();
+        $models = new LoginForm();
+        $model = new RadiRadicados();
         $request = Yii::$app->request->post();
-
+        
         if (isset($request) && !empty($request)) {
-
-            # Validar usuario externo
-            $user = User::find()->where(['username' => $request['LoginForm']['username']])->one();
+            $modeRadicado = RadiRadicados::findOne(['numeroRadiRadicado' => $request['RadiRadicados']['numeroRadiRadicado']]);
+            $modelClientes = Clientes::findOne(['idCliente' => $modeRadicado->radiRemitentes->idRadiPersona]);
+            $user = User::find()->where(['username' => $modelClientes->numeroDocumentoCliente])->one();
 
             if (isset($user)) {
                 if ($user['idUserTipo'] != Yii::$app->params['tipoUsuario']['Externo']) {
@@ -324,15 +340,16 @@ class SiteController extends Controller
                     ]);
                 }
 
-                $request['LoginForm']['password'] = $request['LoginForm']['username'];
+                $models->password = $modelClientes->numeroDocumentoCliente;
+                $models->username = $user->username;
             }
         }
 
-        if ($model->load($request) && $model->login()) {
-            return $this->redirect(['ingreso-automatico', 'opcion' => '2']);
+        if ($model->load($request) && $models->login()) {
+            return $this->redirect(['ingreso-automatico', 'opcion' => '3', 'numeroRadiRadicado' => $modeRadicado->numeroRadiRadicado]);
             //return $this->goBack();
         } else {
-            $model->password = '';
+            $model->numeroRadiRadicado = '';
 
             return $this->render('login', [
                 'model' => $model,
@@ -359,7 +376,7 @@ class SiteController extends Controller
             //Yii::$app->session->setFlash('success', 'Ahora Puedes Registrar y Consultar PQR.');
             // return $this->goBack();
 
-            return $this->redirect(['ingreso-automatico', 'opcion' => '1']);
+            return $this->redirect(['ingreso-automatico', 'opcion' => '1', 'numeroRadiRadicado' => 0]);
         }
 
         return $this->goHome();
@@ -384,7 +401,7 @@ class SiteController extends Controller
             Yii::$app->session->setFlash('success', 'Ahora Puedes Registrar y Consultar PQR.');
             // return $this->goBack();
 
-            return $this->redirect(['ingreso-automatico', 'opcion' => '2']);
+            return $this->redirect(['ingreso-automatico', 'opcion' => '2', 'numeroRadiRadicado' => 0]);
         }
 
         return $this->goHome();
@@ -451,36 +468,42 @@ class SiteController extends Controller
             $modelCgGeneral = [];
 
             // Consulta la configuración general del sistema para tomar los terminos y condiciones configurados para que se muestren el frontend
-            $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  Yii::$app->params['statusTodoText']['Activo']]);
-
-            
+            $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  CgEstados::getCodigoEstado('statusTodoText', 'activo')]);            
 
             if (isset($request['actualizar']) && $request['actualizar'] == "true") {               
-
                 $this->actionUpdateCliente($request);
             } else {
 
                 foreach ($request as $key => $value) {
-
-                    $model_user = new User;
                     $model_userPqrs = new UserPqrs;
-                    $model_user->attributes = $request['UserPqrs'];
+                    $model_userPqrs->username = (string)$request['UserPqrs']['numeroDocumentoCliente'];
+                    $model_userPqrs->password = (string)$request['UserPqrs']['numeroDocumentoCliente'];
                     $model_userPqrs->attributes = $request['UserPqrs'];
+
+                    if (!$model_userPqrs->validate()) {
+                        $model_errores[] = $model_userPqrs->getErrors();
+                        break;
+                    }
 
                     $transaction = Yii::$app->db->beginTransaction();
 
                     # Datos para la tabla clientes
                     $model_clientes = new Clientes;
                     $model_clientes->attributes = $request['UserPqrs'];
+
                     // Si es persona juridica solo se guarda el nombre y en el detalle se guarda el representante
                     if ($model_clientes->idTipoPersona == Yii::$app->params['tipoPersonaText']['personaJuridica']) {
                         $model_clientes->nombreCliente = $model_clientes->nombreCliente;
-                    } else {
-                        $model_clientes->nombreCliente = $request['UserPqrs']['primerNombre'] .' '. $request['UserPqrs']['segundoNombre'] .' '. $request['UserPqrs']['primerApellido'] .' '. $request['UserPqrs']['segundoApellido'];
+                        $model_clientes->primerApellidoCliente = '--';
+                    } else {                        
+                        $model_clientes->nombreCliente = $request['UserPqrs']['primerNombre'];
+                        $model_clientes->segundoNombreCliente = $request['UserPqrs']['segundoNombre'];
+                        $model_clientes->primerApellidoCliente = $request['UserPqrs']['primerApellido'];
+                        $model_clientes->segundoApellidoCliente = $request['UserPqrs']['segundoApellido'];
                     }
                     $model_clientes->correoElectronicoCliente = $request['UserPqrs']['email'];
                     $model_clientes->direccionCliente = $request['UserPqrs']['dirCam1'] . ' ' . $request['UserPqrs']['dirCam2'] . ' ' . $request['UserPqrs']['dirCam3'] . ' ' . $request['UserPqrs']['dirCam4'] . ' ' . $request['UserPqrs']['dirCam5'] . ' ' . $request['UserPqrs']['dirCam6'];
-
+                    $model_clientes->telefonoCliente = $request['UserPqrs']['telefonoCliente'];
                     if (!$model_clientes->save()) {
                         $transaction->rollBack();
                         $model_errores[] = $model_clientes->getErrors();
@@ -488,44 +511,23 @@ class SiteController extends Controller
                     }
 
                     # Datos para la tabla user
-                    $model_user->username = (string) $model_clientes->numeroDocumentoCliente;
+                    $request['UserPqrs']['username'] = (string) $model_clientes->numeroDocumentoCliente;
                     $request['UserPqrs']['password'] = (string) $model_clientes->numeroDocumentoCliente;
 
-                    $roles = Roles::find()->where([Yii::$app->params['like'], 'nombreRol', Yii::$app->params['RolUserPqrs']])->one();
-
-                    if (!isset($roles)) {
+                    $model_user_response = self::createUser($request);
+                    if (!$model_user_response['status']) {
                         $transaction->rollBack();
-                        Yii::$app->session->setFlash('error', 'No hemos encontrado un rol válido para tu usuario');
+                        $model_errores[] = $model_user_response['errors'];
                         break;
                     }
 
-                    # Configuración general del id dependencia pqrs
-                    $configGeneral = ConfiguracionGeneralController::generalConfiguration();
+                    $model_user = $model_user_response['model'];
+                    $genero = $request['UserPqrs']['genero'] ?? null;
 
-                    # Si la configuración esta activa devuelve el campo solicitado, sino emite un error
-                    if ($configGeneral['status']) {
-                        $idDependenciaUserPqrs = $configGeneral['data']['idDependenciaPqrsCgGeneral'];
-                    } else {
-                        $transaction->rollBack();
-                        Yii::$app->session->setFlash('error', $configGeneral['message']);
-                        break;
-                    }
-
-                    $model_user->idRol = $roles['idRol'];
-                    $model_user->idGdTrdDependencia = $idDependenciaUserPqrs;
-                    $model_user->idUserTipo = Yii::$app->params['tipoUsuario']['Externo'];
-                    $model_user->setPassword($request['UserPqrs']['password']);
-                    $model_user->generateAuthKey();
-                    $model_user->accessToken = $model_user->generateAccessToken();
-                    $model_user->intentos = Yii::$app->params['maxIntentosLogueo'];
-                    $model_user->fechaVenceToken = date("Y-m-d", strtotime(date("Y-m-d") . "+ " . Yii::$app->params['TimeExpireToken'] . " days"));
-                    $model_user->ldap = false;
-                    $model_user->status = Yii::$app->params['statusTodoText']['Activo'];
-
-                    if (!$model_user->save()) {
-                        $transaction->rollBack();
-                        $model_errores[] = $model_user->getErrors();
-                        break;
+                    if(empty($genero) || $genero != 3){
+                        $otherGenero = null;
+                    } else{
+                        $otherGenero = $request['UserPqrs']['otherGenero'] ?? null;
                     }
 
                     # Datos para la tabla clientesCiudadanosDetalles
@@ -536,30 +538,70 @@ class SiteController extends Controller
                     $model_clientes_detalles->barrioClientesCiudadanoDetalle = $request['UserPqrs']['barrioClientesCiudadanoDetalle'];
                     $model_clientes_detalles->telefonoFijoClienteCiudadanoDetalle = $request['ClientesCiudadanosDetalles']['telefonoFijoClienteCiudadanoDetalle'];
 
-                    # Datos de PQRS caracterización de usuarios
-                    $model_clientes_detalles->generoClienteCiudadanoDetalle	 = $request['UserPqrs']['genero'];
-                    $model_clientes_detalles->rangoEdadClienteCiudadanoDetalle	 = $request['UserPqrs']['rangoEdad'];
-                    $model_clientes_detalles->vulnerabilidadClienteCiudadanoDetalle	 = $request['UserPqrs']['vulnerabilidad'];
-                    $model_clientes_detalles->etniaClienteCiudadanoDetalle	 = $request['UserPqrs']['etnia'];
-                    $model_clientes_detalles->actEcomicaClienteCiudadanoDetalle = $request['UserPqrs']['actividadEconomica'];
-                    $model_clientes_detalles->condDiscapacidadClienteCiudadanoDetalle = $request['UserPqrs']['condicionDiscapacidad'];
-                    $model_clientes_detalles->estratoClienteCiudadanoDetalle = $request['UserPqrs']['estrato'];
-                    $model_clientes_detalles->grupoInteresClienteCiudadanoDetalle = $request['UserPqrs']['grupoInteres'];
-                    $model_clientes_detalles->grupoSisbenClienteCiudadanoDetalle = $request['UserPqrs']['grupoSisben'];
-                    $model_clientes_detalles->escolaridadClienteCiudadanoDetalle = $request['UserPqrs']['escolaridad'];
+                    // Si es persona natural solo se guarda el nombre y en el detalle se guarda el representante
+                    if ($model_clientes->idTipoPersona == Yii::$app->params['tipoPersonaText']['personaNatural']) {
+                        
+                        # Datos de PQRS caracterización de usuarios
+                        $model_clientes_detalles->generoClienteCiudadanoDetalle	 = $request['UserPqrs']['genero'] ?? null;
+                        $model_clientes_detalles->otherGenClienteCiudadanoDetalle = $otherGenero ?? null;
+                        $model_clientes_detalles->rangoEdadClienteCiudadanoDetalle	 = $request['UserPqrs']['rangoEdad'] ?? null;
+                        $model_clientes_detalles->actEcomicaClienteCiudadanoDetalle = $request['UserPqrs']['actividadEconomica'] ?? null;
 
-                    // Se guarda el apellido o el representante legal, pero solo se utiliza para mostrar info en PQRS
-                    $model_clientes_detalles->representanteCliente = $model_userPqrs->apellidoCliente;
+                        $model_clientes_detalles->etniaClienteCiudadanoDetalle	 = $request['UserPqrs']['etnia'][0] ?? null;
+                        $model_clientes_detalles->condDiscapacidadClienteCiudadanoDetalle = $request['UserPqrs']['condicionDiscapacidad'][0] ?? null;
+                        $model_clientes_detalles->estratoClienteCiudadanoDetalle = $request['UserPqrs']['estrato'] ?? null;
+                        $model_clientes_detalles->grupoInteresClienteCiudadanoDetalle = null;
+                        $model_clientes_detalles->grupoSisbenClienteCiudadanoDetalle = $request['UserPqrs']['grupoSisben'] ?? null;
+                        $model_clientes_detalles->escolaridadClienteCiudadanoDetalle = $request['UserPqrs']['escolaridad'] ?? null;
+                        $model_clientes_detalles->tipeOrigenClienteCiudadanoDetalle = null;
+                    }
+                    else{
+                        $model_clientes_detalles->representanteCliente = $model_clientes->primerApellidoCliente;
+                    }
 
                     if (!$model_clientes_detalles->save()) {
                         $transaction->rollBack();
-                        $model_errores[] = $model_clientes->getErrors();
+                        $model_errores[] = $model_clientes_detalles->getErrors();
                         break;
                     }
 
                     # Mensaje cuando se ha creado un nuevo ciudadano
                     if ($model_user->save() && $model_clientes_detalles->save() && $model_clientes->save()) {
                         Yii::$app->session->setFlash('success', 'Gracias por registrarse en nuestra plataforma, ahora podrá registrar su PQRSD (Petición, Queja, Reclamo, Sugerencia, Denuncia).');
+                    }
+
+                    // Si es persona natural solo se guarda el nombre y en el detalle se guarda el representante
+                    if ($model_clientes->idTipoPersona == Yii::$app->params['tipoPersonaText']['personaNatural']) {
+                        
+                        #etnias del usuario seleccionado
+                        if(!empty($request['UserPqrs']['etnia']) && is_array($request['UserPqrs']['etnia'])){
+                            foreach ($request['UserPqrs']['etnia'] as $etnia) {
+                                $modelEtnias = new ClientesEtnias;
+                                $modelEtnias->idCliente = $model_clientes->idCliente;
+                                $modelEtnias->tipoclientesEtnias = $etnia;
+                                $modelEtnias->save();
+                            }
+                        }
+
+                        #etnias del usuario seleccionado
+                         if(!empty($request['UserPqrs']['condicionDiscapacidad']) && is_array($request['UserPqrs']['condicionDiscapacidad'])){
+                            foreach ($request['UserPqrs']['condicionDiscapacidad'] as $grupo) {
+                                $modelGrupo = new ClientesGrupoCaracterizacion;
+                                $modelGrupo->idCliente = $model_clientes->idCliente;
+                                $modelGrupo->tipoclientesGrupoCaracterizacion = $grupo;
+                                $modelGrupo->save();
+                            }
+                        }
+
+                        if (isset($request['UserPqrs']['otherDiscapacidad']) && $request['UserPqrs']['otherDiscapacidad'] != '') {
+                            #etnias del usuario seleccionado
+                            foreach ($request['UserPqrs']['otherDiscapacidad'] as $Dispacapacidad) {
+                                $modelDispacapacidad = new ClientesDiscapacidad;
+                                $modelDispacapacidad->idCliente = $model_clientes->idCliente;
+                                $modelDispacapacidad->tipoclientesDiscapacidad = $Dispacapacidad;
+                                $modelDispacapacidad->save();
+                            }
+                        }
                     }
 
                     /***   Log de Auditoria  ***/
@@ -603,7 +645,7 @@ class SiteController extends Controller
                         'user' => $model_user->username
                     ]);
 
-                    //$envioCorreo = CorreoController::registroPqrs($model_user->email, $headMailText, $textBody);
+                    // $envioCorreo = CorreoController::registroPqrs($model_user->email, $headMailText, $textBody);
 
                     $login_auto = [
                         "LoginForm" => [
@@ -618,7 +660,7 @@ class SiteController extends Controller
                     $model_login->scenario = 'loginAutomatico';
 
                     if ($model_login->load($login_auto) && $model_login->login()) {
-                        return $this->redirect(['ingreso-automatico', 'opcion' => '1']);
+                        return $this->redirect(['ingreso-automatico', 'opcion' => '1', 'numeroRadiRadicado' => 0]);
                     }
                     // return $this->goHome();
                 }
@@ -643,12 +685,15 @@ class SiteController extends Controller
         $list_vulnerabilidad = ArrayHelper::map(CgVulnerabilidadPqrs::find()->all(), 'idCgVulnerabilidadPqrs', 'nombreCgVulnerabilidadPqrs');
         $list_etnia = ArrayHelper::map(CgGrupoEtnicoPqrs::find()->all(), 'idCgGrupoEtnicoPqrs', 'nombreCgGrupoEtnicoPqrs');
         $list_actividad_economica = ArrayHelper::map(cgActividadEconomicaPqrs::find()->all(), 'idCgActividadEconomicaPqrs', 'nombreCgActividadEconomicaPqrs');
-        $list_condicion_discapacidad = ArrayHelper::map(CgCondicionDiscapacidadPqrs::find()->all(), 'idCgCondicionDiscapacidadPqrs', 'nombreCgCondicionDiscapacidadPqrs');
+        $list_condicion_discapacidad = ArrayHelper::map(CgCondicionDiscapacidadPqrs::find()->where(['estadoCgCondicionDiscapacidadPqrs' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all(), 'idCgCondicionDiscapacidadPqrs', 'nombreCgCondicionDiscapacidadPqrs');
         $list_estrato = ArrayHelper::map(CgEstratoPqrs::find()->all(), 'idCgEstratoPqrs', 'nombreCgEstratoPqrs');
         $list_grupo_interes = ArrayHelper::map(CgGrupoInteresPqrs::find()->all(), 'idCgGrupoInteresPqrs', 'nombreCgGrupoInteresPqrs');
-        $list_grupo_sisben = ArrayHelper::map(CgGrupoSisbenPqrs::find()->where(['estadoCgGrupoSisbenPqrs' => Yii::$app->params['statusTodoText']['Activo']])->all(), 'idCgGrupoSisbenPqrs', 'nombreCgGrupoSisbenPqrs');
+        $list_grupo_sisben = ArrayHelper::map(CgGrupoSisbenPqrs::find()->where(['estadoCgGrupoSisbenPqrs' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all(), 'idCgGrupoSisbenPqrs', 'nombreCgGrupoSisbenPqrs');
         $list_escolaridad = ArrayHelper::map(CgEscolaridadPqrs::find()->all(), 'idCgEscolaridadPqrs', 'nombreCgEscolaridadPqrs');
         $list_clasificacion = ArrayHelper::map(CgClasificacionPqrs::find()->all(), 'idCgClasificacionPqrs', 'nombreCgClasificacionPqrs');
+        // $list_type_origen = ArrayHelper::map(CgTipoOrigenPqrs::find()->all(), 'idcgTipoOrigenPqrs', 'nombrecgTipoOrigenPqrs');
+        $list_tipos_conflicto = ArrayHelper::map(CgTipoDesplazamientoPqrs::find()->all(), 'idcgTipoDesplazamientoPqrs', 'nombrecgTipoDesplazamientoPqrs');
+        $list_other_discapacidad = ArrayHelper::map(CgTipoDiscapacidadPqrs::find()->all(), 'idcgTipoDiscapacidadPqrs', 'nombrecgTipoDiscapacidadPqrs');
 
         $nivelGeografico1 = NivelGeografico1::find();
         $nivelGeografico1 = HelperQueryDb::getQuery('innerJoin', $nivelGeografico1, 'nivelGeografico2', ['nivelGeografico2' => 'idNivelGeografico1', 'nivelGeografico1' => 'nivelGeografico1']);
@@ -656,15 +701,9 @@ class SiteController extends Controller
 
         $list_paises = ArrayHelper::map($nivelGeografico1, 'nivelGeografico1', 'nomNivelGeografico1');
         $list_departamentos = [];
-        $list_departamentos =  ArrayHelper::map(NivelGeografico2::find()->where(['nivelGeografico2.idNivelGeografico1' => 1])->all(), 'nivelGeografico2', 'nomNivelGeografico2');
-        // $nivelGeografico3 = NivelGeografico3::find();
-        // $nivelGeografico3 = HelperQueryDb::getQuery('innerJoin', $nivelGeografico3, 'nivelGeografico2', ['nivelGeografico2' => 'nivelGeografico2', 'nivelGeografico3' => 'idNivelGeografico2']);
-        // $nivelGeografico3 = HelperQueryDb::getQuery('innerJoin', $nivelGeografico3, 'nivelGeografico1', ['nivelGeografico1' => 'nivelGeografico1', 'nivelGeografico2' => 'idNivelGeografico1']);
-        // $nivelGeografico3 = $nivelGeografico3
-        //     ->all();
-        // $list_ciudades = ArrayHelper::map($nivelGeografico3, 'nivelGeografico3', 'nomNivelGeografico3');
         $list_ciudades = [];
-        
+
+        $list_tipos_desplazamiento = [1 => 'Sí', 0 => 'No'];
 
         return $this->render('signup', [
             'list_tipos_persona'          => $list_tipos_persona ?? [],
@@ -683,6 +722,10 @@ class SiteController extends Controller
             'list_paises'                 => $list_paises ?? [],
             'list_departamentos'          => $list_departamentos ?? [],
             'list_ciudades'               => $list_ciudades ?? [],
+            'list_type_origen'            => $list_type_origen ?? [],
+            'list_tipos_conflicto'        => $list_tipos_conflicto ?? [],
+            'list_tipos_desplazamiento'   => $list_tipos_desplazamiento ?? [],
+            'list_other_discapacidad' => $list_other_discapacidad ?? [],
 
             'model_form_signup'         => $model_userPqrs ?? new UserPqrs,
             'model_clientes'            => new Clientes,
@@ -695,6 +738,7 @@ class SiteController extends Controller
             'terminos_condiciones'      => $modelCgGeneral->terminoCondicionCgGeneral
         ]);
     }
+
 
     public function actionUpdateCliente($request)
     {
@@ -710,11 +754,17 @@ class SiteController extends Controller
             // Si es persona juridica solo se guarda el nombre y en el detalle se guarda el representante
             if ($model_clientes->idTipoPersona == Yii::$app->params['tipoPersonaText']['personaJuridica']) {
                 $model_clientes->nombreCliente = $request['UserPqrs']['nombreCliente'];
-            } else {
-                $model_clientes->nombreCliente = $request['UserPqrs']['nombreCliente'] . ' ' . $request['UserPqrs']['apellidoCliente'];
+                $model_clientes->primerApellidoCliente = '--';
+            } else {                        
+                $model_clientes->nombreCliente = $request['UserPqrs']['primerNombre'];
+                $model_clientes->segundoNombreCliente = $request['UserPqrs']['segundoNombre'];
+                $model_clientes->primerApellidoCliente = $request['UserPqrs']['primerApellido'];
+                $model_clientes->segundoApellidoCliente = $request['UserPqrs']['segundoApellido'];
             }
+
             $model_clientes->correoElectronicoCliente = $request['UserPqrs']['email'];
             $model_clientes->direccionCliente = $request['UserPqrs']['dirCam1'] . ' ' . $request['UserPqrs']['dirCam2'] . ' ' . $request['UserPqrs']['dirCam3'] . ' ' . $request['UserPqrs']['dirCam4'] . ' ' . $request['UserPqrs']['dirCam5'] . ' ' . $request['UserPqrs']['dirCam6'];
+            $model_clientes->telefonoCliente = $request['UserPqrs']['telefonoCliente'];
 
             if (!$model_clientes->save()) {
                 // $transaction->rollBack();
@@ -722,36 +772,103 @@ class SiteController extends Controller
             }
 
             $model_clientes_detalles = ClientesCiudadanosDetalles::findOne(['idCliente' => $model_clientes->idCliente]);
-            $model_clientes_detalles->attributes = $request['UserPqrs'];
-            $model_clientes_detalles->barrioClientesCiudadanoDetalle = $request['UserPqrs']['barrioClientesCiudadanoDetalle'];
-            $model_clientes_detalles->telefonoFijoClienteCiudadanoDetalle = $request['ClientesCiudadanosDetalles']['telefonoFijoClienteCiudadanoDetalle'];
 
-            # Datos de PQRS caracterización de usuarios
-            $model_clientes_detalles->generoClienteCiudadanoDetalle	 = $request['UserPqrs']['genero'];
-            $model_clientes_detalles->rangoEdadClienteCiudadanoDetalle	 = $request['UserPqrs']['rangoEdad'];
-            $model_clientes_detalles->vulnerabilidadClienteCiudadanoDetalle	 = $request['UserPqrs']['vulnerabilidad'];
-            $model_clientes_detalles->etniaClienteCiudadanoDetalle	 = $request['UserPqrs']['etnia'];
-            $model_clientes_detalles->actEcomicaClienteCiudadanoDetalle = $request['UserPqrs']['actividadEconomica'];
-            $model_clientes_detalles->condDiscapacidadClienteCiudadanoDetalle = $request['UserPqrs']['condicionDiscapacidad'];
-            $model_clientes_detalles->estratoClienteCiudadanoDetalle = $request['UserPqrs']['estrato'];
-            $model_clientes_detalles->grupoInteresClienteCiudadanoDetalle = $request['UserPqrs']['grupoInteres'];
-            $model_clientes_detalles->grupoSisbenClienteCiudadanoDetalle = $request['UserPqrs']['grupoSisben'];
-            $model_clientes_detalles->escolaridadClienteCiudadanoDetalle = $request['UserPqrs']['escolaridad'];
+            if ($model_clientes_detalles == null) {
+                # Datos para la tabla user
+                $request['UserPqrs']['username'] = (string) $model_clientes->numeroDocumentoCliente;
+                $request['UserPqrs']['password'] = (string) $model_clientes->numeroDocumentoCliente;
 
-            // Se guarda el apellido o el representante legal, pero solo se utiliza para mostrar info en PQRS
-            $model_clientes_detalles->representanteCliente = $request['UserPqrs']['apellidoCliente'];
-
-            if (!$model_clientes_detalles->save()) {
-                // $transaction->rollBack();
-                $model_errores[] = $model_clientes_detalles->getErrors();
+                $transaction = Yii::$app->db->beginTransaction();
+                $model_user_response = self::createUser($request);
+                if (!$model_user_response['status']) {
+                    // $transaction->rollBack();
+                    $model_errores[] = $model_user_response['errors'];
+                } else {
+                    $model_user = $model_user_response['model'];
+                }
+            } else {
+                $model_user = User::findOne(['id' => $model_clientes_detalles->idUser]);
+                $model_user->email = $request['UserPqrs']['email'];
             }
 
-            $model_user = User::findOne(['id' => $model_clientes_detalles->idUser]);
-            $model_user->email = $request['UserPqrs']['email'];
+            if (isset($model_user)) {
+                if (!$model_user->save()) {
+                    // $transaction->rollBack();
+                    $model_errores[] = $model_user->getErrors();
+                }
 
-            if (!$model_user->save()) {
-                // $transaction->rollBack();
-                $model_errores[] = $model_user->getErrors();
+                if ($model_clientes_detalles == null) {
+                    $model_clientes_detalles = new ClientesCiudadanosDetalles;
+                    $model_clientes_detalles->idCliente = $model_clientes->idCliente;
+                    $model_clientes_detalles->idUser = $model_user->id;
+                }
+
+                $model_clientes_detalles->attributes = $request['UserPqrs'];
+                $model_clientes_detalles->telefonoFijoClienteCiudadanoDetalle = $request['ClientesCiudadanosDetalles']['telefonoFijoClienteCiudadanoDetalle'];
+
+                // Si es persona natural solo se guarda el nombre y en el detalle se guarda el representante
+                if ($model_clientes->idTipoPersona == Yii::$app->params['tipoPersonaText']['personaNatural']) {
+                    # Datos de PQRS caracterización de usuarios
+                    $model_clientes_detalles->generoClienteCiudadanoDetalle = $request['UserPqrs']['genero'];
+                    $model_clientes_detalles->otherGenClienteCiudadanoDetalle = $request['UserPqrs']['genero'] != 3 ? null : $request['UserPqrs']['otherGenero'];
+                    $model_clientes_detalles->rangoEdadClienteCiudadanoDetalle = $request['UserPqrs']['rangoEdad'];
+                    // $model_clientes_detalles->vulnerabilidadClienteCiudadanoDetalle = $request['UserPqrs']['vulnerabilidad'];
+                    $model_clientes_detalles->actEcomicaClienteCiudadanoDetalle = $request['UserPqrs']['actividadEconomica'];
+                    $model_clientes_detalles->etniaClienteCiudadanoDetalle = $request['UserPqrs']['etnia'][0];
+                    $model_clientes_detalles->condDiscapacidadClienteCiudadanoDetalle = $request['UserPqrs']['condicionDiscapacidad'][0];
+                    $model_clientes_detalles->estratoClienteCiudadanoDetalle = $request['UserPqrs']['estrato'];
+                    $model_clientes_detalles->grupoSisbenClienteCiudadanoDetalle = $request['UserPqrs']['grupoSisben'];
+                    $model_clientes_detalles->escolaridadClienteCiudadanoDetalle = $request['UserPqrs']['escolaridad'];
+                }
+
+                // Se guarda el apellido o el representante legal, pero solo se utiliza para mostrar info en PQRS
+                if ($model_clientes->idTipoPersona == Yii::$app->params['tipoPersonaText']['personaJuridica']) {
+                    $model_clientes_detalles->representanteCliente = $model_clientes->primerApellidoCliente;
+                }
+
+                if (!$model_clientes_detalles->save()) {
+                    if (isset($transaction)) {
+                        $transaction->rollBack();
+                        $model_user = null;
+                    }
+
+                    $model_errores[] = $model_clientes_detalles->getErrors();
+                    if ($model_clientes_detalles->isNewRecord) {
+                        $model_clientes_detalles = null;
+                    }
+                } elseif (isset($transaction)) {
+                    $transaction->commit();
+                }
+            }
+
+            ClientesEtnias::deleteAll(['idCliente' => $model_clientes->idCliente]);
+            ClientesGrupoCaracterizacion::deleteAll(['idCliente' => $model_clientes->idCliente]);
+            ClientesDiscapacidad::deleteAll(['idCliente' => $model_clientes->idCliente]);
+
+            #etnias del usuario seleccionado
+            foreach ($request['UserPqrs']['etnia'] as $etnia) {
+                $modelEtnias = new ClientesEtnias;
+                $modelEtnias->idCliente = $model_clientes->idCliente;
+                $modelEtnias->tipoclientesEtnias = $etnia;
+                $modelEtnias->save();
+            }
+
+            #etnias del usuario seleccionado
+            foreach ($request['UserPqrs']['condicionDiscapacidad'] as $grupo) {
+                $modelGrupo = new ClientesGrupoCaracterizacion;
+                $modelGrupo->idCliente = $model_clientes->idCliente;
+                $modelGrupo->tipoclientesGrupoCaracterizacion = $grupo;
+                $modelGrupo->save();
+            }
+
+            if (isset($request['UserPqrs']['otherDiscapacidad']) && $request['UserPqrs']['otherDiscapacidad'] != '') {
+                #etnias del usuario seleccionado
+                foreach ($request['UserPqrs']['otherDiscapacidad'] as $dispacapacidad) {
+                    $modelDispacapacidad = new ClientesDiscapacidad;
+                    $modelDispacapacidad->idCliente = $model_clientes->idCliente;
+                    $modelDispacapacidad->tipoclientesDiscapacidad = $dispacapacidad;
+                    $modelDispacapacidad->save();
+                }
             }
 
             /***   Log de Auditoria  ***/
@@ -775,17 +892,19 @@ class SiteController extends Controller
                 array() //No validar estos campos
             );
 
-            $model_log = " user: " . $model_user->username . " | email: " . $model_user->email . " | nombre: " . $model_clientes->nombreCliente . " | rol: " . $model_user->rol['nombreRol'];
-            HelperLog::logAdd(
-                true,
-                $user_log->id, //Id user
-                "$user_detalles_log->nombreUserDetalles . $user_detalles_log->apellidoUserDetalles",
-                Yii::$app->controller->route, //Modulo
-                str_replace("{observacion}", $observacion, Yii::$app->params['eventosLogText']['SignupPqrsUpdate']), //texto para almacenar en el evento
-                '',
-                $model_log, //Data
-                array() //No validar estos campos
-            );
+            if (isset($model_user)) {
+                $model_log = " user: " . $model_user->username . " | email: " . $model_user->email . " | nombre: " . $model_clientes->nombreCliente . " | rol: " . $model_user->rol['nombreRol'];
+                HelperLog::logAdd(
+                    true,
+                    $user_log->id, //Id user
+                    "$user_detalles_log->nombreUserDetalles . $user_detalles_log->apellidoUserDetalles",
+                    Yii::$app->controller->route, //Modulo
+                    str_replace("{observacion}", $observacion, Yii::$app->params['eventosLogText']['SignupPqrsUpdate']), //texto para almacenar en el evento
+                    '',
+                    $model_log, //Data
+                    array() //No validar estos campos
+                );
+            }
 
             // $transaction->commit();
 
@@ -800,23 +919,25 @@ class SiteController extends Controller
                 }
             }
 
-            # Datos para la tabla user
-            $request['UserPqrs']['password'] = (string) $model_clientes->numeroDocumentoCliente;
+            if (isset($model_clientes_detalles)) {
+                # Datos para la tabla user
+                $request['UserPqrs']['password'] = (string) $model_clientes->numeroDocumentoCliente;
 
-            $login_auto = [
-                "LoginForm" => [
-                    "username" => $request['UserPqrs']['username'],
-                    "password" => $request['UserPqrs']['password'],
-                    "rememberMe" => 1
-                ],
-                "login-button" => null
-            ];
+                $login_auto = [
+                    "LoginForm" => [
+                        "username" => $request['UserPqrs']['username'],
+                        "password" => $request['UserPqrs']['password'],
+                        "rememberMe" => 1
+                    ],
+                    "login-button" => null
+                ];
 
-            $model_login = new LoginForm();
-            $model_login->scenario = 'loginAutomatico';
+                $model_login = new LoginForm();
+                $model_login->scenario = 'loginAutomatico';
 
-            if ($model_login->load($login_auto) && $model_login->login()) {
-                return $this->redirect(['ingreso-automatico', 'opcion' => '1']);
+                if ($model_login->load($login_auto) && $model_login->login()) {
+                    return $this->redirect(['ingreso-automatico', 'opcion' => '1']);
+                }
             }
         }
     }
@@ -855,8 +976,8 @@ class SiteController extends Controller
 
                 if ($model->load(Yii::$app->request->post()) && $model->validate()) {
 
-                    $envioCorreo = CorreoController::resetPassword($model->email, $username, true);
-                    if ($envioCorreo['status'] == true) {
+                    $envioCorreo = HelperCorreo::resetPassword($model->email, $username, true);
+                    if ($envioCorreo['status']) {
 
                         /***  log Auditoria ***/
                         if (!Yii::$app->user->isGuest) {
@@ -996,24 +1117,30 @@ class SiteController extends Controller
     {
 
         $datos = Yii::$app->request->post();
-        $user = User::find()
-            ->where(['email' => $datos['email']])
-            ->andWhere(['<>', 'idUserTipo', Yii::$app->params['tipoUsuario']['Externo']])
-            ->one();
 
-        if (isset($user)) {
-            return 2; // Se modifica el true por el 2, ya que no realizaba correctamente la validación.
-        } else {
+        if (!filter_var($datos['email'], FILTER_VALIDATE_EMAIL)) {
+            return 1;
+        }else{
 
             $user = User::find()
                 ->where(['email' => $datos['email']])
-                ->andWhere(['=', 'idUserTipo', Yii::$app->params['tipoUsuario']['Externo']])
+                ->andWhere(['<>', 'idUserTipo', Yii::$app->params['tipoUsuario']['Externo']])
                 ->one();
 
-            if ($user != null) {
-                return 3;
+            if (isset($user)) {
+                return 2; // Se modifica el true por el 2, ya que no realizaba correctamente la validación.
             } else {
-                return false;
+
+                $user = User::find()
+                    ->where(['email' => $datos['email']])
+                    ->andWhere(['=', 'idUserTipo', Yii::$app->params['tipoUsuario']['Externo']])
+                    ->one();
+
+                if ($user != null) {
+                    return 3;
+                } else {
+                    return false;
+                }
             }
         }
     }
@@ -1047,7 +1174,7 @@ class SiteController extends Controller
             $modelClienteEncuesta = ClienteEncuestas::findOne(['idClienteEncuesta' => $idClienteEncuesta]);
             $modelClienteEncuesta->idCgEncuesta = $idCgEncuesta;
             $modelClienteEncuesta->fechaClienteEncuesta = date("Y-m-d H:i:s");
-            $modelClienteEncuesta->estadoClienteEncuesta = Yii::$app->params['statusTodoText']['Finalizado'];
+            $modelClienteEncuesta->estadoClienteEncuesta = CgEstados::getCodigoEstado('statusTodoText', 'finalizado');
             if (!$modelClienteEncuesta->save()) {
                 Yii::$app->session->setFlash('error', 'Error al enviar encuesta');
                 return $this->goHome();
@@ -1056,21 +1183,31 @@ class SiteController extends Controller
             $modelPreguntas = CgEncuestaPreguntas::find()
                 ->where(['idCgEncuesta' => $idCgEncuesta])->all();
 
-
             foreach ($modelPreguntas as $pregunta) {
 
                 $preguntaCalificacion = str_replace(' ', '_', $pregunta->preguntaCgEncuestaPregunta);
 
                 if (isset($requestPost[$preguntaCalificacion])) {
 
-                    $calificaciones = new EncuestaCalificaciones();
+                    $calificacion = "";
+                    if ($pregunta->TypeCgEncuestaPregunta == Yii::$app->params['TypeCgEncuestaPreguntaText']['multiple']) {
+                        $array = $requestPost[$preguntaCalificacion];
+                        for ($i=0; $i < count($array); $i++){
+                            $calificacion .= $array[$i]. " ";
+                        }
+                    } else {
+                        $calificacion = $requestPost[$preguntaCalificacion];
+                    }
+                    if ($calificacion != "") {
+                        $calificaciones = new EncuestaCalificaciones();
 
-                    $calificaciones->idCgEncuestaPregunta = $pregunta->idCgEncuestaPregunta;
-                    $calificaciones->calificacionEncuestaPregunta = $requestPost[$preguntaCalificacion];
-                    $calificaciones->idClienteEncuesta = $idClienteEncuesta;
-                    if (!$calificaciones->save()) {
-                        Yii::$app->session->setFlash('error', 'Error al enviar encuesta');
-                        return $this->goHome();
+                        $calificaciones->idCgEncuestaPregunta = $pregunta->idCgEncuestaPregunta;
+                        $calificaciones->calificacionEncuestaPregunta = (int) $calificacion;
+                        $calificaciones->idClienteEncuesta = $idClienteEncuesta;
+                        if (!$calificaciones->save()) {
+                            Yii::$app->session->setFlash('error', $calificaciones->getErrors());
+                            return $this->goHome();
+                        }
                     }
                 } else {
                     Yii::$app->session->setFlash('error', 'Error al enviar encuesta');
@@ -1088,9 +1225,9 @@ class SiteController extends Controller
             $modelClientesEncuesta = ClienteEncuestas::find()->where(['tokenClienteEncuesta' => $requestGet['token']])->one();
 
             if (!empty($modelClientesEncuesta)) {
-                if ($modelClientesEncuesta->estadoClienteEncuesta == Yii::$app->params['statusTodoText']['Activo']) {
+                if ($modelClientesEncuesta->estadoClienteEncuesta == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
                     $modelEncuesta = CgEncuestas::find()
-                        ->where(['estadoCgEncuesta' => Yii::$app->params['statusTodoText']['Activo']])
+                        ->where(['estadoCgEncuesta' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                         ->one();
 
                     # Se valida que haya una encuesta activa
@@ -1099,22 +1236,23 @@ class SiteController extends Controller
                         $modelPreguntas = CgEncuestaPreguntas::find()
                             ->where(['idCgEncuesta' => $modelEncuesta->idCgEncuesta])
                             ->all();
-
-                        $preguntas = [];
-                        foreach ($modelPreguntas as $pregunta) {
-                            $preguntas[] = $pregunta->preguntaCgEncuestaPregunta;
+                        $calificaciones = []; 
+                        foreach ($modelPreguntas as $preguntas) {
+                            $modelCalificaciones = CgEncuestaCalificacion::findAll(['idCgEncuestaPregunta' => $preguntas->idCgEncuestaPregunta]);
+                            $calificaciones = array_merge($calificaciones, $modelCalificaciones);
                         }
 
                         return $this->render('encuesta', [
-                            'idCgEncuesta' => $modelEncuesta->idCgEncuesta,
+                            'CgEncuesta' => $modelEncuesta,
                             'idClienteEncuesta' => $modelClientesEncuesta->idClienteEncuesta,
-                            'preguntas' => $preguntas
+                            'preguntas' => $modelPreguntas,
+                            'calificaciones' => $calificaciones
                         ]);
                     }
-                } else if ($modelClientesEncuesta->estadoClienteEncuesta == Yii::$app->params['statusTodoText']['Finalizado']) {
+                } else if ($modelClientesEncuesta->estadoClienteEncuesta == CgEstados::getCodigoEstado('statusTodoText', 'finalizado')) {
                     Yii::$app->session->setFlash('success', 'Usted previamente completó la encuesta');
                     return $this->goHome();
-                } else if ($modelClientesEncuesta->estadoClienteEncuesta == Yii::$app->params['statusTodoText']['Inactivo']) {
+                } else if ($modelClientesEncuesta->estadoClienteEncuesta == CgEstados::getCodigoEstado('statusTodoText', 'inactivo')) {
                     Yii::$app->session->setFlash('error', 'Su participación en la encuesta ha sido desactivada');
                     return $this->goHome();
                 }
@@ -1129,11 +1267,16 @@ class SiteController extends Controller
         $cliente = array();
 
         if (isset($datos)) {
+            $etnia = [];
+            $nombreCgGrupoEtnicoPqrs = [];
+            $discapacidad = [];
+            $otherDiscapacidad = [];
+            $nombreCgCondicionDiscapacidadPqrs = [];
+            $nombreotherDiscapacidad = [];
 
             $model_clientes = Clientes::find()->where(['numeroDocumentoCliente' => $datos['documentodatos']])->one();
 
             if (isset($model_clientes)) {
-
                 $model_clientes_detalles = $model_clientes->clientesCiudadanosDetalles;
 
                 if ($model_clientes_detalles) {
@@ -1152,17 +1295,18 @@ class SiteController extends Controller
                         $nombreCgVulnerabilidadPqrs = Yii::$app->db->createCommand("SELECT nombreCgVulnerabilidadPqrs from cgVulnerabilidadPqrs where idCgVulnerabilidadPqrs=".$model_clientes_detalles->vulnerabilidadClienteCiudadanoDetalle)->queryScalar(); 
                     }else{ $nombreCgVulnerabilidadPqrs = ''; }
 
-                    if($model_clientes_detalles->etniaClienteCiudadanoDetalle != 0){
-                        $nombreCgGrupoEtnicoPqrs = Yii::$app->db->createCommand("SELECT nombreCgGrupoEtnicoPqrs from cgGrupoEtnicoPqrs where idCgGrupoEtnicoPqrs=".$model_clientes_detalles->etniaClienteCiudadanoDetalle)->queryScalar(); 
-                    }else{ $nombreCgGrupoEtnicoPqrs = ''; }
+                    $etnias = ClientesEtnias::findAll(['idCliente' => $model_clientes->idCliente]);
+                    foreach ($etnias as $EtniaClient) {
+                        $nombreCgGrupoEtnicoPqrs[] = Yii::$app->db->createCommand("SELECT nombreCgGrupoEtnicoPqrs from cgGrupoEtnicoPqrs where idCgGrupoEtnicoPqrs=".$EtniaClient->tipoclientesEtnias)->queryScalar();
+                    }
 
                     if($model_clientes_detalles->actEcomicaClienteCiudadanoDetalle != 0){
                         $nombreCgActividadEconomicaPqrs = Yii::$app->db->createCommand("SELECT nombreCgActividadEconomicaPqrs from cgActividadEconomicaPqrs where idCgActividadEconomicaPqrs=".$model_clientes_detalles->actEcomicaClienteCiudadanoDetalle)->queryScalar(); 
                     }else{ $nombreCgActividadEconomicaPqrs = ''; }
-                    
-                    if($model_clientes_detalles->condDiscapacidadClienteCiudadanoDetalle != 0){
-                        $nombreCgCondicionDiscapacidadPqrs = Yii::$app->db->createCommand("SELECT nombreCgCondicionDiscapacidadPqrs from cgCondicionDiscapacidadPqrs where idCgCondicionDiscapacidadPqrs=".$model_clientes_detalles->condDiscapacidadClienteCiudadanoDetalle)->queryScalar(); 
-                    }else{ $nombreCgCondicionDiscapacidadPqrs = ''; }
+
+                    // if($model_clientes_detalles->idTipoConflicto != 0){
+                    //     $nombreidTipoConflicto = Yii::$app->db->createCommand("SELECT nombrecgTipoDesplazamientoPqrs from cgTipoDesplazamientoPqrs where idcgTipoDesplazamientoPqrs=".$model_clientes_detalles->idTipoConflicto)->queryScalar();
+                    // }else{ $nombreidTipoConflicto = ''; }
 
                     if($model_clientes_detalles->estratoClienteCiudadanoDetalle != 0){
                         $nombreCgEstratoPqrs = Yii::$app->db->createCommand("SELECT nombreCgEstratoPqrs from cgEstratoPqrs where idCgEstratoPqrs=".$model_clientes_detalles->estratoClienteCiudadanoDetalle)->queryScalar();
@@ -1173,62 +1317,97 @@ class SiteController extends Controller
                     }else{ $nombreCgGrupoInteresPqrs = ''; }
 
                     if($model_clientes_detalles->grupoSisbenClienteCiudadanoDetalle != 0){
-                        $nombreCgGrupoSisbenPqrs = Yii::$app->db->createCommand("SELECT nombreCgGrupoSisbenPqrs from cgGrupoSisbenPqrs where idCgGrupoSisbenPqrs=".$model_clientes_detalles->grupoSisbenClienteCiudadanoDetalle." and estadoCgGrupoSisbenPqrs =".Yii::$app->params['statusTodoText']['Activo'])->queryScalar();
+                        $nombreCgGrupoSisbenPqrs = Yii::$app->db->createCommand("SELECT nombreCgGrupoSisbenPqrs from cgGrupoSisbenPqrs where idCgGrupoSisbenPqrs=".$model_clientes_detalles->grupoSisbenClienteCiudadanoDetalle." and estadoCgGrupoSisbenPqrs =".CgEstados::getCodigoEstado('statusTodoText', 'activo'))->queryScalar();
                     }else{ $nombreCgGrupoSisbenPqrs = ''; }
 
-                    if($model_clientes_detalles->escolaridadClienteCiudadanoDetalle != 0){
-                        $nombreCgEscolaridadPqrs = Yii::$app->db->createCommand("SELECT nombreCgEscolaridadPqrs from cgEscolaridadPqrs where idCgEscolaridadPqrs=".$model_clientes_detalles->escolaridadClienteCiudadanoDetalle)->queryScalar();
-                    }else{ $nombreCgEscolaridadPqrs = ''; }
+                    if ($model_clientes_detalles->escolaridadClienteCiudadanoDetalle != 0) {
+                        $nombreCgEscolaridadPqrs = Yii::$app->db->createCommand("SELECT nombreCgEscolaridadPqrs from cgEscolaridadPqrs where idCgEscolaridadPqrs=" . $model_clientes_detalles->escolaridadClienteCiudadanoDetalle)->queryScalar();
+                    } else {
+                        $nombreCgEscolaridadPqrs = '';
+                    }
 
-                    $cliente = [
-                        'datos' => [
-                            'idTipoPersona' => $model_clientes->idTipoPersona,
-                            'nombreTipoPersona' => Yii::$app->params['tipoPersonaNumber'][$model_clientes->idTipoPersona],
-                            'nombreCliente' => $model_clientes->nombreCliente,
-                            'correoElectronico' => $model_clientes->correoElectronicoCliente,
-                            'direccion' => $model_clientes->direccionCliente,
-                            'telefono' => $model_clientes->telefonoCliente,
-                            'idNivelGeografico1' => $model_clientes->idNivelGeografico10->nivelGeografico1,
-                            'nombreNivelGeografico1' => $model_clientes->idNivelGeografico10->nomNivelGeografico1,
-                            'idNivelGeografico3' => $model_clientes->idNivelGeografico30->nivelGeografico3,
-                            'nombreNivelGeografico3' => $model_clientes->idNivelGeografico30->nomNivelGeografico3,
-                            'idNivelGeografico22' => $model_clientes->idNivelGeografico20->nivelGeografico2,
-                            'nombreNivelGeografico2' => $model_clientes->idNivelGeografico20->nomNivelGeografico2,
-                            'idTipoIdentificacion' => $model_clientes_detalles->idTipoIdentificacion,
-                            'nombreTipoIdentificacion' => $modelTipoIdentificacion->nombreTipoIdentificacion,
-                            'genero' => $model_clientes_detalles->generoClienteCiudadanoDetalle,
-                            'nombreGenero' =>  $nombreCgGeneroPqrs ?? '',                                   
-                            'rangoEdad' => $model_clientes_detalles->rangoEdadClienteCiudadanoDetalle,
-                            'nombreRangoEdad' => $nombreCgRangoEdadPqrs ?? '',                            
-                            'vulnerabilidad' => $model_clientes_detalles->vulnerabilidadClienteCiudadanoDetalle,
-                            'nombreVulnerabilidad' => $nombreCgVulnerabilidadPqrs ?? '',                            
-                            'etnia' => $model_clientes_detalles->etniaClienteCiudadanoDetalle,
-                            'nombreEtnia' => $nombreCgGrupoEtnicoPqrs ?? '',                            
-                            'actividadEconomica' => $model_clientes_detalles->actEcomicaClienteCiudadanoDetalle,
-                            'nombreActividadEconomica' => $nombreCgActividadEconomicaPqrs ?? '',
-                            'condicionDiscapacidad' => $model_clientes_detalles->condDiscapacidadClienteCiudadanoDetalle,
-                            'nombreCondicionDiscapacidad' => $nombreCgCondicionDiscapacidadPqrs ?? '',
-                            'estrato' => $model_clientes_detalles->estratoClienteCiudadanoDetalle,
-                            'nombreEstrato' => $nombreCgEstratoPqrs ?? '',
-                            'grupoInteres' => $model_clientes_detalles->grupoInteresClienteCiudadanoDetalle,
-                            'nombreGrupoInteres' => $nombreCgGrupoInteresPqrs ?? '',
-                            'grupoSisben' => $model_clientes_detalles->grupoSisbenClienteCiudadanoDetalle,
-                            'nombreGrupoSisben' => $nombreCgGrupoSisbenPqrs ?? '',
-                            'escolaridad' => $model_clientes_detalles->escolaridadClienteCiudadanoDetalle,
-                            'nombreEscolaridad' => $nombreCgEscolaridadPqrs ?? '',
-                            'barrio' => $model_clientes_detalles->barrioClientesCiudadanoDetalle,
-                            'telefonoFijo' => $model_clientes_detalles->telefonoFijoClienteCiudadanoDetalle,
-                            'username' => $usuario->username,
-                            'idcliente' => $model_clientes->idCliente,
-                            'represntanteLegal' => $model_clientes_detalles->representanteCliente,
-                        ],
-                        'status' => true
-                    ];
+                    $modelEtnia = ClientesEtnias::findAll(['idCliente' => $model_clientes_detalles->idCliente]);
+                    $modelGroup = ClientesGrupoCaracterizacion::findAll(['idCliente' => $model_clientes_detalles->idCliente]);
+                    $modelDiscapacidad = ClientesDiscapacidad::findAll(['idCliente' => $model_clientes_detalles->idCliente]);
+                    $othergen = $model_clientes_detalles->otherGenClienteCiudadanoDetalle;
+
+                    foreach ($modelEtnia as $i) {
+                        $etnia[] = $i->tipoclientesEtnias;
+                    }
+
+                    foreach ($modelGroup as $j) {
+                        $discapacidad[] = $j->tipoclientesGrupoCaracterizacion;
+                        $nombreCgCondicionDiscapacidadPqrs[] = Yii::$app->db->createCommand("SELECT nombreCgCondicionDiscapacidadPqrs from cgCondicionDiscapacidadPqrs where idCgCondicionDiscapacidadPqrs=" . $j->tipoclientesGrupoCaracterizacion)->queryScalar();
+                    }
+
+                    foreach ($modelDiscapacidad as $k) {
+                        $otherDiscapacidad[] = $k->tipoclientesDiscapacidad;
+                        $nombreotherDiscapacidad[] = Yii::$app->db->createCommand("SELECT nombrecgTipoDiscapacidadPqrs from cgTipoDiscapacidadPqrs where idcgTipoDiscapacidadPqrs=" . $k->tipoclientesDiscapacidad)->queryScalar();
+                    }
+
+                    // $nombrevictimaDesplazamiento = $model_clientes_detalles->victimaDesplazamiento == 0 ? 'No' : 'Sí';
+                }
+
+                $cliente = [
+                    'datos' => [
+                        'idTipoPersona' => $model_clientes->idTipoPersona,
+                        'nombreTipoPersona' => Yii::$app->params['tipoPersonaNumber'][$model_clientes->idTipoPersona],
+                        'nombreCliente' => $model_clientes->nombreCliente ?? '',
+                        'segundoNombreCliente' => $model_clientes->segundoNombreCliente ?? '',
+                        'primerApellidoCliente' => $model_clientes->primerApellidoCliente ?? '',
+                        'segundoApellidoCliente' => $model_clientes->segundoApellidoCliente ?? '',
+                        'correoElectronico' => $model_clientes->correoElectronicoCliente,
+                        'direccion' => $model_clientes->direccionCliente,
+                        'telefono' => $model_clientes->telefonoCliente,
+                        'idNivelGeografico1' => $model_clientes->idNivelGeografico10->nivelGeografico1,
+                        'nombreNivelGeografico1' => $model_clientes->idNivelGeografico10->nomNivelGeografico1,
+                        'idNivelGeografico3' => $model_clientes->idNivelGeografico30->nivelGeografico3,
+                        'nombreNivelGeografico3' => $model_clientes->idNivelGeografico30->nomNivelGeografico3,
+                        'idNivelGeografico2' => $model_clientes->idNivelGeografico20->nivelGeografico2,
+                        'nombreNivelGeografico2' => $model_clientes->idNivelGeografico20->nomNivelGeografico2,
+                        'idTipoIdentificacion' => $model_clientes_detalles?->idTipoIdentificacion,
+                        'nombreTipoIdentificacion' => ($modelTipoIdentificacion ?? null)?->nombreTipoIdentificacion,
+                        'genero' => $model_clientes_detalles?->generoClienteCiudadanoDetalle,
+                        'otherGenero' => $othergen ?? "",
+                        'nombreGenero' => $nombreCgGeneroPqrs ?? '',
+                        'rangoEdad' => $model_clientes_detalles?->rangoEdadClienteCiudadanoDetalle,
+                        'nombreRangoEdad' => $nombreCgRangoEdadPqrs ?? '',
+                        'vulnerabilidad' => $model_clientes_detalles?->vulnerabilidadClienteCiudadanoDetalle,
+                        'nombreVulnerabilidad' => $nombreCgVulnerabilidadPqrs ?? '',
+                        'etnia' => $etnia,
+                        'nombreEtnia' => $nombreCgGrupoEtnicoPqrs,
+                        'actividadEconomica' => $model_clientes_detalles?->actEcomicaClienteCiudadanoDetalle,
+                        'nombreActividadEconomica' => $nombreCgActividadEconomicaPqrs ?? '',
+                        'condicionDiscapacidad' => $discapacidad,
+                        'otherDiscapacidad' => $otherDiscapacidad,
+                        'nombreOtherDiscapacidad' => $nombreotherDiscapacidad,
+                        'nombreCondicionDiscapacidad' => $nombreCgCondicionDiscapacidadPqrs,
+                        'estrato' => $model_clientes_detalles?->estratoClienteCiudadanoDetalle,
+                        'nombreEstrato' => $nombreCgEstratoPqrs ?? '',
+                        'grupoInteres' => $model_clientes_detalles?->grupoInteresClienteCiudadanoDetalle,
+                        'nombreGrupoInteres' => $nombreCgGrupoInteresPqrs ?? '',
+                        'grupoSisben' => $model_clientes_detalles?->grupoSisbenClienteCiudadanoDetalle,
+                        'nombreGrupoSisben' => $nombreCgGrupoSisbenPqrs ?? '',
+                        'escolaridad' => $model_clientes_detalles?->escolaridadClienteCiudadanoDetalle,
+                        'nombreEscolaridad' => $nombreCgEscolaridadPqrs ?? '',
+                        'barrio' => $model_clientes_detalles?->barrioClientesCiudadanoDetalle,
+                        'telefonoFijo' => $model_clientes_detalles?->telefonoFijoClienteCiudadanoDetalle,
+                        'username' => isset($usuario) ? $usuario->username : $datos['documentodatos'],
+                        'idcliente' => $model_clientes->idCliente,
+                        'represntanteLegal' => $model_clientes_detalles?->representanteCliente,
+                        // 'victimaDesplazamiento' => $model_clientes_detalles?->victimaDesplazamiento,
+                        // 'nombrevictimaDesplazamiento' => $nombrevictimaDesplazamiento ?? '',
+                        // 'idTipoConflicto' => $model_clientes_detalles?->idTipoConflicto,
+                        // 'nombreidTipoConflicto' => $nombreidTipoConflicto ?? '',
+                    ],
+                    'status' => true
+                ];
+            } else {
+                if (User::find()->where(['username' => $datos['documentodatos']])->exists()) {
+                    $cliente = ['isUser' => true, 'status' => false];
                 } else {
                     $cliente = ['data' => '', 'status' => false];
                 }
-            } else {
-                $cliente = ['data' => '', 'status' => false];
             }
         }
         return json_encode($cliente);
@@ -1272,7 +1451,7 @@ class SiteController extends Controller
                 $notificarVia = $request['autorizacionRadiRadicados'];
             } // Si el usuario no es anonimo siempre se debe notificar a un correo = 10 
             else {
-                $notificarVia = Yii::$app->params['statusTodoText']['Activo'];
+                $notificarVia = CgEstados::getCodigoEstado('statusTodoText', 'activo');
             }
 
             # Se valida que haya un tipo documental
@@ -1303,15 +1482,22 @@ class SiteController extends Controller
             # Gestion PQRS Anonima 
             if (yii::$app->user->identity['username'] == Yii::$app->params['userAnonimoPQRS']) {
 
+                $configNivelGeograficoPais = ngConfigs::findOne(['name' => 'ConfigNivelGeograficoPais'])->value;
+                $configNivelGeograficoPaisExplode = explode('|', $configNivelGeograficoPais);
+                $configNivelGeograficoDepartamento = ngConfigs::findOne(['name' => 'ConfigNivelGeograficoDepartamento'])->value;
+                $configNivelGeograficoDepartamentoExplode = explode('|', $configNivelGeograficoDepartamento);
+                $configNivelGeograficoMunicipio = ngConfigs::findOne(['name' => 'ConfigNivelGeograficoMunicipio'])->value;
+                $configNivelGeograficoMunicipioExplode = explode('|', $configNivelGeograficoMunicipio);
+
                 if (isset($request['radicado_radi_arch1'])) {
 
                     $model_anonima = new RadiDetallePqrsAnonimo;
 
                     // Si la autorización de la notificación es 10 = a por correo
-                    if ($notificarVia == Yii::$app->params['statusTodoText']['Activo']) {
-                        $model_anonima->idNivelGeografico1 = Yii::$app->params['nivelGeografico']['nivelGeograficoPais'];
-                        $model_anonima->idNivelGeografico3 = Yii::$app->params['nivelGeografico']['nivelGeograficoMunicipio'];
-                        $model_anonima->idNivelGeografico2 = Yii::$app->params['nivelGeografico']['nivelGeograficoDepartamento'];
+                    if ($notificarVia == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                        $model_anonima->idNivelGeografico1 = $configNivelGeograficoPaisExplode[0];
+                        $model_anonima->idNivelGeografico3 = $configNivelGeograficoMunicipioExplode[0];
+                        $model_anonima->idNivelGeografico2 = $configNivelGeograficoDepartamentoExplode[0];
 
                         $model_anonima->direccionRadiDetallePqrsAnonimo = 'sin dirección';
                         $model_anonima->emailRadiDetallePqrsAnonimo = $request['correoElectronicoCliente'];
@@ -1338,22 +1524,15 @@ class SiteController extends Controller
             $anio = date("Y");
             $pdfFiles = [];
 
-            $pathUploadFile = Yii::getAlias('@webroot')
-                . "/" . Yii::$app->params['bodegaRadicados']
-                . "/" . $anio
-                . "/" . $GdTrdDependencias['codigoGdTrdDependencia']
-                . "/tmp";
-
-            $pathUploadFile = str_replace('frontend/', 'api/', $pathUploadFile);
+            $pathUploadFile = $anio . "/" . $GdTrdDependencias['codigoGdTrdDependencia'] . "/tmp";
 
             // Verificar que la carpeta exista y crearla en caso de que no exista
-            if (!file_exists($pathUploadFile)) {
-                if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
-                    $messageAlert .= Yii::$app->session->setFlash('error', 'El directorio no existe');
-                }
+            $createDirectoryResponse = HelperBodega::createDirectory($pathUploadFile);
+            if (!$createDirectoryResponse['status']) {
+                $messageAlert .= Yii::$app->session->setFlash('error', 'El directorio no existe');
             }
 
-            $pdfFiles[]  = ['nombreRadiDocumento' => '',];
+            $pdfFiles[] = ['nombreRadiDocumento' => '',];
             $filename = '/tmp-1';
 
             $pdfData = [
@@ -1375,24 +1554,27 @@ class SiteController extends Controller
             ];
 
             # Generar pdf de la radicacion externa
-            PdfController::generar_pdf('RadicacionEmail', 'radiRadicadoPqrs', $filename, $pathUploadFile, $pdfData, $pdfFiles, $footer = 'footerCliente');
+            $tempPath = Yii::getAlias('@webroot') . "/tmp";
+            $pdfFilename = "$filename.pdf";
+            $tempFullPath = "$tempPath/$pdfFilename";
 
-            $pathinfo = filesize($pathUploadFile . '' . $filename . '.pdf');
-            $file = $pathUploadFile . '' . $filename . '.pdf';
+            PdfController::generar_pdf('RadicacionEmail', 'radiRadicadoPqrs', $filename, $tempPath, $pdfData, $pdfFiles, 'footerCliente');
+            HelperBodega::saveFile($pathUploadFile, $pdfFilename, $tempFullPath);
+
+            $pdfContent = file_get_contents($tempFullPath);
+            unlink($tempFullPath);
+
             /* Enviar archivo en base 64 como respuesta de la petición **/
-            if (file_exists($file)) {
-                //Lee el archivo dentro de una cadena en base 64
-                $dataFile = array(
-                    'datafile' => base64_encode(file_get_contents($file)),
-                    'fileName' => $filename . '.pdf'
-                );
+            $dataFile = array(
+                'datafile' => base64_encode($pdfContent),
+                'fileName' => $pdfFilename
+            );
 
-                return HelpersJson::encode([
-                    'status' => true,
-                    'file' => $dataFile,
-                    'numeroRadiRadicado' => ''
-                ]);
-            }
+            return HelpersJson::encode([
+                'status' => true,
+                'file' => $dataFile,
+                'numeroRadiRadicado' => ''
+            ]);
         }
     }
 
@@ -1406,5 +1588,60 @@ class SiteController extends Controller
                 echo "<option value='" . $model['idCgFormulariosPqrsDetalle'] . "'>" . $model['nombreCgFormulariosPqrsDetalle'] . "</option>";
             }
         }
+    }
+
+    public function actionHandleDownloads($request, $inline = false) {
+        $encrypted = str_replace(array('_', '-'), array('/', '+'), $request);
+        $encrypted = base64_decode($encrypted);
+        $decrypted = CryptoJSAES::decrypt($encrypted, Yii::$app->params['llaveAES']);
+        $pathFile = json_decode($decrypted, true);
+        if (file_exists($pathFile)) {
+            return Yii::$app->response->sendFile($pathFile, null, [
+                'inline' => filter_var($inline, FILTER_VALIDATE_BOOLEAN),
+            ]);
+        }else{
+            error_log($pathFile);
+            die('no existe el archivo');
+        }
+    }
+
+    private static function createUser($request)
+    {
+        $model_user = new User;
+
+        $model_user->attributes = $request['UserPqrs'];
+
+        # Configuración general del id dependencia pqrs
+        $configGeneral = ConfiguracionGeneralController::generalConfiguration();
+
+        # Si la configuración esta activa devuelve el campo solicitado, sino emite un error
+        if ($configGeneral['status']) {
+            $idDependenciaUserPqrs = $configGeneral['data']['idDependenciaPqrsCgGeneral'];
+        } else {
+            return ['status' => false, 'errors' => ['configGeneral' => [$configGeneral['message']]]];
+        }
+
+        $roles = Roles::find()->where([Yii::$app->params['like'], 'nombreRol', Yii::$app->params['RolUserPqrs']])->one();
+
+        if (!isset($roles)) {
+            return ['status' => false, 'errors' => ['rol' => ['No hemos encontrado un rol válido para tu usuario']]];
+        }
+
+        $model_user->idRol = $roles['idRol'];
+        $model_user->idGdTrdDependencia = $idDependenciaUserPqrs;
+        $model_user->idUserTipo = Yii::$app->params['tipoUsuario']['Externo'];
+        $model_user->setPassword($request['UserPqrs']['password']);
+        $model_user->generateAuthKey();
+        $model_user->accessToken = $model_user->generateAccessToken();
+        $model_user->intentos = ngConfigs::findOne(['name' => 'ConfigPasswordFailedAttempts'])->value;
+        $model_user->fechaVenceToken = date("Y-m-d", strtotime(date("Y-m-d") . "+ " . Yii::$app->params['TimeExpireToken'] . " days"));
+        $model_user->ldap = false;
+        $model_user->status = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+
+        if (!$model_user->save()) {
+            return ['status' => false, 'errors' => $model_user->getErrors()];
+        }
+
+        return ['status' => true, 'model' => $model_user];
     }
 }

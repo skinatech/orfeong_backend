@@ -18,6 +18,7 @@
 
 namespace api\modules\version1\controllers\configuracionApp;
 
+use api\components\HelperBodega;
 use api\components\HelperDynamicForms;
 use Yii;
 use api\components\HelperLanguageSelector;
@@ -26,11 +27,16 @@ use api\components\HelperLog;
 use api\components\HelperValidatePermits;
 use api\models\CgEtiquetaRadicacion;
 use api\models\CgGeneral;
+use api\models\ngConfigs;
 use api\models\CgServidorCorreo;
 use api\models\GdTrdDependencias;
 use api\models\CgTiposRadicados;
+use api\models\CgEstados;
+use api\models\CgTipoAlmacenamiento;
+
 use common\models\User;
 use yii\web\Controller;
+use yii\web\UploadedFile;
 use yii\web\NotFoundHttpException;
 
 use yii\filters\auth\HttpBasicAuth;
@@ -39,8 +45,9 @@ use yii\filters\auth\QueryParamAuth;
 use yii\filters\VerbFilter;
 use yii\filters\auth\CompositeAuth;
 
-class ConfiguracionGeneralController extends Controller{
-
+use yii\helpers\FileHelper;
+use yii\helpers\ArrayHelper;
+class ConfiguracionGeneralController extends Controller {
      /**
      * {@inheritdoc}
      */
@@ -54,7 +61,7 @@ class ConfiguracionGeneralController extends Controller{
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -62,18 +69,19 @@ class ConfiguracionGeneralController extends Controller{
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
+                'except' => ['get-oauth-config'],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index-one'  => ['GET'],
-                    'update'  => ['PUT'],
+                    'update'  => ['POST'],
                     'index-label'  => ['GET'],
                     'change-status-label'  => ['PUT'],
                     'create-mail-server'  => ['POST'],
@@ -96,7 +104,7 @@ class ConfiguracionGeneralController extends Controller{
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
             $model = CgGeneral::find()
-                ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])
+                ->where(['estadoCgGeneral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->one();
 
             # Información de la configuración general
@@ -115,11 +123,37 @@ class ConfiguracionGeneralController extends Controller{
                 'resolucionesIdCgGeneral' => $model->resolucionesIdCgGeneral,
                 'resolucionesNameCgGeneral' => $model->resolucionesNameCgGeneral,
                 'codDepePrestaEconomicasCgGeneral' => $model->codDepePrestaEconomicasCgGeneral,
-                'idPrestaPazYsalvoCgGeneral' => $model->idPrestaPazYsalvoCgGeneral
+                'idPrestaPazYsalvoCgGeneral' => $model->idPrestaPazYsalvoCgGeneral,
             ];
 
+            $modelStorage = CgTipoAlmacenamiento::find()->one();
+            if ($modelStorage) {
+                $data += [
+                    'StorageAlready' => HelperBodega::alreadyInUse(),
+                    'StorageId' => $modelStorage->idcgTipoAlmacenamiento,
+                    'StorageProvider' => $modelStorage->proveedorcgTipoAlmacenamiento,
+                    'StorageBasePath' => $modelStorage->BasePath,
+                    'StorageClientId' => $modelStorage->ClientId,
+                    'StorageClientSecret' => $modelStorage->ClientSecret,
+                    'StorageTenantId' => $modelStorage->TenantId,
+                    'StorageUserId' => $modelStorage->UserId,
+                    'StorageFolderId' => $modelStorage->FolderId,
+                    'StorageKey' => $modelStorage->Key,
+                    'StorageSecretKey' => $modelStorage->SecretKey,
+                    'StorageBucketName' => $modelStorage->BucketName,
+                    'StorageRegion' => $modelStorage->Region,
+                    'StorageConfigFileExists' => \file_exists(Yii::getAlias('@webroot') . "/" . Yii::$app->params['pathAuth'] . "/" . Yii::$app->params['googleAuthName'])
+                ];
+            }
+
+            $modelconfig = ngConfigs::find()->all();
+            $dataNgConfig = [];
+            foreach ($modelconfig as $config) {
+                $dataNgConfig[] = $config->toArray();
+            }
+
             // Lista para las dependencias
-            $dependency = GdTrdDependencias::findAll(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo'] ]);
+            $dependency = GdTrdDependencias::findAll(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ]);
             foreach($dependency as $value){
                 $dataList[] = ['id' => $value->idGdTrdDependencia, 'val' =>$value->codigoGdTrdDependencia.' - '.$value->nombreGdTrdDependencia];
             }
@@ -128,6 +162,7 @@ class ConfiguracionGeneralController extends Controller{
             $response = [
                 'message' => 'Ok',
                 'data' => $data,
+                'dataNgConfig' => $dataNgConfig,
                 'dataList' => $dataList,
                 'status' => 200
             ];
@@ -144,6 +179,29 @@ class ConfiguracionGeneralController extends Controller{
         }
     }
 
+    /**
+     * Función para buscar por criterio en un array
+     */
+    public function searchSpecifically($data, $search) {
+        return $data['name'] === $search;
+    }
+
+    /**
+     * Función filtar la data de ls configuración ya existente
+     */
+    public function filterDataConfigGeneral($ngConfigCurrent, $item) {
+        $configCurrentResult = null;
+        $resultsFilterItem = array_filter($ngConfigCurrent, function($elemento) use ($item) {
+            return $this->searchSpecifically($elemento, $item);
+        });
+        if ($resultsFilterItem) {
+            foreach($resultsFilterItem as $resultFilterItem) {
+                $configCurrentResult = $resultFilterItem;
+            }
+        }
+
+        return $configCurrentResult;
+    }
 
      /**
      * Updates an existing CgGeneral model.
@@ -152,30 +210,58 @@ class ConfiguracionGeneralController extends Controller{
      * @return mixed
      * @throws NotFoundHttpException if the model cannot be found
      */
-    public function actionUpdate()
-    {
+    public function actionUpdate() {
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
-
-            $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
-            if (!empty($jsonSend)) {
-                //*** Inicio desencriptación POST, PUT ***//
-                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
-                if ($decrypted['status'] == true) {
-                    $request = $decrypted['request'];
-                } else {
-                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
-                    $response = [
-                        'message' => Yii::t('app', 'errorDesencriptacion'),
-                        'data' => Yii::t('app', 'errorDesencriptacion'),
-                        'status' => Yii::$app->params['statusErrorEncrypt'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
+            $dataPost = Yii::$app->request->post();
+            $request = json_decode($dataPost['data'], true);
+            $requestNgConfig = json_decode($dataPost['dataNgConfig'], true);
+            $requestNgConfigModules = json_decode($dataPost['modules'], true);
+            if (!empty($request)) {
+                foreach ($request as $key => $value) {
+                    if ($value == '') {$keyss[] = $key; unset($request[$key]);}
                 }
-                //*** Fin desencriptación POST, PUT ***//
 
                 $id = $request['id'];
                 $dataOld = '';
+                $a = 0;
                 $dataNew = '';
+                $adata = $request;
+
+                $ngConfigCurrent = ngConfigs::find()
+                    ->where(['IN','module', $requestNgConfigModules])
+                    ->all();
+                $errors = [];
+                //return $requestNgConfig;
+                foreach ($requestNgConfig as $ngConfig) {
+                    $dataConfigcurrent = $this->filterDataConfigGeneral($ngConfigCurrent, $ngConfig['name']);
+                    if ($dataConfigcurrent) {
+                        if ($dataConfigcurrent['value'] != $ngConfig['value']) {
+                            $pp = [$dataConfigcurrent, $ngConfig];
+                            $modelconfig = ngConfigs::findOne(['name' => $ngConfig['name']]);
+                            if (in_array($modelconfig->module, ['envioNotificaciones', 'envioInfo'])) {
+                                if($ngConfig['value'] == "true"){
+                                    $ngConfig['value'] = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                                }else{
+                                    $ngConfig['value'] = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+                                }
+                            }
+                            $modelconfig->value = strval($ngConfig['value']);
+                            if (!$modelconfig->save()) {
+                                $errors[] = [$modelconfig, $modelconfig->getErrors()];
+                            }
+                        }
+                    }
+                    error_log(json_encode((array)$dataConfigcurrent));
+                }
+                if (count($errors) > 0) {
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => $errors,
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
 
                 //**Valida los valores limite de tamaño parametrizado en php.ini*/
                 $max_file = str_replace('M', '', ini_get('upload_max_filesize'));
@@ -187,7 +273,7 @@ class ConfiguracionGeneralController extends Controller{
                     $uploadMaxFilesize = (int) ($max_post);
                 }
 
-                if((int) $request['tamanoArchivoCgGeneral'] >  $uploadMaxFilesize){
+                if((int) $adata['tamanoArchivoCgGeneral'] > $uploadMaxFilesize) {
 
                     Yii::$app->response->statusCode = 200;
                     $response = [
@@ -205,45 +291,50 @@ class ConfiguracionGeneralController extends Controller{
 
                 $modelCgGeneral = $this->findModel($id);
 
+                $fileUpload = UploadedFile::getInstanceByName('fileUpload');
+
+                if(isset($fileUpload->error) && $fileUpload->error === 1) {
+
+                    $uploadMaxFilesize = ini_get('upload_max_filesize');
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app','errorValidacion'),
+                        'data' => ['error' => [Yii::t('app', 'uploadMaxFilesize', [
+                            'uploadMaxFilesize' => $uploadMaxFilesize
+                        ])]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+
+                if ($fileUpload) {
+                    $ruta = $modelCgGeneral->attributes;
+                    $ruta = $ruta['LogoClienteCgGeneral'];
+                    $pathUploadFile = Yii::getAlias('@webroot')."/" ."img". "/";
+
+                    // Se sube la imagen tambien en el frontend para que se muestre en el formulario de PQRS
+                    $explode = explode('api', $pathUploadFile);
+                    $pathUploadFileFrontend = $explode[0].'frontend'.$explode[1];
+
+                    if (!file_exists($pathUploadFile)) {
+                        if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
+                            $rutaOk = false;
+                        }
+                    }
+                    $uploadExecuteFrontend = $fileUpload->saveAs($pathUploadFileFrontend . 'logoEntidad.png', false);
+                    $uploadExecute = $fileUpload->saveAs($pathUploadFile . 'logoEntidad.png', false);
+                    $adata['LogoClienteCgGeneral'] = $pathUploadFile;
+                }
+
                 # Se obtiene la información del log anterior
                 $dataOld = self::dataLog($modelCgGeneral);
 
                 # Atributos de la configuración general
-                $modelCgGeneral->attributes = $request;
-                $modelCgGeneral->resolucionesCgGeneral = $request['resolucionesCgGeneral'] ? 10 : 0;
-                $modelCgGeneral->resolucionesNameCgGeneral = strtoupper($request['resolucionesNameCgGeneral']);
+                $modelCgGeneral->attributes = $adata;
+                $modelCgGeneral->resolucionesCgGeneral = !empty($adata['resolucionesCgGeneral']) ? 10 : 0;
+                $modelCgGeneral->resolucionesNameCgGeneral = strtoupper($adata['resolucionesNameCgGeneral']);
 
-                if($modelCgGeneral->save()){
-
-                    # Consulta para obtener la información actualizada del nuevo registro para el log
-                    $modelNew = CgGeneral::findOne(['idCgGeneral' => $modelCgGeneral->idCgGeneral]);
-                    $dataNew = self::dataLog($modelNew);
-
-                    /***    Log de Auditoria  ***/
-                    HelperLog::logAdd(
-                        true,
-                        Yii::$app->user->identity->id, //Id user
-                        Yii::$app->user->identity->username, //username
-                        Yii::$app->controller->route, //Modulo
-                        Yii::$app->params['eventosLogText']['updateConfigGeneral'] . ", de la tabla CgGeneral", //texto para almacenar en el evento
-                        $dataOld, //data old string
-                        $dataNew, //data string
-                        array() //No validar estos campos
-                    );
-                    /***    Fin log Auditoria   ***/
-
-                    $transaction->commit();
-
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app','successUpdate'),
-                        'data' => [],
-                        'status' => 200,
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-
-                }  else {
-
+                if (!$modelCgGeneral->save()) {
                     $transaction->rollBack();
 
                     Yii::$app->response->statusCode = 200;
@@ -255,6 +346,78 @@ class ConfiguracionGeneralController extends Controller{
                     return HelperEncryptAes::encrypt($response, true);
                 }
 
+                if (!HelperBodega::alreadyInUse()) {
+                    $storageConfig = $adata['storage'];
+
+                    //guardar el proveedor y las credenciales para su login
+                    if (isset($storageConfig['StorageId'])) {
+                        $modelProveedorAlmacenamiento = CgTipoAlmacenamiento::findOne(['idcgTipoAlmacenamiento' => $storageConfig['StorageId']]);
+                    } else {
+                        $modelProveedorAlmacenamiento = new CgTipoAlmacenamiento();
+                    }
+
+                    $modelProveedorAlmacenamiento->proveedorcgTipoAlmacenamiento = $storageConfig['StorageProvider'];
+
+                    $modelProveedorAlmacenamiento->BasePath = $storageConfig['StorageBasePath'] ?? null;
+                    $modelProveedorAlmacenamiento->ClientId = $storageConfig['StorageClientId'] ?? null;
+                    $modelProveedorAlmacenamiento->ClientSecret = $storageConfig['StorageClientSecret'] ?? null;
+                    $modelProveedorAlmacenamiento->TenantId = $storageConfig['StorageTenantId'] ?? null;
+                    $modelProveedorAlmacenamiento->UserId = $storageConfig['StorageUserId'] ?? null;
+                    $modelProveedorAlmacenamiento->FolderId = $storageConfig['StorageFolderId'] ?? null;
+                    $modelProveedorAlmacenamiento->Key = $storageConfig['StorageKey'] ?? null;
+                    $modelProveedorAlmacenamiento->SecretKey = $storageConfig['StorageSecretKey'] ?? null;
+                    $modelProveedorAlmacenamiento->BucketName = $storageConfig['StorageBucketName'] ?? null;
+                    $modelProveedorAlmacenamiento->Region = $storageConfig['StorageRegion'] ?? null;
+
+                    $storageConfigFileUpload = UploadedFile::getInstanceByName('storageConfigFile');
+
+                    if (!$modelProveedorAlmacenamiento->save()) {
+                        $transaction->rollBack();
+
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => $modelProveedorAlmacenamiento->getErrors(),
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+
+                    if ($storageConfigFileUpload) {
+                        $pathUploadFile = Yii::getAlias('@webroot') . "/" . Yii::$app->params['pathAuth'] . "/";
+
+                        FileHelper::createDirectory($pathUploadFile, 0775, true);
+
+                        $uploadExecute = $storageConfigFileUpload->saveAs($pathUploadFile . Yii::$app->params['googleAuthName']);
+                    }
+                }
+
+                # Consulta para obtener la información actualizada del nuevo registro para el log
+                $modelNew = CgGeneral::findOne(['idCgGeneral' => $modelCgGeneral->idCgGeneral]);
+                $dataNew = self::dataLog($modelNew);
+
+                /***    Log de Auditoria  ***/
+                HelperLog::logAdd(
+                    true,
+                    Yii::$app->user->identity->id, //Id user
+                    Yii::$app->user->identity->username, //username
+                    Yii::$app->controller->route, //Modulo
+                    Yii::$app->params['eventosLogText']['updateConfigGeneral'] . ", de la tabla CgGeneral", //texto para almacenar en el evento
+                    $dataOld, //data old string
+                    $dataNew, //data string
+                    array() //No validar estos campos
+                );
+                /***    Fin log Auditoria   ***/
+
+                $transaction->commit();
+
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'successUpdate'),
+                    'data' => [],
+                    'status' => 200,
+                ];
+                return HelperEncryptAes::encrypt($response, true);
             } else {
                 Yii::$app->response->statusCode = 200;
                 $response = [
@@ -334,14 +497,21 @@ class ConfiguracionGeneralController extends Controller{
             $labelModel = $model->attributeLabels();
             $dataLog = '';
 
+            if(isset($model->idDependenciaPqrsCgGeneral0)){
+                $idDepCgGeneral = $model->idDependenciaPqrsCgGeneral0->nombreGdTrdDependencia;
+            }
+            else{
+                $idDepCgGeneral = '';
+            }
+
             foreach ($model as $key => $value) {
                 switch ($key) {
                     case 'idDependenciaPqrsCgGeneral':
                         $dataLog .= 'Id de la dependencia: '.$model->idDependenciaPqrsCgGeneral.', ';
-                        $dataLog .= 'Dependencia: '.$model->idDependenciaPqrsCgGeneral0->nombreGdTrdDependencia.', ';
+                        $dataLog .= 'Dependencia: '.$idDepCgGeneral.', ';
                     break;
                     case 'estadoCgGeneral':
-                        $dataLog .= $labelModel[$key].': '.Yii::$app->params['statusTodoNumber'][$value].', ';
+                        $dataLog .= $labelModel[$key].': '.CgEstados::getTextoEstado('statusTodoText', $value) . ', ';
                     break;
                     default:
                         $dataLog .= $labelModel[$key].': '.$value.', ';
@@ -362,8 +532,7 @@ class ConfiguracionGeneralController extends Controller{
         $data = [];
 
         # Consulta de la configuración general del sistema activa
-        $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  Yii::$app->params['statusTodoText']['Activo']]);
-
+        $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
         if(!is_null($modelCgGeneral)){
 
             $data = [
@@ -377,7 +546,7 @@ class ConfiguracionGeneralController extends Controller{
                 'idDependenciaPqrsCgGeneral'      => $modelCgGeneral->idDependenciaPqrsCgGeneral,
                 'tiempoInactividadCgGeneral'      => $modelCgGeneral->tiempoInactividadCgGeneral,
                 'iniConsClienteCgGeneral'         => $modelCgGeneral->iniConsClienteCgGeneral,
-            ];    
+            ]; 
 
             return [
                 'status'  => true,
@@ -445,7 +614,7 @@ class ConfiguracionGeneralController extends Controller{
                     'label'          => $dataRelation->etiquetaCgEtiquetaRadicacion,
                     'description'    => $dataRelation->descripcionCgEtiquetaRadicacion,
                     'date'           => $dataRelation->creacionCgEtiquetaRadicacion,
-                    'statusText'     => Yii::t('app', 'statusTodoNumber')[$dataRelation->estadoCgEtiquetaRadicacion],
+                    'statusText'     => CgEstados::getTextoEstado('statusTodoText', $dataRelation->estadoCgEtiquetaRadicacion),
                     'status'         => $dataRelation->estadoCgEtiquetaRadicacion,
                     'rowSelect'      => false,
                     'idInitialList'  => 0
@@ -484,7 +653,7 @@ class ConfiguracionGeneralController extends Controller{
         $data = [];
 
         # Consulta de la configuración general del sistema activa
-        $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  Yii::$app->params['statusTodoText']['Activo']]);
+        $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
         if(!is_null($modelCgGeneral)){
 
@@ -507,10 +676,9 @@ class ConfiguracionGeneralController extends Controller{
             return HelperEncryptAes::encrypt($response, true);   
         }   
 
-    }  
+    }
 
-
-    /* Cambio de estado de la configuracion de etiqueta de radicacion, 
+    /* Cambio de estado de la configuracion de etiqueta de radicacion,
     * no puede haber ningún registro que no este activo.
     */
     public function actionChangeStatusLabel()
@@ -553,23 +721,22 @@ class ConfiguracionGeneralController extends Controller{
 
                 # Se valida cuantos registros activos se encuentran
                 $countLabel = CgEtiquetaRadicacion::find()
-                    ->where(['cgEtiquetaRadicacion.estadoCgEtiquetaRadicacion' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->where(['cgEtiquetaRadicacion.estadoCgEtiquetaRadicacion' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->count();
 
+                if ($model->estadoCgEtiquetaRadicacion == CgEstados::getCodigoEstado('statusTodoText', 'activo') && $countLabel >= 2) {
+                    $model->estadoCgEtiquetaRadicacion = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+                    $estadoOLD = CgEstados::getCodigoEstado('statusTodoText', 'activo');
 
-                if ($model->estadoCgEtiquetaRadicacion == Yii::$app->params['statusTodoText']['Activo'] && $countLabel >= 2) {
-                    $model->estadoCgEtiquetaRadicacion = Yii::$app->params['statusTodoText']['Inactivo'];
-                    $estadoOLD = Yii::$app->params['statusTodoText']['Activo'];
-
-                }  elseif ($model->estadoCgEtiquetaRadicacion == Yii::$app->params['statusTodoText']['Activo'] && $countLabel <= 2) {
+                }  elseif ($model->estadoCgEtiquetaRadicacion == CgEstados::getCodigoEstado('statusTodoText', 'activo') && $countLabel <= 2) {
 
                     # Retorna error para que no desactive el único registro
                     $valid = false;                 
-                    $estadoOLD = Yii::$app->params['statusTodoText']['Activo'];
+                    $estadoOLD = CgEstados::getCodigoEstado('statusTodoText', 'activo');
 
                 } else {
-                    $model->estadoCgEtiquetaRadicacion = Yii::$app->params['statusTodoText']['Activo'];
-                    $estadoOLD = Yii::$app->params['statusTodoText']['Inactivo'];
+                    $model->estadoCgEtiquetaRadicacion = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                    $estadoOLD = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                 }
 
                 if ($model->save()) {
@@ -580,7 +747,7 @@ class ConfiguracionGeneralController extends Controller{
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->username, //username
                         Yii::$app->controller->route, //Modulo
-                        Yii::$app->params['eventosLogText']['ChangeStatusLabel'] . $model->etiquetaCgEtiquetaRadicacion. ' con el estado: '. Yii::t('app','statusTodoNumber')[$model->estadoCgEtiquetaRadicacion],// texto para almacenar en el evento
+                        Yii::$app->params['eventosLogText']['ChangeStatusLabel'] . $model->etiquetaCgEtiquetaRadicacion. ' con el estado: '. CgEstados::getTextoEstado('statusTodoText', $model->estadoCgEtiquetaRadicacion),// texto para almacenar en el evento
                         [], //DataOld
                         [], //Data en string
                         array() //No validar estos campos
@@ -590,13 +757,13 @@ class ConfiguracionGeneralController extends Controller{
                     $dataResponseOld[] = [
                         'id' => $model->idCgEtiquetaRadicacion,
                         'status' => $estadoOLD,
-                        'statusText' => Yii::t('app', 'statusTodoNumber')[$estadoOLD],
+                        'statusText' => CgEstados::getTextoEstado('statusTodoText', $estadoOLD),
                         'idInitialList' => $dataExplode[1] * 1
                     ];
                     $dataResponse[] = [
                         'id' => $model->idCgEtiquetaRadicacion,
                         'status' => $model->estadoCgEtiquetaRadicacion,
-                        'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgEtiquetaRadicacion], 
+                        'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgEtiquetaRadicacion),
                         'idInitialList' => $dataExplode[1] * 1
                     ];
 
@@ -650,9 +817,6 @@ class ConfiguracionGeneralController extends Controller{
             }
             # Fin de evaluar respuesta de datos guardados #
 
-
-            return HelperEncryptAes::encrypt($response, true);
-
         } else {
             Yii::$app->response->statusCode = 200;
             $response = [
@@ -678,5 +842,39 @@ class ConfiguracionGeneralController extends Controller{
         }
 
         throw new NotFoundHttpException(Yii::t('app', 'notFoundHttpException'));
+    }
+
+    /**
+     * Obtener los parametros de oauth
+     */
+    public function actionGetOauthConfig()
+    {
+        $data = ngConfigs::find()->select(['name', 'value'])->where(['module' => 'oauth'])->asArray()->all();
+        //return $data;
+        /*if(empty($data)){
+            throw new NotFoundHttpException(Yii::t('app', 'notFoundHttpException'));
+        }*/
+        
+        $response = [];
+
+        foreach($data as $dt) {
+            $key = $dt['name'];
+            $value = $dt['value'];
+            $response[$key] = $value;
+        }
+        //return $response;
+        Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => 'Ok',
+                'data' => $response,
+                'status' => '200',
+            ];
+        //return HelperEncryptAes::encrypt($response, true);
+        return $response;
+    }
+
+    public function actionIndex()
+    {
+        return true;
     }
 }

@@ -33,7 +33,7 @@ use yii\filters\auth\HttpBearerAuth;
 use yii\filters\auth\QueryParamAuth;
 use yii\filters\auth\CompositeAuth;
 
-
+use api\models\CgEstados;
 
 /**
  * CgFirmasCertificadasController implements the CRUD actions for CgFirmasCertificadas model.
@@ -54,7 +54,7 @@ class CgFirmasCertificadasController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -62,15 +62,15 @@ class CgFirmasCertificadasController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -472,7 +472,7 @@ class CgFirmasCertificadasController extends Controller
                 $transaction = Yii::$app->db->beginTransaction();
 
                 $firmaCertificada = CgFirmasCertificadas::findOne(['idCgFirmaCertificada' => $id]);
-                $firmaCertificada->estadoCgFirmaCertificada == yii::$app->params['statusTodoText']['Activo'] ? $estado = 'Activo' : $estado = 'Inactivo';
+                $firmaCertificada->estadoCgFirmaCertificada == CgEstados::getCodigoEstado('statusTodoText', 'activo') ? $estado = 'Activo' : $estado = 'Inactivo';
 
                 $dataOld = 'Id proveedor: ' . $firmaCertificada->idCgFirmaCertificada;
                 $dataOld .= ', Nombre Firma Certificada: ' . $firmaCertificada->nombreCgFirmaCertificada;
@@ -587,10 +587,10 @@ class CgFirmasCertificadasController extends Controller
 
                 $model = $this->findModel($dataExplode[0]);
 
-                if ($model->estadoCgFirmaCertificada == yii::$app->params['statusTodoText']['Activo']) {
-                    $model->estadoCgFirmaCertificada = yii::$app->params['statusTodoText']['Inactivo'];
+                if ($model->estadoCgFirmaCertificada == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                    $model->estadoCgFirmaCertificada = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                 } else {
-                    $model->estadoCgFirmaCertificada = yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoCgFirmaCertificada = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 }
 
                 if ($model->save()) {
@@ -670,7 +670,7 @@ class CgFirmasCertificadasController extends Controller
     {
         #Consulta para obtener los datos del estado y fecha del proveedor
         $firmaCertificada = CgFirmasCertificadas::findOne(['idCgFirmaCertificada' => $request['idCgFirmaCertificada']]);
-        $firmaCertificada->estadoCgFirmaCertificada == yii::$app->params['statusTodoText']['Activo'] ? $estado = 'Activo' : $estado = 'Inactivo';
+        $firmaCertificada->estadoCgFirmaCertificada == CgEstados::getCodigoEstado('statusTodoText', 'activo') ? $estado = 'Activo' : $estado = 'Inactivo';
 
         $data = 'Id proveedor: ' . $firmaCertificada->idCgFirmaCertificada;
         $data .= ', Nombre Firma Certificada: ' . $firmaCertificada->nombreCgFirmaCertificada;

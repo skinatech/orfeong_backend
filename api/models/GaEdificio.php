@@ -54,8 +54,8 @@ class GaEdificio extends \yii\db\ActiveRecord
             [['idDepartamentoGaEdificio', 'idMunicipioGaEdificio', 'estadoGaEdificio'], 'integer'],
             [['creacionGaEdificio'], 'safe'],
             [['nombreGaEdificio'], 'string', 'max' => 80],
-            [['idDepartamentoGaEdificio'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico2::className(), 'targetAttribute' => ['idDepartamentoGaEdificio' => 'nivelGeografico2']],
-            [['idMunicipioGaEdificio'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico3::className(), 'targetAttribute' => ['idMunicipioGaEdificio' => 'nivelGeografico3']],
+            [['idDepartamentoGaEdificio'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico2::class, 'targetAttribute' => ['idDepartamentoGaEdificio' => 'nivelGeografico2']],
+            [['idMunicipioGaEdificio'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico3::class, 'targetAttribute' => ['idMunicipioGaEdificio' => 'nivelGeografico3']],
         ];
     }
 
@@ -81,7 +81,7 @@ class GaEdificio extends \yii\db\ActiveRecord
      */
     public function getIdDepartamentoGaEdificio0()
     {
-        return $this->hasOne(NivelGeografico2::className(), ['nivelGeografico2' => 'idDepartamentoGaEdificio']);
+        return $this->hasOne(NivelGeografico2::class, ['nivelGeografico2' => 'idDepartamentoGaEdificio']);
     }
 
     /**
@@ -91,7 +91,7 @@ class GaEdificio extends \yii\db\ActiveRecord
      */
     public function getIdMunicipioGaEdificio0()
     {
-        return $this->hasOne(NivelGeografico3::className(), ['nivelGeografico3' => 'idMunicipioGaEdificio']);
+        return $this->hasOne(NivelGeografico3::class, ['nivelGeografico3' => 'idMunicipioGaEdificio']);
     }
 
     /**
@@ -101,6 +101,6 @@ class GaEdificio extends \yii\db\ActiveRecord
      */
     public function getGaPisos()
     {
-        return $this->hasMany(GaPiso::className(), ['idGaEdificio' => 'idGaEdificio']);
+        return $this->hasMany(GaPiso::class, ['idGaEdificio' => 'idGaEdificio']);
     }
 }

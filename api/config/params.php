@@ -1,4 +1,5 @@
 <?php
+
 /**
  * Que es este módulo o Archivo
  *
@@ -18,10 +19,11 @@
 
 
 return [
-    'adminEmail' => 'pruebas@skinatech.com',
+    'adminEmail' => 'alertas@skinatech.com',
     'supportedLanguages' => ['en', 'es', 'pt'],
-    'aplicacion' => 'http://localhost/pruebas/ng_backend/api/web/',
-    'webrootApi' => '/var/www/html/pruebas/ng_backend/api/web/',
+    'aplicacion' => 'http://192.168.8.151/ng_backend/api/web/',
+    'webrootApi' => '/var/www/html/ng_backend/api/web/',
+    'sistema' => 'OrfeoNG',
 
     'motorDB' => 'MYSQL', // Motor utilizado para la basede  datos principal: ['MYSQL', 'POSTGRESQL', 'MSSQL', 'ORACLE']
 
@@ -33,16 +35,17 @@ return [
 
     /** SphinxClient */
     'SetServer' => 'localhost',
-    'SetMaxQueryTime' => 5000,
-    'SetLimitsMin' => 0 ,
-    'SetLimitsMax' => 200 ,
+    //'SetMaxQueryTime' => 5000,
+    'SetMaxQueryTime' => 500,
+    'SetLimitsMin' => 0,
+    'SetLimitsMax' => 200,
     'IndexerSphinx' => 'test1stemmed',
     'idIndexerSphinx' => 'idocrdatos',
 
     /** Valores por defectos de la tabla clientes ciudadanos deatlles */
     'clientesciudadanosdetalles' => [
         'idUser' => 1,
-        'idTipoIdentificacion' => 1 
+        'idTipoIdentificacion' => 1
     ],
 
     /** Usuario de salida, este usuario sera el tramitador de los radicados finalizados */
@@ -50,16 +53,24 @@ return [
     'userAnonimoPQRS' => 'anonimo',
     'idUserLogCron' => 1, // Usuario a nombre quien quedará la traza de los Cron ejecutados en el sistema
 
+    'ActionDefaulPqrs' => [
+        'grupoSisben' => 1,
+        'actEcomica' => 8,
+        'estrato' => 8,
+        'vulnerabilidad' => 9,
+        'escolaridad' => 10,
+    ],
+
     /** Estados de respuesta json */
     'statusErrorValidacion' => 322, //Estado de error de validación
     'statusErrorAccessDenied' => 330, //Estado de error de permisos sobre acciónstatusTodoText
     'statusErrorEncrypt' => 390, //Estado de error en encriptación y desencriptación
 
     /** Cantidad de días en la que vencen los tokens, validado en DÍAS **/
-    'TimeExpireToken' => 0,
+    'TimeExpireToken' => 1000,
 
     /*** Cantidad mínima de contraseñas diferentes anteriores (utilizado cada vez que se cambia la contraseña) */
-    'cantDiferentsPasswords' => 6,
+    'cantDiferentsPasswords' => 1,
 
     /** Días para solicitar cambio de contraseña a los usuarios **/
     'daysChangePassword' => 100000,
@@ -68,7 +79,7 @@ return [
     'highestColumn' => 'Q',
 
     /** Regional por defecto si no se configura en la TRD */
-    'regionalDefaul' => 'Bogota D.C',
+    'regionalDefaul' => 'Bogotá D.C',
     'maskDefaul' => 'Columnas separadas',
 
     /** Limite establecido para los registros que se muestran en el datatable del index **/
@@ -78,6 +89,9 @@ return [
 
     /** Limite establecido para los registros que se muestran en el dashboard del index **/
     'limitDashboardRecords' => 10,
+
+    /** Limite establecido para los registros que se muestran en el dashboard del index **/
+    'paginationInformed' => [20],
 
     /** Limite para los listados de reportes */
     'limitRecordsReports' => 20,
@@ -96,9 +110,11 @@ return [
     'permissionsUpdateSapCode' => 'permissionsUpdateSapCode',
     'permissionsRolFilingTypes'=> 'version1/roles/roles/create-rol-tipo-radicado', // Roles tipos radicados
     'permissionsRadicacionEmail'=> 'version1%radicacion%radicacion-email%login-email', // Radicacion Email
+    'permissionsRadicacionEmailOauth'=> 'version1%radicacion%radicacion-email-oauth%login-email-oauth', // Radicacion Email
     'permissionsRadiCorresDownload' => 'version1/radicacion/documentos/download-document', //Descargar documentos
+    'permissionsRespuestaRapida' => 'version1%radicacion%radicados%quick-response', //Respuesta rapida
     'permissionsVoBo' => 'version1%radicacion%transacciones%vobo', // Aprobación visto bueno
-    'permissionsViewLocationArchived' => 'version1%gestionArchivo%gestion-archivo%view-location', 
+    'permissionsViewLocationArchived' => 'version1%gestionArchivo%gestion-archivo%view-location',
     'permissionsArchiveExpedient' => 'version1%radicacion%transacciones%archive-filing',
     'permissionsSearchReport' => 'version1%reportes%reportes-personalizados%index',
     'permissionsCrossReference' => 'version1%gestionDocumental%expedientes%cross-reference',
@@ -139,10 +155,19 @@ return [
         11 => 'Finalizado',
 
         # Estados distribución y envio
-        6 => 'Listo para enviar',       
+        5 => 'Respuesta Parcial',
+        6 => 'Listo para enviar',
         7 => 'Pendiente por entregar',
         8 => 'Entregado',
-        9 => 'Devuelto',        
+        9 => 'Devuelto',
+
+        # Estados de planillas de envio
+        209 => 'En espera',
+        210 => 'En revisión',
+        212 => 'Pendiente por recibir',
+        213 => 'Aprobado',
+        214 => 'Eliminado',
+        217 => 'Planilla externa',
 
         # Estado de archivo
         12 => 'Archivado',
@@ -174,7 +199,8 @@ return [
         'Inactivo' => 0,
         'Activo' => 10,
         'Finalizado' => 11,
-        
+        'Respuesta Parcial' => 5,
+
         # Estados distribución y envio
         'ListoEnvio' => 6,
         'PendienteEntrega' => 7,
@@ -202,9 +228,30 @@ return [
 
         # Estado de PQRS
         'DesistirRadicado' => 22,
-        
+
         # Estado vacio
         '' => 100
+    ],
+
+    /*** Tipos de tramites para radicacion de radicados ***/
+    'tipeTramiteRadicadoNumber' => [
+        1 => 'Viaticos',
+        2 => 'Servicios Publicos',
+        3 => 'Pago contratista',
+        4 => 'Factura a proveedores',
+    ],
+    
+    'tipeTramiteRadicadoText' => [
+        'Viaticos' => 1,
+        'Servicios Publicos' => 2,
+        'Pago contratista' => 3,
+        'Factura a proveedores' => 4,
+    ],
+    
+    /*** Trd para el tipo de tramite viaticos ***/
+    'TrdViaticos' => [
+        'serie' => 3,
+        'subserie' => 3,
     ],
 
     /*** Tipos de estados para la anulacion de radicados ***/
@@ -229,6 +276,12 @@ return [
         'firmadoDigitalmente' => 13,
     ],
 
+    /** Estados Documentos Principales **/
+    'statusDocumentoPrincipalPqrs' => [
+        'Documento Principal PQRS' => 1,
+        'Documento Principal PQRS Firmado' => 2,
+    ],
+
     'statusDocsPrincipalesNumber' => [
         13 => 'Firmado digitalmente',
         12 => 'En proceso de firma digital',
@@ -243,6 +296,11 @@ return [
         20 => 'Firmado físicamente'
     ],
 
+    'statusDocumentoPrincipalPqrsNumber' => [
+        1 => 'Documento Principal PQRS',
+        2 => 'Documento Principal PQRS Firmado',
+    ],
+
     /* Niveles de busqueda de los radicados */
     'searchLevelText' => [
         'Avanzado' => 1,
@@ -250,8 +308,9 @@ return [
         'Basico' => 3,
     ],
 
-    /** Si, No para campos tratados como boolean */
+    /** Si, No para campos tratados como boolean  el cambio a 10 aca es por que se usa poruqe en la base de datos de develop guarda isRadicado como 10 o 0 */
     'SiNoBooleanNumber' => [
+        10 => 'Si',
         1 => 'Si',
         0 => 'No',
     ],
@@ -260,7 +319,7 @@ return [
         'No' => 0,
     ],
 
-    /** Tipo Préstamo **/  
+    /** Tipo Préstamo **/
     'statusLoanTypeText' => [
         'ConsultaSala' => 1,
         'PrestamoFisico' => 2,
@@ -272,21 +331,24 @@ return [
         3 => 'Préstamo Digital',
     ],
 
-    /** Requerimiento del Préstamo **/  
+    /** Requerimiento del Préstamo **/
     'statusLoanRequirementText' => [
         'Carpeta' => 1,
         'Documento' => 2,
+        'Orfeo Anterior' => 3,
     ],
     'statusLoanRequirementNumber' => [
         1 => 'Carpeta',
         2 => 'Documento',
+        3 => 'Orfeo Anterior',
     ],
-    
+
     /*** Id Roles ***/
-    'idRoles' =>[
+    'idRoles' => [
         'Externo' => 6,
+        'PendienteValidar' => 7,
     ],
-    
+
     /*** Tipos de usuario (BD)***/
     'tipoUsuario' => [
         'Administrador del Sistema' => 1,
@@ -295,6 +357,7 @@ return [
         'Usuario Funcional' => 4,
         'Usuario Jefe' => 5,
         'Externo' => 6,
+        'Pendiente validar' => 7,
     ],
     'tipoUsuarioText' => [
         1 => 'Administrador del Sistema',
@@ -303,6 +366,7 @@ return [
         4 => 'Usuario Funcional',
         5 => 'Usuario Jefe',
         6 => 'Externo',
+        7 => 'Pendiente validar',
     ],
 
     /*** Tipos de personas (BD)***/
@@ -311,6 +375,7 @@ return [
         'personaNatural' => 2, // Persona Natural
         'funcionario' => 3, // Funcionario
         'apoderado' => 6, // Apoderado
+        'NiñoNiñaAdolescente' => 7,
     ],
 
     'tipoPersonaNumber' => [
@@ -318,6 +383,19 @@ return [
         2 => 'Persona Natural', // Persona Natural
         3 => 'Funcionario', // Funcionario
         6 => 'Apoderado', // Apoderado
+        7 => 'Niño, Niña o Adolescente',
+    ],
+
+    'ColorCharts' => [
+        0 => 'rgba(255, 69, 0, 0.7)',
+        1 => 'rgba(75, 0, 130, 0.7)',
+        2 => 'rgba(255, 127, 0, 0.7)',
+        3 => 'rgba(64, 224, 208, 0.7)',
+        4 => 'rgba(255, 255, 5, 0.7)',
+        5 => 'rgba(65, 105, 225, 0.7)',
+        6 => 'rgba(255, 20, 147, 0.7)',
+        7 => 'rgba(64, 224, 208, 0.7)',
+        8 => 'rgba(164, 224, 208, 0.7)',
     ],
 
     /*** Tipos de archivos aceptados para subir los documentos de renta ***/
@@ -327,10 +405,8 @@ return [
     'idUserTipoDefault' => 2, // Analista
     'idRolGestionDocumental' => 2,
 
-    'maxIntentosLogueo' => 3, //Cantidad maxima de intentos de logueoload
-
     'rowsUploadExcel' => '10', //Cantidad del filas de una hoja de excel
-    
+
     /*** Variables para el procesamiento de archivos ***/
     'routeMassive' => 'tmp_masiva', // Ruta de los archivos subidos
     'nomCarpetaUsuarios' => 'usuariosMasivos', // nombre de la carpeta de subida del archivo temporal de usuarios
@@ -339,19 +415,21 @@ return [
     'nomCarpetaTrd' => 'archivoTrd', // nombre de la carpeta de subida del archivo temporal de la TRD
     'cantRegistrosFormato' => 100, // cantidad de registros que se van a generar con las listas desplegable en el archivo masivo
     'nomCarpetaDocumentos' => 'documentosCliente', // nombre de la carpeta de subida del archivos y documentos del cliente
-    'routeDocuments' => 'bodega/'.date('Y'), // Ruta de los documentos
-    'routeDownloads' => 'bodega/downloads', // Ruta de de carpeta de descarga
+    'routeDocuments' => date('Y'), // Ruta de los documentos en bodega
+    'routeDownloads' => 'downloads', // Ruta de carpeta de descarga
     'routeDownloadsBarCodeConsecutivo' => 'bar_code_consecutivos', // Ruta para descargar el bar code de consecutivos para expedientes
     'routeFirmaDigitalOrfeo' => 'firmaDigitalOrfeo', // Ruta de firma de Orfeo
-    'routeFileZipBase' => 'base.zip', // Ruta del archivo base para comprimir
+    'routeFileZipBase' => 'bodega/tmp/base.zip', // Ruta del archivo base para comprimir
     'nomCarpetaRenta' => 'renta_', //nombre de la carpeta de rentas del cliente
     'CarpGestionPlantillas' => 'plantillas',     //Carpeta gestion de plantillas 
     'CarpFirmasUsuarios' => 'usuarios/img/',     //Carpeta gestion de plantillas 
     'guiaName' => 'no_guia_',
     'usuarioNoExiste' => 'Usuario no Existe',
     'nomRadicado' => 'Radicado',
-    'routeElectronicIndex' => '/bodega/indices_xml/',
-    'routeClosedExpedient' => 'bodega/cierre_expediente',
+    'routeElectronicIndex' => 'indices_xml', // Ruta de indices electronicos en la bodega
+    'routeClosedExpedient' => 'cierre_expediente', // Ruta de cierre expediente en la bodega
+    'nomCarpetaRadicacion' => 'radicacionMasiva',
+    'objetoDocument' => 'Inventario documental individual por dependencia',
 
     'formUniInventario' => 'doc-formato-unico-inventario',
 
@@ -362,20 +440,23 @@ return [
         'viewPdfCaja' => 'pdf/rotuloCajaView.php',
         'viewPdfCarpeta' => 'pdf/rotuloCarpetaView.php',
     ],
-    
+
     /** rutas de front */
     'routesFront' => [
-        'indexRadicado' => 'filing/filing-index/false',
-        'viewRadicado' => 'filing/filing-view/',
-        'indexEnvio' => 'correspondenceManagement/distribution-shipping-index',
-        'viewEnvio' => 'correspondenceManagement/distribution-shipping-view/',
-        'viewExpediente' => 'documentManagement/folder-view/',
-        'indexAdminLoan' => 'documentaryLoans/manage-loan-index', // Mostrar el index del administrador
-        'indexAdminLoanFile' => 'documentaryLoans/manage-loan-index', // Mostrar el index del administrador de préstamos de expediente
-        'indexLoan' => 'documentaryLoans/apply-for-loan-index', // Mostrar el index prestamo solicitante
-        'indexLoanFiles' => 'documentaryLoans/loan-of-files',
-        'viewLocationArchive' => 'archiveManagement/archive-location/',
-        'indexTransferencia' => 'archiveManagement/documentary-transfer-index'
+        'dashboard' => 'admin/dashboard',
+        'indexRadicado' => 'admin/filing/main/false',
+        'viewRadicado' => 'admin/filing/view/',
+        'indexEnvio' => 'admin/correspondence-management/distribution-shipping',
+        'viewEnvio' => 'admin/correspondence-management/distribution-shipping-view/',
+        'viewExpediente' => 'admin/document-management/folders/view/',
+        'indexAdminLoan' => 'admin/documentary-loans/manage-loan/main', // Mostrar el index del administrador
+        'indexAdminLoanFile' => 'admin/documentary-loans/loan-of-files', // Mostrar el index del administrador de préstamos de expediente
+        'indexLoan' => 'admin/documentary-loans/loan-of-files', // Mostrar el index prestamo solicitante
+        'indexLoanFiles' => 'admin/documentary-loans/loan-of-files',
+        'viewLocationArchive' => 'admin/archive-management/archive-filing/location/',
+        'indexTransferencia' => 'admin/archive-management/documentary-transfer',
+        'resetTokenPass' => 'auth/resettokenpass/',
+        'listGeneralNivelGeo' => 'dynamicForms/dynamic-forms/list-general-nivel-geo',
     ],
 
     /***   Log de Auditoria   ***/
@@ -406,7 +487,7 @@ return [
 
         'newTipoRadicado' => 'Se creó un nuevo tipo de radicado con el nombre ',
         'updateTipoRadicado' => 'Se actualizó el tipo de radicado ',
-        
+
         'sendMail' => 'Se envió respuesta por correo del radicado ',
         'FileUpload' => 'Se cargó un archivo',
         'FileUploadMain' => 'Se cargó el documento principal',
@@ -454,6 +535,7 @@ return [
         'procesoFirmaFisica' => 'El inicia proceso de firma física para el documento ',
 
         'asignacionEspacioFisico' => 'Se realizó la asignación de espacio físico ',
+        'ReactiveFile' => 'Se reactivó el trámite del radicado',
 
         'listoEnvio' => 'Se realizó el cambio de estado a listo para enviar ',
         'viewVersing' => 'Se visualizó versionamiento ',
@@ -464,7 +546,7 @@ return [
         'transferenciaDocumentalManual' => 'Se realizó el cambio de estado a pendiente por transferir de los expedientes {nomExp} de la dependencia ',
         'transferenciaDocumentalAceptada' => 'Se aceptó la transferencia del expediente N° {nomExp} de archivo Gestión a archivo Central de forma correcta.',
         'transferenciaDocumentalRechazada' => 'Se rechazó la transferencia del expediente N° {nomExp} con la siguiente observación. ',
-        
+
         'FinalizeFilePqrWithDrawal' => 'Se marcó automáticamente el radicado de PQRSD No. {numeroRadicado} como desistimiento, ya que el ciudadano no respondió en el tiempo indicado la solicitud hecha por la entidad',
 
         //Configuración general
@@ -479,10 +561,26 @@ return [
         'LoadMassive' => 'Se realiza la carga masiva',
 
         // Reportes
-        'createReportCustomer' => 'Se ha creado el reporte: ', 
+        'createReportCustomer' => 'Se ha creado el reporte: ',
         'updateReportCustomer' => 'Se ha actualizado el reporte: ',
-        'sendMailRadicado' => 'Se envío correo'
+        'sendMailRadicado' => 'Se envío correo',
+        'DeferElimination' => 'Se realizo un cambio de estado a aplazado a eliminacion',
 
+        // Planillas de correspondencia
+        'modificarDocumentosPlanilla' => 'Se modificaron documentos de planilla interna',
+        'procesarDocumentosPlanilla' => 'Se modificaron documentos de planilla interna',
+        'eliminarDocumentosPlanilla' => 'Se eliminaron documentos de planilla interna',
+        'agregarDocumentosPlanilla' => 'Se agregaron documentos a planilla interna',
+        'procesadoPlanilla' => 'Se realizó procesamiento de planilla interna',
+        'recibidoPlanilla' => 'Se realizó aprobación de planilla interna',
+        'aprobarPlanilla' => 'Se realizó aprobación de documentos',
+        'devolverPlanilla' => 'Se realizó devolución de documentos',
+        'FileUploadSupport' => 'Se cargó el soporte de cadena presupuestal: ',
+        'EnRevision' => 'Se Se realizó el cambio de estado a En Revisión para la planilla de envío N° ',
+
+        // Respuesta rapida
+        'sendEmailQuickResponse' => 'Se ha enviado la respuesta rapida',
+        'FileUploadSaf' => 'Se cargó el anexo:',
     ],
 
     /***   Log de Auditoria   ***/
@@ -498,9 +596,12 @@ return [
         'Delete' => 'Se eliminó el siguiente registro',
 
         'sendMail' => 'Se envió el radicado al(los) cliente(s) con el correo registrado',
+        'prorroga' => 'Se realizó prórroga de la respuesta del presente radicado',
         'FileUpload' => 'Se realizó la carga del siguiente documento: ',
+        'FileDeleted' => 'Se realizó la eliminación del siguiente documento: ',
         'FileUploadMain' => 'Se realizó la carga del documento principal: ',
         'shipping' => 'Se realizó el envío por correspondencia con los siguientes datos',
+        'updateShipping' => 'Se actualizo el número de guía del envío por correspondencia con los siguientes datos',
         'returnDelivery' => 'Se realizó la devolución de correspondencia por el motivo ',
         'delivered' => 'Se realizó la entrega de correspondencia',
         'EventNew' => 'Se agregó un nuevo evento con la siguiente descripción, ',
@@ -530,13 +631,18 @@ return [
         'addCommentary' => 'Se ha agregado comentario al radicado ',
         'createDetailResolution' => 'Se ha generado detalle de resolución con los datos ',
 
+        // generacion de planillas
+        'generateShippingForm' => 'Se generó la planilla de envío con número ',
+
+        // Respuesta rapida
+        'sendEmailQuickResponse' => 'Se ha enviado la respuesta rapida'
     ],
 
     /***  Log de Expedientes ***/
     'eventosLogTextExpedientes' => [
         'archivado' => 'Se archivo el expediente N°',
         'pendienteTransferir' => 'Se cambio el estado del expediente N° {numExp}, de forma automática porque cumplió los tiempos de retención',
-        'pendienteTransferirManual'=> 'Se cambio el estado del expediente N° {numExp}, a pendiente por transferir de forma manual con la siguiente observación ',
+        'pendienteTransferirManual' => 'Se cambio el estado del expediente N° {numExp}, a pendiente por transferir de forma manual con la siguiente observación ',
         'transferenciaAceptada' => 'Se aceptó la transferencia del expediente N° {numExp} de archivo Gestión a archivo Central de forma correcta.',
         'transferenciaRechazada' => 'Se rechazó la transferencia del expediente N° {numExp} por la siguiente observación '
     ],
@@ -556,17 +662,11 @@ return [
         1 => 'Prioridad alta',
     ],
 
-    /** Nombre de prioridad de radicados **/
-    'statusPrioridadText' => [
-        0 => 'Prioridad baja',
-        1 => 'Prioridad alta',
-    ],
-
     /** Gestion de Plantillas  */
     'charlist' => '{-_#1234567890}',
     'word_string_first' => '{',
     'word_string_last' => '}',
-    
+
     /*** Acciones Tipo de Radicado ***/
     'actionCgTipoRadicado' => [
         'add',
@@ -586,11 +686,12 @@ return [
         'loadFormat',
         'shippingReady',
         'withdrawal',
+        'noResponseRequired',
     ],
     'actionMultiTipoRadicado' => [
         'uploadFile',
         'printStickers',
-        'add' ,
+        'add',
         'schedule',
         'send',
         'annulationRequest',
@@ -607,6 +708,9 @@ return [
         'shippingReady',
         'returnPqrToCitizen',
         'withdrawal',
+        'noResponseRequired',
+        'cargaMasivaAnexos',
+        'generateShippingForm',
     ],
     'actionMultiTipoRadicadoEntrada' => [
         'printStickers',  // Entradas
@@ -621,6 +725,8 @@ return [
         'associateTemplate',
         'loadFormat',
         'shippingReady',
+        'noResponseRequired',
+        'cargaMasivaAnexos'
     ],
 
     /**
@@ -628,7 +734,7 @@ return [
      * La llave hace referencia al valor de mostrarCgTramite y el valor al array de id de tramites que se debe mostrar  
      **/
     'mostrarCgTramite' => [
-        1 => [2 ,3],
+        1 => [2, 3],
         2 => [1, 4, 5]
     ],
 
@@ -636,6 +742,7 @@ return [
     'radiOptionSearchType' => [
         'byTramitadorUser' => 1,
         'byRadiInformados' => 2,
+        'byRadiDevueltos'  => 5,
         'byRadiDependence' => 3,
         'allRadi'          => 4,
     ],
@@ -650,7 +757,7 @@ return [
         'todos' => 3,
     ],
 
-    'radiGenerationTypeDefault' => 1, // radicacion
+    'radiGenerationTypeDefault' => 3, // radicacion
     /** Fin Tipos de generación o creacion de radicados (utilizado para filtros del index de radicación) */
 
     /** Indica el medio de recepción que que llega por defecto para cuando se radica
@@ -664,6 +771,7 @@ return [
         'sitiosWeb' => 6,
         'correosElectronicos' => 7,
         'telefonico' => 8,
+        'asisgancionSistema' => 9,
     ],
 
     'CgMedioRecepcionText' => [
@@ -674,9 +782,10 @@ return [
         6 => 'Sitios Web',
         7 => 'Correos Electrónicos',
         8 => 'Telefónico',
+        9 => 'asisgancionSistema',
     ],
 
-    'nameFileQR' => 'codeQR.png',
+    'nameFileFirmaQR' => 'FirmaCodeQR.png',
 
     'cgTiposFirmas' => [
         'Manual' =>  'Firma mecánica',
@@ -695,90 +804,12 @@ return [
         4 => 'delete_forever',  // 'Papelera',
         5 => 'report',          // 'Spam',
         6 => 'all_inbox'        // 'Todos'
-    ], 
+    ],
     'bandejaPrincipal' => 'Recibidos',
+    
+    'nameFileQR' => 'codeQR.png',
 
-    'maxExecutionTimeEmail' => 60, // Tiempo maximo de ejecucion de la consulta de la bandeja de correos (segundos)
-
-    /********** Relacion entre nombres de dominio y conexiones imap  **********/
-    /** (a) Listado de dominios aceptados por el sistema y su valor clave para buscar la informacion de conexion imap  */
-    'domainNamesAccepted' => [
-        'gmail.com' => 'gmail',
-        'hotmail.com' => 'hotmail',
-        'outlook.com' => 'hotmail',
-        'skinatech.com' => 'skinatech',
-        'ebsa.com.co' => 'hotmail_2',
-        'aerocivil.gov.co' => 'hotmail_2',
-        'fonprecon.gov.co' => 'fonprecon',
-    ],
-
-    /** (b) Informacion para la conexion imap segun el dominio */
-    'arrayHostnameImap' => [
-        'gmail' => [
-            'hostnameImap' => '{imap.gmail.com:993/imap/ssl/novalidate-cert}',
-            'imapPathDefault' => '{imap.gmail.com:993/imap/ssl/novalidate-cert}INBOX',
-            'isServerEncoding' => true,
-            'imapPathExceptions' => [
-                '{imap.gmail.com:993/imap/ssl/novalidate-cert}[Gmail]/Todos',
-                '{imap.gmail.com:993/imap/ssl/novalidate-cert}[Gmail]/Borradores',
-            ],
-        ],
-        'hotmail' => [
-            'hostnameImap' => '{imap-mail.outlook.com:993/ssl}',
-            'imapPathDefault' => '{imap-mail.outlook.com:993/ssl}Inbox',
-            'isServerEncoding' => false,
-            'imapPathExceptions' => [
-                '{imap-mail.outlook.com:993/ssl}Notes',
-                '{imap-mail.outlook.com:993/ssl}Outbox',
-                '{imap-mail.outlook.com:993/ssl}Junk',
-                '{imap-mail.outlook.com:993/ssl}Drafts',
-            ],
-        ],
-        'skinatech' => [
-            'hostnameImap' => '{kalalu4.ikatta.com:993/imap/ssl/novalidate-cert}',
-            'imapPathDefault' => '{kalalu4.ikatta.com:993/imap/ssl/novalidate-cert}INBOX',
-            'isServerEncoding' => true,
-            'imapPathExceptions' => [
-                '{kalalu4.ikatta.com:993/imap/ssl/novalidate-cert}Templates',
-                '{kalalu4.ikatta.com:993/imap/ssl/novalidate-cert}Junk',
-                '{kalalu4.ikatta.com:993/imap/ssl/novalidate-cert}Drafts',
-            ],
-        ],
-        'hotmail_2' => [
-            'hostnameImap' => '{outlook.office365.com:993/ssl}',
-            'imapPathDefault' => '{outlook.office365.com:993/ssl}Inbox',
-            'isServerEncoding' => false,
-            'imapPathExceptions' => [
-                '{outlook.office365.com:993/ssl}Notes',
-                '{outlook.office365.com:993/ssl}Outbox',
-                '{outlook.office365.com:993/ssl}Junk',
-                '{outlook.office365.com:993/ssl}Drafts',
-            ],
-        ],
-        'aerocivil' => [
-            'hostnameImap' => '{bog01.aerocivil.gov.co:993/ssl}',
-            'imapPathDefault' => '{bog01.aerocivil.gov.co:993/ssl}Inbox',
-            'isServerEncoding' => false,
-            'imapPathExceptions' => [
-                '{bog01.aerocivil.gov.co:993/ssl}Notes',
-                '{bog01.aerocivil.gov.co:993/ssl}Outbox',
-                '{bog01.aerocivil.gov.co:993/ssl}Junk',
-                '{bog01.aerocivil.gov.co:993/ssl}Drafts',
-            ],
-        ],
-        'fonprecon' => [
-            'hostnameImap' => '{mail.fonprecon.gov.co:993/ssl}',
-            'imapPathDefault' => '{mail.fonprecon.gov.co:993/ssl}Inbox',
-            'isServerEncoding' => true,
-            'imapPathExceptions' => [
-                '{mail.fonprecon.gov.co:993/ssl}Notes',
-                '{mail.fonprecon.gov.co:993/ssl}Outbox',
-                '{mail.fonprecon.gov.co:993/ssl}Junk',
-                '{mail.fonprecon.gov.co:993/ssl}Drafts',
-            ],
-        ],
-    ],
-    /********** Relacion entre nombres de dominio y conecciones imap  **********/
+    'maxExecutionTimeEmail' => -1, // Tiempo maximo de ejecucion de la consulta de la bandeja de correos (segundos)
 
     /** Parametros para los niveles geograficos por defecto para el usuario */
     'nivelGeografico' => [
@@ -803,11 +834,14 @@ return [
     /** Tipos documentales que deben estar en la base ya que son usados en los procesos del sistema */
     'tipoDocumentalText' => [
         'sinTipoDoc' => 0,
-        'crossReference' => 1353,
+        'crossReference' => 11,
     ],
 
     //Bodega de datos para subir documentos de radicados
     'bodegaRadicados' => 'bodega',
+    'FuidDocument' => 'gestion_archivo/generados',
+    'FuidDocumentName' => 'formato_fuid',
+    'EliminacionExpediente' => 'EliminacionExpediente',
 
     /* Operaciones que se pueden realizar con un expediente  */
     'operacionExpedienteText' => [
@@ -823,6 +857,19 @@ return [
         'crossReference' => 10,
     ],
 
+    //encuesta de satisfaccion
+    'TypeCgEncuestaPregunta' => [
+        1 => 'Respuesta Abierta',
+        2 => 'Respuesta de opcion multiple',
+        3 => 'Respuesta Verificacion',
+    ],
+
+    'TypeCgEncuestaPreguntaText' => [
+        'abierta' => 1,
+        'multiple' => 2,
+        'Verificacion' => 3,
+    ],
+
     'operacionExpedienteNumber' => [
         1 => 'Creación del Expediente',
         2 => 'Inclusión en Expediente',
@@ -833,7 +880,8 @@ return [
         7 => 'Cerrar el Expediente',
         8 => 'AbrirExpediente',
         9 => 'Cambio de información del expediente',
-        10 => 'Referencia cruzada'
+        10 => 'Referencia cruzada',
+        11 => 'Carga documento de eliminacion',
     ],
 
     /* Estados para el expediente */
@@ -841,6 +889,7 @@ return [
         'Cerrado' => 0,
         'Abierto' => 10,
         'PendienteCerrar' => 11,
+        'Eliminado' => 16,
     ],
 
     'statusExpedienteNumber' => [
@@ -853,16 +902,17 @@ return [
         13 => 'Pendiente por transferir',
         14 => 'Transferencia aceptada',
         15 => 'Transferencia rechazada',
+        16 => 'Eliminado',
     ],
 
     /** Cuerpo en archivo  */
     'cuerpoArchivoText' => [
-        'A' => 1,       
-        'B' => 2      
+        'A' => 1,
+        'B' => 2
     ],
 
     'cuerpoArchivoNumber' => [
-        1 => 'A',      
+        1 => 'A',
         2 => 'B'
     ],
 
@@ -884,15 +934,16 @@ return [
     'unidadConservacionFormatoUnicoInventario' => [
         'Caja'    => [],
         'Carpeta' => ['Carpetas (CAR)'],
-        'Tomo'    => ['Aceta (A-Z)','Libro (LB)'],
+        'Tomo'    => ['Aceta (A-Z)', 'Libro (LB)'],
         'Otro'    => ['Archivador (AR)']
     ],
 
     'ubicacionTransferenciaTRD' => [
-        1  => 'Gestión - Primera ubicación', 
-        2  => 'Central - Segunda ubicación', 
-        3  => 'Historico - Tercera ubicación' 
+        1  => 'Gestión - Primera ubicación',
+        2  => 'Central - Segunda ubicación',
+        3  => 'Historico - Tercera ubicación'
     ],
+    
     'ubicacionTransTRDNumber' => [
         'gestion' => 1,
         'central'  => 2,
@@ -918,7 +969,7 @@ return [
         'amarillo' => '#F6FBB9',
     ],
     /** Radicado detalle Pqrs */
-    'autorizacionRadiRadicado'=> [
+    'autorizacionRadiRadicado' => [
         'number' => [
             0 => 'fisico',
             10 => 'correo'
@@ -943,66 +994,230 @@ return [
                 'Mujer' => 2,
                 'Otro' => 3,
                 'N/A' => 4,
-            ]        
+            ]
         ]
     ],
 
     'rangoEdadClienteCiudadanoDetalle' => [
         [
             'number' => [
-                1 => '7-18', 
-                2 => '19-29',
-                3 => '30-58',
-                4 => '59-',
-                5 => 'N/A'
+                1 => 'No',
+                2 => 'Primera infancia (0-5 años)',
+                3 => 'Infancia (6 - 11 años)',
+                4 => 'Adolecencia (12 - 18 años)',
+                5 => 'Juventud (14 - 26 años)',
+                6 => 'Adultez (27 - 59 años)',
+                7 => 'Adulto Mayor (60 años o mas)',
             ],
             'text' => [
-                '7-18' => 1,
-                '19-29' => 2,
-                '30-58' => 3,
-                '59-' => 4,
-                'N/A' => 5
+                'No' => 1,
+                'Primera infancia (0-5 años)' => 2,
+                'Infancia (6 - 11 años)' => 3,
+                'Adolecencia (12 - 18 años)' => 4,
+                'Juventud (14 - 26 años)' => 5,
+                'Adultez (27 - 59 años)' => 6,
+                'Adulto Mayor (60 años o mas)' => 7,
             ]
         ]
     ],
 
     'vulnerabilidadClienteCiudadanoDetalle' => [
         'number' => [
-            1 => 'Niña - Niño - Adolescente',
-            2 => 'Desplazado(a)',
-            3 => 'Víctima conflicto armado',
-            4 => 'Persona con discapacidad',
-            5 => 'Migrante',
-            6 => 'Ninguna'
+            1 => 'Cabeza de familia',
+            2 => 'Comunidad LGTBIQ',
+            3 => 'Desplazados',
+            4 => 'Extranjero',
+            5 => 'Grupos etnicos',
+            6 => 'Miembros de las fuerzas militares y de policia',
+            7 => 'Victima',
+            8 => 'Personas con discapacidad',
+            9 => 'Ninguno',
         ],
         'text' => [
-            'Niña-Niño-Adolescente' => 1,
-            'Desplazado' => 2,
-            'VictimaConflictoArmado' => 3,
-            'Discapacidad' => 4,
-            'Migrate' => 5,
-            'Ninguna' => 6
-        ]     
+            'Cabeza de familia' => 1,
+            'Comunidad LGTBIQ' => 2,
+            'Desplazados' => 3,
+            'Extranjero' => 4,
+            'Grupos etnicos' => 5,
+            'Miembros de las fuerzas militares y de policia' => 6,
+            'Victima' => 7,
+            'Personas con discapacidad' => 8,
+            'Ninguno' => 9,
+        ]
     ],
 
     'etniaClienteCiudadanoDetalle' => [
         [
             'number' => [
-                1 => 'Indígena',                
-                2 => 'Afrocolombiano',
-                3 => 'Palenquero',
+                1 => 'No',
+                2 => 'Afrocolombiano o afrodescendiente',
+                3 => 'Pueblo indigena',
                 4 => 'Raizal',
                 5 => 'ROM',
-                6 => 'Ninguna'                 
+                6 => 'Palenquero'
             ],
             'text'  => [
-                'Indígena' => 1,
-                'Afrocolombiano' => 2,
-                'Palenquero' => 3,
+                'No' => 1,
+                'Afrocolombiano o afrodescendiente' => 2,
+                'Pueblo indigena' => 3,
                 'Raizal' => 4,
                 'ROM' => 5,
-                'Ninguna' => 6
+                'Palenquero' => 6
             ]
+        ]
+    ],
+
+    'actEcomicaClienteCiudadanoDetalle' => [
+        'number' => [
+            1 => 'Ama de casa',
+            2 => 'Estudiante',
+            3 => 'Empleado',
+            4 => 'Desempleado',
+            5 => 'Empresario',
+            6 => 'Independiente',
+            7 => 'Pensionado',
+            8 => 'No'
+        ],
+        'text'  => [
+            'Ama de casa' => 1,
+            'Estudiante' => 2,
+            'Empleado' => 3,
+            'Desempleado' => 4,
+            'Empresario' => 5,
+            'Independiente' => 6,
+            'Pensionado' => 7,
+            'No' => 8
+        ]
+    ],
+
+    'condDiscapacidadClienteCiudadanoDetalle' => [
+        'number' => [
+            1 => 'No',
+            2 => 'Afrocolombiano o afrodescendiente',
+            3 => 'Pueblo indigena',
+            4 => 'Raizal',
+            5 => 'ROM',
+            6 => 'Palenquero'
+        ],
+        'text'  => [
+            'No' => 1,
+            'Afrocolombiano o afrodescendiente' => 2,
+            'Pueblo indigena' => 3,
+            'Raizal' => 4,
+            'ROM' => 5,
+            'Palenquero' => 6
+        ]
+    ],
+
+    'estratoClienteCiudadanoDetalle' => [
+        'number' => [
+            1 => '0',
+            2 => '1',
+            3 => '2',
+            4 => '3',
+            5 => '4',
+            6 => '5',
+            7 => '6'
+        ],
+        'text'  => [
+            '0' => 1,
+            '1' => 2,
+            '2' => 3,
+            '3' => 4,
+            '4' => 5,
+            '5' => 6,
+            '6' => 7
+        ]
+    ],
+
+    'grupoInteresClienteCiudadanoDetalle' => [
+        'number' => [
+            1 => 'No',
+            2 => 'Sindicato del sector publico',
+            3 => 'Comisión de personal de entidad nacional o territorial',
+            4 => 'Comité de salud ocupacional sector público',
+            5 => 'Federación Colombiana de Municipios',
+            6 => 'Federación Nacional de Departamentos',
+            7 => 'Comité estudiantil ESAP',
+            8 => 'Asociación de usuarios en salud y servicios públicos domiciliario',
+            9 => 'Veeduría ciudadana',
+            10 => 'Ciudadano',
+            11 => 'Contratista',
+            12 => 'Empresa',
+            13 => 'Entidad pública',
+            14 => 'Gremios',
+            15 => 'Medios de comunicación',
+            16 => 'Organizaciones sociales',
+            17 => 'Proveedores',
+            18 => 'Servicios publico',
+            19 => 'Otro'
+        ],
+        'text'  => [
+            'No' => 1,
+            'Sindicato del sector publico' => 2,
+            'Comisión de personal de entidad nacional o territorial' => 3,
+            'Comité de salud ocupacional sector público' => 4,
+            'Federación Colombiana de Municipios' => 5,
+            'Federación Nacional de Departamentos' => 6,
+            'Comité estudiantil ESAP' => 7,
+            'Asociación de usuarios en salud y servicios públicos domiciliario' => 8,
+            'Veeduría ciudadana' => 9,
+            'Ciudadano' => 10,
+            'Contratista' => 11,
+            'Empresa' => 12,
+            'Entidad pública' => 13,
+            'Gremios' => 14,
+            'Medios de comunicación' => 15,
+            'Organizaciones sociales' => 16,
+            'Proveedores' => 17,
+            'Servicios publico' => 18,
+            'Otro' => 19
+        ]
+    ],
+
+    'grupoSisbenClienteCiudadanoDetalle' => [
+        'number' => [
+            1 => 'No tiene',
+            2 => 'Afrocolombiano o afrodescendiente',
+            3 => 'Pueblo indigena',
+            4 => 'Raizal',
+            5 => 'ROM',
+            6 => 'Palenquero'
+        ],
+        'text'  => [
+            'No tiene' => 1,
+            'Afrocolombiano o afrodescendiente' => 2,
+            'Pueblo indigena' => 3,
+            'Raizal' => 4,
+            'ROM' => 5,
+            'Palenquero' => 6
+        ]
+    ],
+
+    'escolaridadClienteCiudadanoDetalle' => [
+        'number' => [
+            1 => 'Primaria',
+            2 => 'Secundaria',
+            3 => 'Profesional',
+            4 => 'Especializado',
+            5 => 'Maestria',
+            6 => 'Doctorado',
+            7 => 'Sin estudios',
+            8 => 'Tecnica',
+            9 => 'Tecnologia',
+            10 => 'No'
+        ],
+        'text'  => [
+            'Primaria' => 1,
+            'Secundaria' => 2,
+            'Profesional' => 3,
+            'Especializado' => 4,
+            'Maestria' => 5,
+            'Doctorado' => 6,
+            'Sin estudios' => 7,
+            'Tecnica' => 8,
+            'Tecnologia' => 9,
+            'No' => 10
         ]
     ],
 
@@ -1013,39 +1228,39 @@ return [
     'anexosPaginaPublica' => 'Anexo cargado por el ciudadano para darle continuidad al trámite',
 
     'exceptiosFilePqrs' => [
-        0 => 'pdf', 
-        1 => 'jpg', 
-        2 => 'png', 
-        3 => 'docx', 
-        4 => 'xlsx', 
-        5 => 'doc', 
-        6 => 'xls', 
-        7 => 'mp3', 
-        8 => 'mp4', 
-        9 => 'tif', 
-        10 => 'txt', 
-        11 => 'odt', 
+        0 => 'pdf',
+        1 => 'jpg',
+        2 => 'png',
+        3 => 'docx',
+        4 => 'xlsx',
+        5 => 'doc',
+        6 => 'xls',
+        7 => 'mp3',
+        8 => 'mp4',
+        9 => 'tif',
+        10 => 'txt',
+        11 => 'odt',
         12 => 'avi'
     ],
     'exceptiosFilePqrsFonprecon' => [
-        0 => 'pdf', 
-        1 => 'jpg', 
-        2 => 'png', 
-        3 => 'docx', 
-        4 => 'xlsx', 
-        5 => 'doc', 
-        6 => 'xls', 
-        7 => 'mp3', 
-        8 => 'mp4', 
-        9 => 'tif', 
-        10 => 'txt', 
-        11 => 'odt', 
+        0 => 'pdf',
+        1 => 'jpg',
+        2 => 'png',
+        3 => 'docx',
+        4 => 'xlsx',
+        5 => 'doc',
+        6 => 'xls',
+        7 => 'mp3',
+        8 => 'mp4',
+        9 => 'tif',
+        10 => 'txt',
+        11 => 'odt',
         12 => 'avi',
     ],
     'seguimientoViaPQRS' => [
         'number' => [
-            0 => 'Dirección Física',           
-            10 => 'Correo Electrónico'                
+            0 => 'Dirección Física',
+            10 => 'Correo Electrónico'
         ],
         'text'  => [
             'DirecciónFísica' => 0,
@@ -1055,7 +1270,7 @@ return [
 
     'downloadType' => [
         'principal' => 1,
-        'anexo' => 2     
+        'anexo' => 2
     ],
 
     /* Valores de la publicación de la pagina en ORFEO y PAGINA PUBLICA */
@@ -1076,13 +1291,13 @@ return [
     'tablaOcrDatos' => [
         'radiDocumentos' => 1,
         'radiDocPrincipales' => 2,
-        'gdExpedienteDoc' => 3, 
+        'gdExpedienteDoc' => 3,
     ],
 
     'tablaOcrDatosNumber' => [
         1 => 'radiDocumentos',
         2 => 'radiDocPrincipales',
-        3 => 'gdExpedienteDoc', 
+        3 => 'gdExpedienteDoc',
     ],
 
     /***** Data proveedores externos *****/
@@ -1123,18 +1338,18 @@ return [
 
         /** Combinación solo dependncia*/
         'anioDepeConsTipoRad' => 'yyyy-depe-consecutivo-tiporad',
-        'depeAnioConsTipoRad' => 'depe-yyyy-consecutivo-tiporad', 
+        'depeAnioConsTipoRad' => 'depe-yyyy-consecutivo-tiporad',
         'tipoRadAnioDepeCons' => 'tiporad-yyyy-depe-consecutivo',
         'tipoRadDepeAnioCons' => 'tiporad-depe-yyyy-consecutivo',
         'tipoRadDepeConsAnio' => 'tiporad-depe-consecutivo-yyyy',
 
         /** Combinación de solo regional y año */
         'anioRegionalConsTipoRad' => 'yyyy-regional-consecutivo-tiporad',
-        'regionalAnioConsTipoRad' => 'regional-yyyy-consecutivo-tiporad', 
+        'regionalAnioConsTipoRad' => 'regional-yyyy-consecutivo-tiporad',
         'tipoRadAnioRegionalCons' => 'tiporad-yyyy-regional-consecutivo',
         'tipoRadRegionalAnioCons' => 'tiporad-regional-yyyy-consecutivo',
         'tipoRadRegionalConsAnio' => 'tiporad-regional-consecutivo-yyyy',
-        
+
         /** Combinación con regional y dependncia*/
         'RegionalTipoRadDepeConsAnio' => 'regional-tiporad-depe-consecutivo-yyyy',
         'tipoRadRegionalDepeConsAnio' => 'tiporad-regional-depe-consecutivo-yyyy',
@@ -1166,246 +1381,402 @@ return [
     /** Campos de titulos de los reportes **/
     'cabeceraReportes' => [
         # Reporte productividad
-        1 => [ 
-            [ 'title' => 'Número radicado',          'data' => 'fileNumber'],
-            [ 'title' => 'Fecha radicado',           'data' => 'filingDate'],
-            [ 'title' => 'Fecha vencimiento',        'data' => 'expirationDate' ],
-            [ 'title' => 'Remitente/Destinatario',   'data' => 'senderName' ],
-            [ 'title' => 'Dependencia Tramitadora',  'data' => 'processingDependency'],
-            [ 'title' => 'Usuario tramitador',       'data' => 'processingUser' ],
-            [ 'title' => 'Dependencia creador',      'data' => 'creatorDependency' ],            
-            [ 'title' => 'Usuario creador',          'data' => 'creatorUser' ],
-            [ 'title' => 'Tipo radicado',            'data' => 'filedType' ],
-            [ 'title' => 'Tipo documental',          'data' => 'documentaryType' ],
-            [ 'title' => 'Medio de Recepción',       'data' => 'receptionType' ],
-            [ 'title' => 'Estado',                   'data' => 'estado' ]
+        1 => [
+            ['title' => 'Número radicado',          'data' => 'fileNumber'],
+            ['title' => 'Fecha radicado',           'data' => 'filingDate'],
+            ['title' => 'Fecha vencimiento',        'data' => 'expirationDate'],
+            ['title' => 'Remitente/Destinatario',   'data' => 'senderName'],
+            ['title' => 'Dependencia Tramitadora',  'data' => 'processingDependency'],
+            ['title' => 'Usuario tramitador',       'data' => 'processingUser'],
+            ['title' => 'Dependencia creador',      'data' => 'creatorDependency'],
+            ['title' => 'Usuario creador',          'data' => 'creatorUser'],
+            ['title' => 'Tipo radicado',            'data' => 'filedType'],
+            ['title' => 'Tipo documental',          'data' => 'documentaryType'],
+            ['title' => 'Medio de Recepción',       'data' => 'receptionType'],
+            ['title' => 'Estado',                   'data' => 'estado']
         ],
 
         # Reporte distribución de correspondencia
         2 => [
-            [ 'title' => 'Tipo radicado',        'data' => 'typeFiled' ],
-            [ 'title' => 'Número radicado',      'data' => 'fileNumber' ],
-            [ 'title' => 'Asunto',               'data' => 'subject' ],
-            [ 'title' => 'Proveedor de envíos',  'data' => 'providerName' ],
-            [ 'title' => 'Fecha radicado',       'data' => 'filingDate' ],
-            [ 'title' => 'Fecha envío',          'data' => 'dateSending' ],
-            [ 'title' => 'Fecha de entrega',     'data' => 'dateDeliver' ],
-            [ 'title' => 'Fecha devolución',     'data' => 'dateReturned' ],
-            [ 'title' => 'Guia',                 'data' => 'deliveryNumber' ],
-            [ 'title' => 'Motivo de devolución', 'data' => 'reasonReturn' ],
-            [ 'title' => 'Estado',               'data' => 'estado' ]                   
+            ['title' => 'Tipo radicado',        'data' => 'typeFiled'],
+            ['title' => 'Número radicado',      'data' => 'fileNumber'],
+            ['title' => 'Asunto',               'data' => 'subject'],
+            ['title' => 'Proveedor de envíos',  'data' => 'providerName'],
+            ['title' => 'Fecha radicado',       'data' => 'filingDate'],
+            ['title' => 'Guia',                 'data' => 'deliveryNumber'],
+            ['title' => 'Estado',               'data' => 'estado'],
+            ['title' => 'Fecha envío',          'data' => 'dateSending'],
+            ['title' => 'Fecha de entrega',     'data' => 'dateDeliver'],
+            ['title' => 'Fecha devolución',     'data' => 'dateReturned'],
+            ['title' => 'Motivo de devolución', 'data' => 'reasonReturn'],
         ],
 
         # Reporte de radicado PQRSD
         3 => [
-            [ 'title' => 'Número radicado',          'data' => 'fileNumber' ],
-            [ 'title' => 'Fecha radicado',           'data' => 'filingDate' ],
-            [ 'title' => 'Fecha vencimiento',        'data' => 'expirationDate' ],
-            [ 'title' => 'Asunto',                   'data' => 'subject' ],
-            [ 'title' => 'Remitente/Destinatario',   'data' => 'senderName' ],
-            [ 'title' => 'Dependencia Tramitadora',  'data' => 'processingDependency' ],
-            [ 'title' => 'Usuario tramitador',       'data' => 'processingUser' ],
-            [ 'title' => 'Tipo documental',          'data' => 'documentaryType' ],
-            [ 'title' => 'Transacción',              'data' => 'transaction' ],
-            [ 'title' => 'Días transcurridos',       'data' => 'daysDifference' ]         
+            ['title' => 'Número radicado',           'data' => 'fileNumber'],
+            ['title' => 'Fecha radicado',            'data' => 'filingDate'],
+            //['title' => 'Fecha vencimiento',         'data' => 'expirationDate'],
+            ['title' => 'Estado Radicado',           'data' => 'filingStatus'],
+            ['title' => 'Asunto',                    'data' => 'subject'],
+            ['title' => 'Remitente/Destinatario',    'data' => 'senderName'],
+            ['title' => 'Medio de Recepción',        'data' => 'receptionType'],
+            ['title' => 'Regional Dependencia Responsable', 'data' => 'responsibleDependencyRegional'],
+            ['title' => 'Tipo Solicitud',            'data' => 'documentType'],
+            ['title' => 'Dependencia Responsable',   'data' => 'responsibleDependency'],
+            ['title' => 'Usuario Responsable',       'data' => 'responsibleUser'],
+            ['title' => 'Permiso radicado',          'data' => 'tipoPermisoRadiRadicado'],
+            ['title' => 'Tipo de Origen',            'data' => 'originType'],
+            ['title' => 'Causa Requerimiento',       'data' => 'requirement'],
+            ['title' => 'Clasificacion',             'data' => 'clasification'],
+            ['title' => 'Número de respuesta',       'data' => 'numberResponse'],
+            ['title' => 'Fecha de respuesta',        'data' => 'dateResponse'],
+            ['title' => 'Tiempo de respuesta',       'data' => 'daysResponse'],
+            ['title' => 'Valor institucional',       'data' => 'valueInstitute'],
+            // ['title' => 'Fecha de evento',           'data' => 'eventeDate'],
+            //['title' => 'Traslado Competencia',       'data' => 'trasladoCompetencia'],
         ],
 
         # Reporte expediente electrónico
         4 => [
-            [ 'title' => 'Nº Expediente',           'data' => 'expedientNumber' ],
-            [ 'title' => 'Serie',                   'data' => 'serieName' ],
-            [ 'title' => 'Subserie',                'data' => 'subserieName' ],
-            [ 'title' => 'Fecha proceso',           'data' => 'processDate' ],
-            [ 'title' => 'Dependencia creador',     'data' => 'dependency'  ],
-            [ 'title' => 'Usuario creador',         'data' => 'userDependency' ],
-            [ 'title' => 'Número radicado',         'data' => 'fileNumber' ],
-            [ 'title' => 'Tipo documental',         'data' => 'documentaryType' ]
+            ['title' => 'Nº Expediente',           'data' => 'expedientNumber'],
+            ['title' => 'Nombre Expediente',           'data' => 'expedientName'],
+            ['title' => 'Serie',                   'data' => 'serieName'],
+            ['title' => 'Subserie',                'data' => 'subserieName'],
+            ['title' => 'Fecha proceso',           'data' => 'processDate'],
+            ['title' => 'Dependencia creador',     'data' => 'dependency'],
+            ['title' => 'Usuario creador',         'data' => 'userDependency'],
+            ['title' => 'Cantidad Radicados Por Expediente',    'data' => 'recordsCount'],
+           
         ],
 
         # Reporte prestamo documental
         5 => [
-            [ 'title' => 'Número radicado',                 'data' => 'fileNumber' ],
-            [ 'title' => 'Asunto',                          'data' => 'subject' ],
-            [ 'title' => 'Tipo préstamo',                   'data' => 'loanType' ],
-            [ 'title' => 'Fecha solicitud préstamo',        'data' => 'requestDate' ],
-            [ 'title' => 'Fecha devolución préstamo',       'data' => 'returnedDate' ],
-            [ 'title' => 'Fecha aprobación préstamo',       'data' => 'approvedDate' ],
-            [ 'title' => 'Fecha cancelación préstamo',      'data' => 'canceledDate' ],
-            [ 'title' => 'Días transcurridos entre fechas', 'data' => 'daysDifference' ],         
-            [ 'title' => 'Dependencia solicitada',          'data' => 'dependencyLoan' ],
-            [ 'title' => 'Usuario solicitante',             'data' => 'userLoan' ]
+            ['title' => 'Número radicado',                 'data' => 'fileNumber'],
+            ['title' => 'Asunto',                          'data' => 'subject'],
+            ['title' => 'Tipo préstamo',                   'data' => 'loanType'],
+            ['title' => 'Fecha solicitud préstamo',        'data' => 'requestDate'],
+            ['title' => 'Fecha devolución préstamo',       'data' => 'returnedDate'],
+            ['title' => 'Fecha aprobación préstamo',       'data' => 'approvedDate'],
+            ['title' => 'Fecha cancelación préstamo',      'data' => 'canceledDate'],
+            ['title' => 'Días transcurridos entre fechas', 'data' => 'daysDifference'],
+            ['title' => 'Dependencia solicitada',          'data' => 'dependencyLoan'],
+            ['title' => 'Usuario solicitante',             'data' => 'userLoan']
         ],
 
         # Reporte formulario de caracterización
         6 => [
-            [ 'title' => 'Cliente',            'data' => 'clientName' ],
-            [ 'title' => 'Direccion',          'data' => 'address' ],
-            [ 'title' => 'Correo electrónico', 'data' => 'email' ],
-            [ 'title' => 'Fecha de registro',  'data' => 'registrationDate' ],
-            [ 'title' => 'Género',             'data' => 'gender' ],
-            [ 'title' => 'Rango de edad',      'data' => 'ageRange' ],
-            [ 'title' => 'Vulnerabilidad',     'data' => 'vulnerability' ],
-            [ 'title' => 'Etnia',              'data' => 'ethnicity' ],
-            [ 'title' => 'País',               'data' => 'country' ],
-            [ 'title' => 'Departamento',       'data' => 'department' ],
-            [ 'title' => 'Municipio',          'data' => 'municipality' ]            
+            ['title' => 'Cliente',                                           'data' => 'clientName'],
+            ['title' => 'Número radicado',                                   'data' => 'fileNumber'],
+            ['title' => 'Tipo radicado',                                     'data' => 'filedType'],
+            ['title' => 'Fecha radicado',                                    'data' => 'filingDate'],
+            ['title' => 'Asunto',                                            'data' => 'subject'],
+            ['title' => 'Tipo Solicitud',                                    'data' => 'documentType'],
+            ['title' => 'Medio de Recepción',                                'data' => 'receptionType'],
+            ['title' => 'Dependencia Tramitadora',                           'data' => 'processingDependency'],
+            ['title' => 'Usuario tramitador',                                'data' => 'processingUser'],
+            ['title' => 'Número de respuesta',                               'data' => 'numberResponse'],
+            ['title' => 'Fecha de respuesta',                                'data' => 'dateResponse'],
+            ['title' => 'Tiempo de respuesta',                               'data' => 'daysResponse'],
+            // ['title' => 'Regional Dependencia Responsable',                  'data' => 'RegionresponsibleDependency'],
+            ['title' => 'Dependencia Responsable',                           'data' => 'responsibleDependency'],
+            ['title' => 'Usuario Responsable',                               'data' => 'responsibleUser'],
+            ['title' => 'Género',                                            'data' => 'gender'],
+            ['title' => 'Clasificación de Autoridad',                        'data' => 'qualification'],
+            ['title' => 'Pertenece a Grupos de Caracterización e Inclusión', 'data' => 'groupCaracterization'],
+            ['title' => 'Pertenece Algún Grupo Poblacional',                 'data' => 'GroupPopulation'],
+            ['title' => 'Rango de Edad',                                     'data' => 'rangoEdad'],
+            ['title' => '¿Ha sido victima de desplazamiento forzado?',       'data' => 'victimaDesplazamiento'],
+            ['title' => '¿Ha sido victima del conflicto armado?',            'data' => 'victimaConflicto']
         ],
 
         # Reporte general
         7 => [
-            [ 'title' => 'Número radicado',            'data' => 'fileNumber' ],
-            [ 'title' => 'Tipo radicado',              'data' => 'filedType' ],
-            [ 'title' => 'Fecha radicado',             'data' => 'filingDate' ],
-            [ 'title' => 'Fecha vencimiento',          'data' => 'expirationDate' ],
-            [ 'title' => 'Asunto',                     'data' => 'subject' ],
-            [ 'title' => 'Tipo documental',            'data' => 'documentaryType' ],
-            [ 'title' => 'Medio de Recepción',         'data' => 'receptionType' ],
-            [ 'title' => 'Remitente/Destinatario',     'data' => 'senderName' ],
-            [ 'title' => 'Regional',                   'data' => 'regional' ],
-            [ 'title' => 'Dependencia Tramitadora',    'data' => 'processingDependency' ],            
-            [ 'title' => 'Usuario tramitador',         'data' => 'processingUser' ],            
-            [ 'title' => 'Dependencia creador',        'data' => 'creatorDependency' ],            
-            [ 'title' => 'Usuario creador',            'data' => 'creatorUser' ],            
-            [ 'title' => 'Dependencia de informados',  'data' => 'informedDependency' ],            
-            [ 'title' => 'Usuarios informados',        'data' => 'informedUser' ],
-            [ 'title' => 'Último estado radicado',     'data' => 'estado' ]
+            ['title' => 'Número radicado',            'data' => 'fileNumber'],
+            ['title' => 'Tipo radicado',              'data' => 'filedType'],
+            ['title' => 'Fecha radicado',             'data' => 'filingDate'],
+            ['title' => 'Fecha vencimiento',          'data' => 'expirationDate'],
+            ['title' => 'Asunto',                     'data' => 'subject'],
+            ['title' => 'Tipo documental',            'data' => 'documentaryType'],
+            ['title' => 'Medio de Recepción',         'data' => 'receptionType'],
+            ['title' => 'Remitente/Destinatario',     'data' => 'senderName'],
+            ['title' => 'Dependencia Tramitadora',    'data' => 'processingDependency'],
+            ['title' => 'Usuario tramitador',         'data' => 'processingUser'],
+            ['title' => 'Dependencia creador',        'data' => 'creatorDependency'],
+            ['title' => 'Usuario creador',            'data' => 'creatorUser'],
+            ['title' => 'Último estado radicado',     'data' => 'estado'],
+            // ['title' => 'Fecha del Evento',           'data' => 'fechaEvento'],
+            // ['title' => 'Eps',                        'data' => 'idCgEpsPqrs'],
         ],
 
         # Reporte trazabilidad del radicado
         8 => [
-            [ 'title' => 'Número radicado',         'data' => 'fileNumber'],
-            [ 'title' => 'Tipo radicado',           'data' => 'filedType'],
-            [ 'title' => 'Fecha radicado',          'data' => 'filingDate' ],
-            [ 'title' => 'Asunto',                  'data' => 'subject' ],
-            [ 'title' => 'Remitente/Destinatario',  'data' => 'senderName' ],
-            [ 'title' => 'Dependencia Tramitadora', 'data' => 'processingDependency' ],            
-            [ 'title' => 'Usuario tramitador',      'data' => 'processingUser' ],
-            [ 'title' => 'Fecha transacción',       'data' => 'transactionDate' ],
-            [ 'title' => 'Observación',             'data' => 'observation' ],
-            [ 'title' => 'Usuario Responsable',     'data' => 'userTransaction' ],
-            [ 'title' => 'Estado transacción',      'data' => 'estado' ]
+            ['title' => 'Número radicado',         'data' => 'fileNumber'],
+            ['title' => 'Tipo radicado',           'data' => 'filedType'],
+            ['title' => 'Fecha radicado',          'data' => 'filingDate'],
+            ['title' => 'Asunto',                  'data' => 'subject'],
+            ['title' => 'Remitente/Destinatario',  'data' => 'senderName'],
+            ['title' => 'Dependencia Tramitadora', 'data' => 'processingDependency'],
+            ['title' => 'Dependencia creadora',    'data' => 'DependencyCreator'],
+            ['title' => 'Usuario tramitador',      'data' => 'processingUser'],
+            ['title' => 'Usuario creador',         'data' => 'UserCreator'],
+            ['title' => 'Fecha transacción',       'data' => 'transactionDate'],
+            ['title' => 'Observación',             'data' => 'observation'],
+            ['title' => 'Usuario Responsable',     'data' => 'userTransaction'],
+            ['title' => 'Estado transacción',      'data' => 'estado']
         ],
 
         # Reporte de usuarios
         9 => [
-            [ 'title' => 'Dependencia Tramitadora',              'data' => 'processingDependency'],
-            [ 'title' => 'Usuario tramitador',                   'data' => 'processingUser'],
-            [ 'title' => 'Total documentos',                     'data' => 'totalDocuments' ],
-            [ 'title' => 'Total por tipo salida',                'data' => 'totalFiledTypeExit' ],
-            [ 'title' => 'Total por tipo entrada',               'data' => 'totalFiledTypeEntry' ],
-            [ 'title' => 'Total por tipo PQRSD',                 'data' => 'totalFiledTypePqrs' ],
-            [ 'title' => 'Total por tipo comunicación interna',  'data' => 'totalFiledTypeCommunication' ],
-            [ 'title' => 'Radicados nuevos',                     'data' => 'totalNewFile'],
-            [ 'title' => 'Radicados con respuesta',              'data' => 'totalFiledAnswer' ],
-            [ 'title' => 'Radicados vencidos',                   'data' => 'totalFiledExpired' ]
+            ['title' => 'Dependencia Tramitadora',              'data' => 'processingDependency'],
+            ['title' => 'Usuario tramitador',                   'data' => 'processingUser'],
+            ['title' => 'Total por tipo salida',                'data' => 'totalFiledTypeExit'],
+            ['title' => 'Total por tipo entrada',               'data' => 'totalFiledTypeEntry'],
+            ['title' => 'Total por tipo PQRSD',                 'data' => 'totalFiledTypePqrs'],
+            ['title' => 'Total por tipo comunicación interna',  'data' => 'totalFiledTypeCommunication'],
+            ['title' => 'Radicados nuevos',                     'data' => 'totalNewFile'],
+            ['title' => 'Radicados con respuesta',              'data' => 'totalFiledAnswer'],
+            ['title' => 'Radicados vencidos',                   'data' => 'totalFiledExpired'],
+            ['title' => 'Total documentos',                     'data' => 'totalDocuments'],
         ],
 
         # Reporte de respuestas y tiempos de contestación
         10 => [
-            [ 'title' => 'Número radicado',         'data' => 'fileNumber'],
-            [ 'title' => 'Tipo radicado',           'data' => 'filedType'],
-            [ 'title' => 'Fecha radicado',          'data' => 'filingDate' ],
-            [ 'title' => 'Asunto',                  'data' => 'subject' ],
-            [ 'title' => 'Remitente/Destinatario',  'data' => 'senderName' ],
-            [ 'title' => 'Dependencia Tramitadora', 'data' => 'processingDependency' ],            
-            [ 'title' => 'Usuario tramitador',      'data' => 'processingUser' ],
-            [ 'title' => 'Número de respuesta',     'data' => 'numberResponse' ],
-            [ 'title' => 'Fecha de respuesta',      'data' => 'dateResponse' ],
-            [ 'title' => 'Tiempo de respuesta',     'data' => 'daysResponse' ],
-            [ 'title' => 'Dependencia Responsable', 'data' => 'responsibleDependency' ],
-            [ 'title' => 'Usuario Responsable',     'data' => 'responsibleUser' ]
+            ['title' => 'Número radicado',         'data' => 'fileNumber'],
+            ['title' => 'Tipo radicado',           'data' => 'filedType'],
+            ['title' => 'Fecha radicado',          'data' => 'filingDate'],
+            ['title' => 'Fecha vencimiento',        'data' => 'expirationDate'],
+            ['title' => 'Asunto',                  'data' => 'subject'],
+            ['title' => 'Tipo Solicitud',          'data' => 'documentType'],
+            // ['title' => 'Clasificación Solicitud', 'data' => 'applicationClass'],
+            ['title' => 'Remitente/Destinatario',  'data' => 'senderName'],
+            ['title' => 'Medio de Recepción',      'data' => 'receptionType'],
+            ['title' => 'Dependencia Tramitadora', 'data' => 'processingDependency'],
+            ['title' => 'Usuario tramitador',      'data' => 'processingUser'],
+            ['title' => 'Estado Radicado',         'data' => 'filingStatus'],
+            ['title' => 'Número de respuesta',     'data' => 'numberResponse'],
+            ['title' => 'Fecha de respuesta',      'data' => 'dateResponse'],
+            ['title' => 'Tiempo de respuesta',     'data' => 'daysResponse'],
+            ['title' => 'Dependencia Responsable', 'data' => 'responsibleDependency'],
+            ['title' => 'Usuario Responsable',     'data' => 'responsibleUser']
         ],
 
         # Reporte documentos pendientes
         11 => [
-            [ 'title' => 'Número radicado',         'data' => 'fileNumber'],
-            [ 'title' => 'Tipo radicado',           'data' => 'filedType'],
-            [ 'title' => 'Fecha radicado',          'data' => 'filingDate' ],
-            [ 'title' => 'Fecha vencimiento',       'data' => 'expirationDate' ],
-            [ 'title' => 'Asunto',                  'data' => 'subject' ],
-            [ 'title' => 'Remitente/Destinatario',  'data' => 'senderName' ],
-            [ 'title' => 'Dependencia Tramitadora', 'data' => 'processingDependency' ],            
-            [ 'title' => 'Usuario tramitador',      'data' => 'processingUser' ],
-            [ 'title' => 'Días transcurridos',      'data' => 'days' ]
+            ['title' => 'Número radicado',         'data' => 'fileNumber'],
+            ['title' => 'Tipo radicado',           'data' => 'filedType'],
+            ['title' => 'Fecha radicado',          'data' => 'filingDate'],
+            ['title' => 'Fecha vencimiento',       'data' => 'expirationDate'],
+            ['title' => 'Asunto',                  'data' => 'subject'],
+            ['title' => 'Remitente/Destinatario',  'data' => 'senderName'],
+            ['title' => 'Dependencia Tramitadora', 'data' => 'processingDependency'],
+            ['title' => 'Usuario tramitador',      'data' => 'processingUser'],
+            ['title' => 'Días transcurridos',      'data' => 'days']
         ],
 
         # Reporte usuarios activos
         12 => [
-            [ 'title' => 'Dependencia',  'data' => 'dependency' ],
-            [ 'title' => 'Usuario',      'data' => 'userName' ],
-            [ 'title' => 'Cargo',        'data' => 'job' ],
-            [ 'title' => 'Perfil',       'data' => 'role' ]     
+            ['title' => 'Dependencia',  'data' => 'dependency'],
+            ['title' => 'Usuario',      'data' => 'userName'],
+            ['title' => 'Cargo',        'data' => 'job'],
+            ['title' => 'Perfil',       'data' => 'role']
         ],
 
         # Reporte con permiso de firma
         13 => [
-            [ 'title' => 'Dependencia',                 'data' => 'dependency' ],
-            [ 'title' => 'Usuario',                     'data' => 'userName' ],
-            [ 'title' => 'Documento Identificación',    'data' => 'identification' ]  
+            ['title' => 'Dependencia',                 'data' => 'dependency'],
+            ['title' => 'Usuario',                     'data' => 'userName'],
+            ['title' => 'Documento Identificación',    'data' => 'identification']
         ],
 
         # Reporte de devolución
         14 => [
-            [ 'title' => 'Número radicado',            'data' => 'fileNumber'],            
-            [ 'title' => 'Fecha radicado',             'data' => 'filingDate' ],
-            [ 'title' => 'Tipo radicado',              'data' => 'filedType'],
-            [ 'title' => 'Asunto',                     'data' => 'subject' ],
-            [ 'title' => 'Dependencia creador',        'data' => 'creatorDependency' ],            
-            [ 'title' => 'Usuario creador',            'data' => 'creatorUser' ],
-            [ 'title' => 'Dependencia Tramitadora',    'data' => 'processingDependency' ],            
-            [ 'title' => 'Usuario tramitador',         'data' => 'processingUser' ],
-            [ 'title' => 'Dependencia que devuelve',   'data' => 'transactionDependency' ],            
-            [ 'title' => 'Usuario que devuelve',       'data' => 'transactionUser' ],
-            [ 'title' => 'Observación',                'data' => 'observation' ],
-            [ 'title' => 'Estado',                     'data' => 'estado' ]      
+            ['title' => 'Número radicado',            'data' => 'fileNumber'],
+            ['title' => 'Fecha radicado',             'data' => 'filingDate'],
+            ['title' => 'Tipo radicado',              'data' => 'filedType'],
+            ['title' => 'Asunto',                     'data' => 'subject'],
+            ['title' => 'Dependencia creador',        'data' => 'creatorDependency'],
+            ['title' => 'Usuario creador',            'data' => 'creatorUser'],
+            ['title' => 'Dependencia Tramitadora',    'data' => 'processingDependency'],
+            ['title' => 'Usuario tramitador',         'data' => 'processingUser'],
+            ['title' => 'Dependencia que devuelve',   'data' => 'transactionDependency'],
+            ['title' => 'Usuario que devuelve',       'data' => 'transactionUser'],
+            ['title' => 'Observación',                'data' => 'observation'],
+            ['title' => 'Estado',                     'data' => 'estado']
         ],
 
         # Reporte remitente destinatario
         15 => [
-            [ 'title' => 'Documento Identificación',    'data' => 'document' ],
-            [ 'title' => 'Remitente',                   'data' => 'senderName' ],
-            [ 'title' => 'Correo electrónico',          'data' => 'email' ],  
-            [ 'title' => 'Direccion',                   'data' => 'address' ]
+            ['title' => 'Documento Identificación',    'data' => 'document'],
+            ['title' => 'Remitente',                   'data' => 'senderName'],
+            ['title' => 'Correo electrónico',          'data' => 'email'],
+            ['title' => 'Direccion',                   'data' => 'address']
         ],
 
         # Reporte permiso rol
         16 => [
-            [ 'title' => 'Rol',         'data' => 'role' ],
-            [ 'title' => 'Módulo',      'data' => 'module' ],
-            [ 'title' => 'Submódulo',   'data' => 'submodule' ],  
-            [ 'title' => 'Permiso',     'data' => 'operation' ]
+            ['title' => 'Rol',         'data' => 'role'],
+            ['title' => 'Módulo',      'data' => 'module'],
+            ['title' => 'Submódulo',   'data' => 'submodule'],
+            ['title' => 'Permiso',     'data' => 'operation']
         ],
 
         # Reporte permiso rol
         17 => [
-            [ 'title' => 'Dependencia',         'data' => 'nombreGdTrdDependencia' ],
-            [ 'title' => 'Día respuesta 0',     'data' => 'D0' ],
-            [ 'title' => 'Día respuesta 1',     'data' => 'D1' ],  
-            [ 'title' => 'Día respuesta 2',     'data' => 'D2' ],
-            [ 'title' => 'Día respuesta 3',     'data' => 'D3' ],
-            [ 'title' => 'Día respuesta 4',     'data' => 'D4' ],
-            [ 'title' => 'Día respuesta 5',     'data' => 'D5' ],
-            [ 'title' => 'Día respuesta 6',     'data' => 'D6' ],
-            [ 'title' => 'Día respuesta 7',     'data' => 'D7' ],
-            [ 'title' => 'Día respuesta 8',     'data' => 'D8' ],
-            [ 'title' => 'Día respuesta 9',     'data' => 'D9' ],
-            [ 'title' => 'Día respuesta 10',    'data' => 'D10' ],
-            [ 'title' => 'Día respuesta 11',    'data' => 'D11' ],
-            [ 'title' => 'Día respuesta 12',    'data' => 'D12' ],
-            [ 'title' => 'Día respuesta 13',    'data' => 'D13' ],
-            [ 'title' => 'Día respuesta 14',    'data' => 'D14' ],
-            [ 'title' => 'Día respuesta 15',    'data' => 'D15' ],
-            [ 'title' => 'Día respuesta +15',   'data' => 'D15+' ],
-            [ 'title' => 'Pte Rta',             'data' => 'pendienteRespuesta' ],
-            [ 'title' => 'Total Resultado',     'data' => 'total' ]
+            ['title' => 'Dependencia',         'data' => 'nombreGdTrdDependencia'],
+            ['title' => 'Día respuesta 0',     'data' => 'D0'],
+            ['title' => 'Día respuesta 1',     'data' => 'D1'],
+            ['title' => 'Día respuesta 2',     'data' => 'D2'],
+            ['title' => 'Día respuesta 3',     'data' => 'D3'],
+            ['title' => 'Día respuesta 4',     'data' => 'D4'],
+            ['title' => 'Día respuesta 5',     'data' => 'D5'],
+            ['title' => 'Día respuesta 6',     'data' => 'D6'],
+            ['title' => 'Día respuesta 7',     'data' => 'D7'],
+            ['title' => 'Día respuesta 8',     'data' => 'D8'],
+            ['title' => 'Día respuesta 9',     'data' => 'D9'],
+            ['title' => 'Día respuesta 10',    'data' => 'D10'],
+            ['title' => 'Día respuesta 11',    'data' => 'D11'],
+            ['title' => 'Día respuesta 12',    'data' => 'D12'],
+            ['title' => 'Día respuesta 13',    'data' => 'D13'],
+            ['title' => 'Día respuesta 14',    'data' => 'D14'],
+            ['title' => 'Día respuesta 15',    'data' => 'D15'],
+            ['title' => 'Día respuesta +15',   'data' => 'D15+'],
+            ['title' => 'Pte Rta',             'data' => 'pendienteRespuesta'],
+            ['title' => 'Total Resultado',     'data' => 'total']
+        ],
+
+        # Reporte radicacion de orden de pago
+        18 => [
+            ['title' => 'Número radicado',          'data' => 'fileNumber'],
+            ['title' => 'Tipo radicado',            'data' => 'filedType'],
+            ['title' => 'Fecha radicado',           'data' => 'filingDate'],
+            ['title' => 'Fecha vencimiento',        'data' => 'expirationDate'],
+            ['title' => 'Remitente/Destinatario',   'data' => 'senderName'],
+            ['title' => 'Dependencia Tramitadora',  'data' => 'processingDependency'],
+            ['title' => 'Usuario tramitador',       'data' => 'processingUser'],
+            ['title' => 'Dependencia creador',      'data' => 'creatorDependency'],
+            ['title' => 'Usuario creador',          'data' => 'creatorUser'],
+            ['title' => 'Tipo de servicio',         'data' => 'typeServicio'],
+            ['title' => 'Numero de factura',        'data' => 'numTicket'],
+            ['title' => 'Valor de factura',         'data' => 'valTicket'],
+        ],
+
+        # Reporte de respuesta parcial
+        19 => [
+            ['title' => 'Número radicado',         'data' => 'fileNumber'],
+            ['title' => 'Tipo radicado',           'data' => 'filedType'],
+            ['title' => 'Fecha radicado',          'data' => 'filingDate'],
+            ['title' => 'Asunto',                  'data' => 'subject'],
+            ['title' => 'Tipo Solicitud',          'data' => 'documentType'],
+            // ['title' => 'Clasificación Solicitud', 'data' => 'applicationClass'],
+            ['title' => 'Remitente/Destinatario',  'data' => 'senderName'],
+            ['title' => 'Medio de Recepción',      'data' => 'receptionType'],
+            ['title' => 'Dependencia Tramitadora', 'data' => 'processingDependency'],
+            ['title' => 'Usuario tramitador',      'data' => 'processingUser'],
+            ['title' => 'Número de respuesta',     'data' => 'numberResponse'],
+            ['title' => 'Fecha de respuesta',      'data' => 'dateResponse'],
+            ['title' => 'Tiempo de respuesta',     'data' => 'daysResponse'],
+            ['title' => 'Dependencia Responsable', 'data' => 'responsibleDependency'],
+            ['title' => 'Usuario Responsable',     'data' => 'responsibleUser'],
+            ['title' => 'Estado Radicado',         'data' => 'filingStatus'],
+            // ['title' => 'Traslado Competencia',       'data' => 'trasladoCompetencia'],
+            ['title' => 'Permiso radicado',           'data' => 'tipoPermisoRadiRadicado'],
+            ['title' => 'Número de segunda respuesta', 'data' => 'numeroSegundaRespuesta'],
+            ['title' => 'Fecha de segunda respuesta', 'data' => 'fechaSegundaRespuesta'],
+            ['title' => 'Tiempo de segunda respuesta', 'data' => 'tiempoSegundaRespuesta'],
+        ],
+
+        #Reporte Radicados Trasladado por competencia.
+        20 => [
+            ['title' => 'Regional',                      'data' => 'regional'],
+            ['title' => 'Dependencia',                   'data' => 'nombreGdTrdDependencia'],
+            ['title' => 'Ministerio de Transporte',      'data' => 'Ministerio de Transporte'],
+            ['title' => 'Ministerio de Hacienda',        'data' => 'Ministerio de Hacienda'],
+            /*['title' => 'Comisaría',                     'data' => 'Comisaria'],
+            ['title' => 'Comisión nacional',             'data' => 'comision'],
+            ['title' => 'Consejo superior',              'data' => 'consejo'],
+            ['title' => 'DANE',                          'data' => 'dane'],
+            ['title' => 'Fiscalía general de la nación', 'data' => 'fiscalia'],
+            ['title' => 'Hospital/clínica',              'data' => 'hospital'],
+            ['title' => 'Juzgado',                       'data' => 'jusgado'],
+            ['title' => 'Ministerio de salud',           'data' => 'ministerio'],
+            ['title' => 'Policía nacional',              'data' => 'policia'],
+            ['title' => 'Secretaría de tránsito',        'data' => 'secretria'],
+            ['title' => 'Tránsito',                      'data' => 'transito'],*/
+            ['title' => 'Total por Dependencia',         'data' => 'TotalGdTrdDependencia'],
+
+        ],
+
+        # Reporte de Reclasificación TRD a Nivel de Expedientes
+        21 => [
+            ['title' => 'Número expediente',              'data' => 'expedientNumber'],
+            ['title' => 'Nombre expediente',              'data' => 'expedientName'],
+            ['title' => 'Fecha expediente',               'data' => 'expedientDate'],
+            ['title' => 'Dependencia dueña',              'data' => 'ownerDependency'],
+            ['title' => 'Serie actual',                   'data' => 'currentSerie'],
+            ['title' => 'Subserie actual',                'data' => 'currentSubserie'],
+            ['title' => 'Nueva serie asignada',           'data' => 'newSerie'],
+            ['title' => 'Nueva subserie asignada',        'data' => 'newSubserie'],
+            ['title' => 'Fecha modificación',             'data' => 'modificationDate'],
+            ['title' => 'Usuario modificación',           'data' => 'modificationUser'],
+            ['title' => 'Observación',                    'data' => 'observation'],
+        ],
+
+        # Reporte de Reclasificación TRD a Nivel de Radicados
+        22 => [
+            ['title' => 'Número radicado',                'data' => 'fileNumber'],
+            ['title' => 'Asunto',                         'data' => 'subject'],
+            ['title' => 'Fecha creación radicado',        'data' => 'filingDate'],
+            ['title' => 'Dependencia',                    'data' => 'dependency'],
+            ['title' => 'Tipo documental',                'data' => 'documentaryType'],
+            ['title' => 'Serie actual',                   'data' => 'currentSerie'],
+            ['title' => 'Subserie actual',                'data' => 'currentSubserie'],
+            ['title' => 'Serie anterior',                 'data' => 'previousSerie'],
+            ['title' => 'Subserie anterior',              'data' => 'previousSubserie'],
+            ['title' => 'Fecha modificación',             'data' => 'modificationDate'],
+            ['title' => 'Usuario modificación',           'data' => 'modificationUser'],
+            ['title' => 'Observación',                    'data' => 'observation'],
+        ],
+
+        # Reporte de Documentos Clasificados en TRD
+        23 => [
+            ['title' => 'Número radicado',                'data' => 'fileNumber'],
+            ['title' => 'Fecha radicado',                 'data' => 'filingDate'],
+            ['title' => 'Asunto',                         'data' => 'subject'],
+            ['title' => 'Serie',                          'data' => 'serie'],
+            ['title' => 'Subserie',                       'data' => 'subserie'],
+            ['title' => '¿Tiene clasificación?',          'data' => 'hasClassification'],
+            ['title' => 'Dependencia responsable',        'data' => 'processingDependency'],
+            ['title' => 'Usuario responsable',            'data' => 'processingUser'],
+        ],
+
+        # Reporte de Documentos sin Clasificación Completa
+        24 => [
+            ['title' => 'Número radicado',                'data' => 'fileNumber'],
+            ['title' => 'Fecha radicado',                 'data' => 'filingDate'],
+            ['title' => 'Asunto',                         'data' => 'subject'],
+            ['title' => 'Serie',                          'data' => 'serie'],
+            ['title' => 'Subserie',                       'data' => 'subserie'],
+            ['title' => 'Estado clasificación',           'data' => 'classificationStatus'],
+            ['title' => 'Dependencia responsable',        'data' => 'processingDependency'],
+            ['title' => 'Usuario responsable',            'data' => 'processingUser'],
+        ],
+
+        # Reporte de Volumen Documental
+        25 => [
+            ['title' => 'Dependencia',                    'data' => 'dependency'],
+            ['title' => 'Serie',                          'data' => 'serie'],
+            ['title' => 'Subserie',                       'data' => 'subserie'],
+            ['title' => 'Tipo documental',                'data' => 'documentaryType'],
+            ['title' => 'Rango fechas',                   'data' => 'dateRange'],
+            ['title' => 'Cantidad radicados',             'data' => 'totalRecords'],
         ],
     ],
 
     /**
-    * Params para el proceso de reinicio de secuencias y creación de bodega con el fin de guardar
-    * en el log del sistema los registros correspondientes a cada uno de los proceso realizados
-    * de forma automatica todos los inicios de años.
-    **/
+     * Params para el proceso de reinicio de secuencias y creación de bodega con el fin de guardar
+     * en el log del sistema los registros correspondientes a cada uno de los proceso realizados
+     * de forma automatica todos los inicios de años.
+     **/
     'mensajesIniciales' => [
         'secuencias' => 'Se ejecutó el reinicio de secuencias automático por el año nuevo.',
         'bodega' => 'Se creó la bodega correspondiente a las dependencias acordes al año nuevo.'
@@ -1451,27 +1822,27 @@ return [
     'version' => '01', // Version para el cuadro de clasificacion documental
 
     /**
-    * Esta configuración se esta comparando con el campo idCgTipoRadicado, el cual hace referencia a los identificadores de la
-    * tabla, esto debe concordar con los sql iniciales que se carguen en la parametrización asi que esto no puede cambiar de
-    * orden o de identificador. 
-    **/
+     * Esta configuración se esta comparando con el campo idCgTipoRadicado, el cual hace referencia a los identificadores de la
+     * tabla, esto debe concordar con los sql iniciales que se carguen en la parametrización asi que esto no puede cambiar de
+     * orden o de identificador. 
+     **/
     'idCgTipoRadicado' => [
         'radiSalida' => 1,
         'radiEntrada' => 2,
         'radiPqrs' => 4,
         'comunicacionInterna' => 3,
-        'radiFactura' => 100,
+        'radiFactura' => 8,
     ],
 
     /**
-    * Esta configuración se esta comparando con el campo idCgTipoRadicado, el cual hace referencia a los identificadores de la
-    * tabla, esto debe concordar con los sql iniciales que se carguen en la parametrización asi que esto no puede cambiar de
-    * orden o de identificador. Ids en BD de los tipos de radicados
-    **/
+     * Esta configuración se esta comparando con el campo idCgTipoRadicado, el cual hace referencia a los identificadores de la
+     * tabla, esto debe concordar con los sql iniciales que se carguen en la parametrización asi que esto no puede cambiar de
+     * orden o de identificador. Ids en BD de los tipos de radicados
+     **/
     'CgTiposRadicadosText' => [
-        'Salida' => 1, 
+        'Salida' => 1,
         'Entrada' => 2,
-        'Pqrsd' => 4, 
+        'Pqrsd' => 4,
         'comunicacionInterna' => 3,
     ],
 
@@ -1498,6 +1869,13 @@ return [
             'action' => 'createResolutionDetail',
             'title'  => 'Detalle de resolución',
             'icon'   => 'wysiwyg',
+            'data'   => '',
+        ],
+        'workflow' => [
+            'route'  => 'version1%workflow%workflow%index',
+            'action' => 'workflow',
+            'title'  => 'Flujo de trabajo',
+            'icon'   => 'category',
             'data'   => '',
         ]
     ],
@@ -1528,6 +1906,13 @@ return [
             'title'  => 'Cargar anexos',
             'icon'   => 'attachment',
             'data'   => '',
+        ],
+        'cargaMasivaAnexos' => [
+            'route'  => 'version1%radicacion%transacciones%carga-anexo-masiva',
+            'action' => 'cargaMasivaAnexos',
+            'title'  => 'Carga Masiva de Anexos en Múltiples Radicados',
+            'icon'   => 'library_add',
+            'data'   => '',
         ]
     ],
 
@@ -1535,9 +1920,9 @@ return [
      * Array para extraer el consecutivo de ciertos tipos de radicado
      */
     'extraerConsecutivoXtipoRadicado' => [
-        6, //RESOLUCIONES
-        7, //ACTAS
-        5, //CIRCULARES
+        // 6, //RESOLUCIONES
+        // 7, //ACTAS
+        // 5, //CIRCULARES
     ],
 
     /**
@@ -1548,14 +1933,14 @@ return [
      * Datos para indicar los nombres de bases de datos
      */
     'nombreCgGeneralBasesDatos' => [
-        'orfeo38' => 'Orfeo38'
+        'orfeoAntiguo' => 'Orfeo38'
     ],
     /**
      * Ruta para descargar archivos de orfeos antiguo
      */
-    'rutaDocsOrfeo38' => 'docs',
-    'rutaDocumentosOrfeo38' => '/dk1/orfeo-3.8',
-    'rutaDocumentosOrfeo38AlmaArchivos' => '/var/www/html/',
+    'rutaDocsOrfeoAntiguo' => 'docs',
+    'rutaDocumentosOrfeoAntiguo' => '/bodega/bodega',
+    'rutaDocumentosOrfeoAntiguoAlmaArchivos' => '/var/www/html/',
 
     /**
      * Nombre texto resoluciones
@@ -1566,16 +1951,16 @@ return [
      * Configuración para los formularios de pqrs
      */
     'formsRegistroPqrs' => [
-        '1' => 'actionIndexPension',
+        '0' => 'actionIndexPension',
         '1-1' => 'actionIndexPensionInvalidez',
-        '7' => 'actionIndexDefault',
+        '1' => 'actionIndexDefault',
     ],
     'formsRegistroPqrsText' => [
         'actionIndexPension' => '1',
         'actionIndexPensionInvalidez' => '1-1',
-        'actionIndexDefault' => '7',
+        'actionIndexDefault' => '1',
     ],
-    'formsRegistroPqrsIdDefault' => '7',
+    'formsRegistroPqrsIdDefault' => '1',
     'medioRespuesta' => [
         'Dirección física' => 'Dirección física',
         'Correo electrónico' => 'Correo electrónico'
@@ -1587,7 +1972,7 @@ return [
     'tipoEmpleador' => [
         'Senado de la república' => 'Senado de la república',
         'Cámara de representantes' => 'Cámara de representantes',
-        'Fonprecon' => 'Fonprecon',
+        'Fonprecon' => 'Skinatech',
     ],
     'categoriaPrestacion' => [
         'Generales' => 'Generales',
@@ -1612,10 +1997,10 @@ return [
         'Para construcción de vivienda' => 'Para construcción de vivienda',
         'Para estudios' => 'Para estudios',
     ],
-    'cgFormulariosPqrsIdPqrs' => 7,
+    'cgFormulariosPqrsIdPqrs' => 1,
 
     # Configuración OrfeoExpress
-    'orfeoNgExpress' => false,
+      'orfeoNgExpress' => false,
     'modulosNgExpress' => [
         'administraPrestamo' => 'Administrar préstamo',
         'administraPrestamoExpediente' => 'Administrar préstamo de expedientes',
@@ -1649,6 +2034,7 @@ return [
             'statusModulo' => 10
         ]
     ],
+
     /** Data para las entradas fijas(Operaciones del sistema) */
     'entradasOperacionesFija' => [
         'about' => [
@@ -1657,7 +2043,273 @@ return [
         ],
     ],
 
+    /** Parametros para oauth */
+    'imapOptions' => [
+        'oauth' => false,
+        'timezone' => 'America/Bogota',
+        'provider' => [
+            'host'          => 'kalalu4.ikatta.com',
+            'port'          => 993,
+            'encryption'    => 'ssl',
+            'validate_cert' => false,
+            'username'      => '',
+            'password'      => '',
+            'protocol'      => 'imap',
+            'authentication'=> ''
+        ],
+        'configuration' => [
+            'delimiter' => '/',
+            'fetch' => \Webklex\PHPIMAP\IMAP::FT_UID,
+            'sequence' => \Webklex\PHPIMAP\IMAP::ST_UID,
+            'fetch_body' => false,
+            'fetch_flags' => false,
+            'soft_fail' => true,
+            'rfc822' => false,
+            'debug' => true,
+            'uid_cache' => true,
+            // 'fallback_date' => "01.01.1970 00:00:00",
+            'boundary' => '/boundary=(.*?(?=;)|(.*))/i',
+            'message_key' => 'list',
+            'fetch_order' => 'desc',
+            'dispositions' => ['attachment', 'inline'],
+            'common_folders' => [
+                "root" => "INBOX",
+                "junk" => "INBOX/Junk",
+                "draft" => "INBOX/Drafts",
+                "sent" => "INBOX/Sent",
+                "trash" => "INBOX/Trash",
+            ],
+            'decoder' => [
+                'message' => 'utf-8', // mimeheader
+                'attachment' => 'utf-8' // mimeheader
+            ],
+            'open' => [
+                 //'DISABLE_AUTHENTICATOR' => 'GSSAPI'
+            ]
+        ],
+    ],
+
+    /** Tipo de conexión de base de datos adicional */
+    'tipoCgGeneralBasesDatos' => [
+        'visor' => 2,
+        'migracion' => 1
+    ],
+
+    'estadosTablaControlAccesoNumber' => [
+        'Activo' => 10,
+        'Publico' => 1,
+        'Clasificada' => 2,
+        'Reservada' => 3
+    ],
+    'estadosTablaControlAccesoText' => [
+        1 => 'Publico',
+        2 => 'Clasificada',
+        3 => 'Reservada',
+        10 => 'Activo'
+    ],
+    'estadosTablaControlAccesoModal' => [
+        1 => 'Publico',
+        2 => 'Clasificada',
+        3 => 'Reservada',
+    ],
+    'estadosTablaControlAccesoTipos' => [
+        1 => 'Consultar',
+        2 => 'Copiar',
+        3 => 'Divulgar',
+    ],
+    'estadosTablaControlAccesoTiposBD' => [
+        1 => 'estadoControlAccesoConsultar',
+        2 => 'estadoControlAccesoCopiar',
+        3 => 'estadoControlAccesoDivulgar',
+    ],
+
     'usuarioExterno' => [
         'SkinaScan' => 'SkinaScan',
     ],
+
+    'workflow' => [
+        1 => 'inicio',
+        2 => 'fin',
+        3 => 'Nodo de inicio',
+        4 => 'Nodo final',
+    ],
+
+    'tipoPermisoRadicado' => [
+        0 => 'noAplica',
+        1 => 'Público',
+        2 => 'Confidencial',
+    ],
+
+    'assignManyUsers' => false,
+
+    'errorCodes' => [
+        'STATUS_ERROR_VALIDATION' => [
+            'code' => 322, // No se encontraron registros en la base de datos
+            'error_code' => 998,
+            'message' => 'Error en validación.'
+        ],
+        'STATUS_ERROR_ACCESSDENIED' => [
+            'code' => 330, // No se encontraron registros en la base de datos
+            'error_code' => 999,
+            'message' => 'Error de acceso.'
+        ],
+        'STATUS_ERROR_ENCRYPT' => [
+            'code' => 390, // No se encontraron registros en la base de datos
+            'error_code' => 1000,
+            'message' => 'Error al intentar desencriptar.'
+        ],
+        'EMPTY_QUERY' => [
+            'code' => 404, // No se encontraron registros en la base de datos
+            'error_code' => 1001,
+            'message' => 'No se encontraron registros en la base de datos.'
+        ],
+        'UNDEFINED_VARIABLE' => [
+            'code' => 400, // Solicitud incorrecta (faltan datos)
+            'error_code' => 1002,
+            'message' => 'Falta una variable requerida en la solicitud o el código.'
+        ],
+        'INVALID_PARAMETER' => [
+            'code' => 422, // Entidad no procesable (parámetro incorrecto)
+            'error_code' => 1003,
+            'message' => 'Un parámetro enviado no tiene el formato esperado.'
+        ],
+        'INVALID_DATA_FORMAT' => [
+            'code' => 422, // Entidad no procesable (dato incorrecto)
+            'error_code' => 1004,
+            'message' => 'Se recibió un dato con un tipo de dato no válido.'
+        ],
+        'INSERT_ERROR' => [
+            'code' => 500, // Error interno del servidor (fallo en BD)
+            'error_code' => 1005,
+            'message' => 'Falló la inserción de datos en la base de datos.'
+        ],
+        'UPDATE_ERROR' => [
+            'code' => 500, // Error interno del servidor (fallo en BD)
+            'error_code' => 1006,
+            'message' => 'No se pudo actualizar el registro en la base de datos.'
+        ],
+        'DELETE_ERROR' => [
+            'code' => 500, // Error interno del servidor (fallo en BD)
+            'error_code' => 1007,
+            'message' => 'No se pudo eliminar el registro de la base de datos.'
+        ],
+        'DUPLICATE_ENTRY' => [
+            'code' => 409, // Conflicto (registro duplicado)
+            'error_code' => 1008,
+            'message' => 'Se intentó insertar un valor único ya existente.'
+        ],
+        'PERMISSION_DENIED' => [
+            'code' => 403, // Prohibido (sin permisos)
+            'error_code' => 1009,
+            'message' => 'El usuario no tiene permisos para realizar esta acción.'
+        ],
+        'INVALID_SESSION' => [
+            'code' => 401, // No autorizado (sesión inválida)
+            'error_code' => 1010,
+            'message' => 'Token de sesión inválido o expirado.'
+        ],
+        'UNAUTHENTICATED_USER' => [
+            'code' => 401, // No autorizado (usuario no autenticado)
+            'error_code' => 1011,
+            'message' => 'No se ha iniciado sesión correctamente.'
+        ],
+        'FILE_NOT_FOUND' => [
+            'code' => 404, // No encontrado (archivo no existe)
+            'error_code' => 1012,
+            'message' => 'No se pudo localizar el archivo solicitado.'
+        ],
+        'INVALID_FILE_TYPE' => [
+            'code' => 415, // Tipo de medio no soportado
+            'error_code' => 1013,
+            'message' => 'Se intentó subir un archivo con una extensión no permitida.'
+        ],
+        'INSUFFICIENT_STORAGE' => [
+            'code' => 507, // Espacio insuficiente
+            'error_code' => 1014,
+            'message' => 'No hay suficiente almacenamiento para completar la operación.'
+        ],
+        'TIMEOUT' => [
+            'code' => 408, // Tiempo de espera agotado
+            'error_code' => 1015,
+            'message' => 'La operación tardó demasiado en completarse.'
+        ],
+        'SERVICE_UNAVAILABLE' => [
+            'code' => 503, // Servicio no disponible
+            'error_code' => 1016,
+            'message' => 'El sistema está en mantenimiento o sobrecargado.'
+        ],
+        'DB_CONNECTION_ERROR' => [
+            'code' => 500, // Error del servidor (fallo en BD)
+            'error_code' => 1017,
+            'message' => 'Error de conexión a la base de datos.'
+        ],
+        'DEPENDENCY_NOT_FOUND' => [
+            'code' => 404, // No encontrado (dependencia inexistente)
+            'error_code' => 1018,
+            'message' => 'Se intentó acceder a un recurso que no existe.'
+        ],
+        'CONFIG_ERROR' => [
+            'code' => 500, // Error interno (configuración faltante)
+            'error_code' => 1019,
+            'message' => 'Falta un archivo o una variable de configuración.'
+        ],
+        'VALIDATION_ERROR' => [
+            'code' => 422, // Error de validación
+            'error_code' => 1020,
+            'message' => 'Uno o más campos no cumplen con los requisitos esperados.'
+        ],
+    ],
+
+     // funcionalidad de ftp
+    'sftp' => [
+        //'nomCarpetaDigitalizedFiles' => 'masiva',
+        'routeUploadsFtp' => '/var/www/html/ng_backend/api/web/orfeoftp', // ruta de carpeta donde se suben los archivos por ftp para usuarios,
+        'routeScriptFtp' => '/usr/local/orfeong/bin/actualiceftp.sh', // ubicacion script cambiar la contraseña de usuario ftp
+        //'routeScriptMuevaFondo' => '/usr/local/orfeong/bin/muevafondo.sh', // ubicacion script mueva fondo
+        'batchExcelReader' => 100,
+        //'vistaExterno' => 'vistaSap',
+        'generatePasswordFtp' => true,
+        'passwordFtpdDevMode' => false,
+        'statusValido' => 0,
+        'statusInvalido' => 1
+        
+    ],
+
+    'digitizedFromFile' => [
+        
+        //carpetas
+        'foldersDigitizedFile' => 'digitizedFile_archivo',
+        'foldersErrores' => 'DigitizedFile_errors',
+        'foldersMoveDigitizedFile' => 'DigitizedFile_move',
+    ],
+
+    'operacionesPlanilla' => [
+        'create' => 'Crear planilla',
+        'procesar' => 'Procesar planilla',
+        'recibido' => 'Recibido',
+        'aprobar' => 'Aprobar documentos',
+        'devolver' => 'Devolver documentos',
+        'modificarDocumentos' => 'Modificar documentos',
+        'procesarDocumentos' => 'Procesar documentos',
+        'eliminarDocumentos' => 'Eliminar documentos',
+        'agregarDocumentos' => 'Agregar correspondencias',
+        'agregarRadicados' => 'Agregar radicados',
+        'generarPlanillaExterna' => 'Generar planilla externa',
+        'deliveryExterno' => 'Devuelto por Externno',
+    ],
+
+    /**Configuracion me estructura de los metadatos */
+    'EstrucuturaMetadatosText' => [
+        'De contenido' => 1,
+        'De estrucutura' => 2,
+        'De contexto' => 3,
+    ],
+
+    'EstrucuturaMetadatosNumber' => [
+        1 => 'De contenido',
+        2 => 'De estrucutura',
+        3 => 'De contexto',
+    ],
+    /**Fin Configuracion me estructura de los metadatos */
+
 ];

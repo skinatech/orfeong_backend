@@ -25,6 +25,7 @@ use api\components\HelperLog;
 use api\components\HelperValidatePermits;
 use api\components\HelperDynamicForms;
 use api\models\CgMotivosDevolucion;
+use api\models\CgEstados;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 
@@ -54,7 +55,7 @@ class CgMotivosDevolucionController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -62,15 +63,15 @@ class CgMotivosDevolucionController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     //'index-one'  => ['GET'],
@@ -147,7 +148,7 @@ class CgMotivosDevolucionController extends Controller
 
             # Consulta para relacionar la informacion de la cg motivos y sus tablas de relaciones para obtener 100 registros, a partir del filtro
             $modelMotivos = CgMotivosDevolucion::find()
-                ->where(["cgMotivosDevolucion.estadoCgMotivoDevolucion" => Yii::$app->params['statusTodoText']['Activo']]);                
+                ->where(["cgMotivosDevolucion.estadoCgMotivoDevolucion" => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);                
 
             # Se reitera $dataWhere para solo obtener los campos con datos
             foreach ($dataWhere as $field => $value) {
@@ -188,7 +189,7 @@ class CgMotivosDevolucionController extends Controller
                     'id'                        => $infoMotivos->idCgMotivoDevolucion,
                     'nombreCgMotivoDevolucion'  => $infoMotivos->nombreCgMotivoDevolucion,
                     'creacion'                  => $infoMotivos->creacionCgMotivoDevolucion,
-                    'statusText'                => Yii::t('app', 'statusTodoNumber')[$infoMotivos->estadoCgMotivoDevolucion],
+                    'statusText'                => CgEstados::getTextoEstado('statusTodoText', $infoMotivos->estadoCgMotivoDevolucion),
                     'status'                    => $infoMotivos->estadoCgMotivoDevolucion,
                     'rowSelect'                 => false,
                     'idInitialList'             => 0
@@ -523,11 +524,11 @@ class CgMotivosDevolucionController extends Controller
 
                 $model = $this->findModel($dataExplode[0]);
                 
-                if ($model->estadoCgMotivoDevolucion == yii::$app->params['statusTodoText']['Activo']) {
-                    $model->estadoCgMotivoDevolucion = yii::$app->params['statusTodoText']['Inactivo'];
+                if ($model->estadoCgMotivoDevolucion == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                    $model->estadoCgMotivoDevolucion = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
 
                 } else {
-                    $model->estadoCgMotivoDevolucion = yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoCgMotivoDevolucion = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 }
 
                 if ($model->save()) {
@@ -545,7 +546,7 @@ class CgMotivosDevolucionController extends Controller
                     );
                     /***    Fin log Auditoria   ***/
                     
-                    $dataResponse[] = array('id' => $model->idCgMotivoDevolucion, 'status' => $model->estadoCgMotivoDevolucion, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgMotivoDevolucion], 'idInitialList' => $dataExplode[1] * 1);
+                    $dataResponse[] = array('id' => $model->idCgMotivoDevolucion, 'status' => $model->estadoCgMotivoDevolucion, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgMotivoDevolucion), 'idInitialList' => $dataExplode[1] * 1);
 
                 } else {
                     $errors[] = $model->getErrors();
@@ -591,7 +592,7 @@ class CgMotivosDevolucionController extends Controller
     public function actionIndexList(){
 
         $modelMotivos = CgMotivosDevolucion::find()
-            ->where(['estadoCgMotivoDevolucion' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoCgMotivoDevolucion' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->orderBy(['nombreCgMotivoDevolucion' => SORT_ASC])
             ->all();
          

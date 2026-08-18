@@ -30,6 +30,7 @@ use api\models\RadiRadicados;
 use api\models\CgNumeroRadicado;
 use api\models\CgGeneral;
 use api\models\CgTiposRadicadosResoluciones;
+use api\models\CgEstados;
 
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
@@ -62,7 +63,7 @@ class TiposRadicadosController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -70,15 +71,15 @@ class TiposRadicadosController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-all'  => ['GET'],
@@ -143,7 +144,7 @@ class TiposRadicadosController extends Controller
             }
 
             $modelCgGeneral = CgGeneral::find()
-                ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])
+                ->where(['estadoCgGeneral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->one();
             $resolutionExists = false;
 
@@ -189,7 +190,7 @@ class TiposRadicadosController extends Controller
                     'estadoCgTipoRadicado' => $tipoRadicado->estadoCgTipoRadicado,
                     'creacionCgTipoRadicado' => $tipoRadicado->creacionCgTipoRadicado,
                     'status' => $tipoRadicado->estadoCgTipoRadicado,
-                    'statusText' => Yii::$app->params['statusTodoNumber'][$tipoRadicado->estadoCgTipoRadicado],
+                    'statusText' => CgEstados::getTextoEstado('statusTodoText', $tipoRadicado->estadoCgTipoRadicado),
                     'rowSelect' => false,
                     'idInitialList' => 0
                 ];
@@ -259,7 +260,7 @@ class TiposRadicadosController extends Controller
             $rolesTiposRadicados = [];
 
             //Se consulta que el estado este activo
-            $findCgTiposRadicados = CgTiposRadicados::find()->where(['estadoCgTipoRadicado' => Yii::$app->params['statusTodoText']['Activo']])->all();
+            $findCgTiposRadicados = CgTiposRadicados::find()->where(['estadoCgTipoRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
             $findRolesTipoRadicado = RolesTipoRadicado::find()->where(['idRol' => $id ])->all();
 
             foreach($findRolesTipoRadicado as $key => $rolTipoRadicado) {
@@ -359,7 +360,7 @@ class TiposRadicadosController extends Controller
             
             //Se consulta que el estado este activo
             $findCgTiposRadicados = CgTransaccionesRadicados::find()
-                ->where(['mostrarBotonCgTransaccionRadicado' => Yii::$app->params['statusTodoText']['Activo']])
+                ->where(['mostrarBotonCgTransaccionRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->all();
             $findRolesTipoRadicado = CgTiposRadicadosTransacciones::find()->where(['idCgTipoRadicado' => $id ])->all();
 
@@ -413,7 +414,7 @@ class TiposRadicadosController extends Controller
             $mostrarCodigoradicado = (Yii::$app->params['codigoradicado'] == 'texto') ? true : false;
 
             $modelCgNumeroRadicado = CgNumeroRadicado::find()->select(['longitudConsecutivoCgNumeroRadicado'])
-                ->where(['estadoCgNumeroRadicado' => Yii::$app->params['statusTodoText']['Activo']])
+                ->where(['estadoCgNumeroRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->one();
             if ($modelCgNumeroRadicado != null) {
                 $longitudRadicado = $modelCgNumeroRadicado->longitudConsecutivoCgNumeroRadicado;
@@ -473,7 +474,7 @@ class TiposRadicadosController extends Controller
 
             //Se consulta que el estado este activo
             $findGdTrdTiposDocumentales = GdTrdTiposDocumentales::find()
-                ->where(['estadoTipoDocumental' => Yii::$app->params['statusTodoText']['Activo']])
+                ->where(['estadoTipoDocumental' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->all();
             $findCgTipoRadicadoDocumental = CgTipoRadicadoDocumental::find()->where(['idCgTipoRadicado' => $id])->all();
 
@@ -564,7 +565,8 @@ class TiposRadicadosController extends Controller
                 'codigoCgTipoRadicado' => $modelTipoRadicado->codigoCgTipoRadicado,
                 'nombreCgTipoRadicado' => $modelTipoRadicado->nombreCgTipoRadicado,
                 'unicoRadiCgTipoRadicado' => $modelTipoRadicado->unicoRadiCgTipoRadicado,
-                'numeracionCgTiposRadicadosResoluciones' => ($modelCgTiposRadicadosResoluciones !== null) ? $modelCgTiposRadicadosResoluciones->numeracionCgTiposRadicadosResoluciones : 0
+                'numeracionCgTiposRadicadosResoluciones' => ($modelCgTiposRadicadosResoluciones !== null) ? $modelCgTiposRadicadosResoluciones->numeracionCgTiposRadicadosResoluciones : 0,
+                'radicadoDefinitivo' => $modelTipoRadicado->radicadoDefinitivo
             ];
 
             //Consultar si existen radicados creados con el tipo
@@ -586,7 +588,7 @@ class TiposRadicadosController extends Controller
             $isCodigoFijo = (in_array($modelTipoRadicado->idCgTipoRadicado, $arrayTypeNoUpdate)) ? true : false;
 
             $modelCgGeneral = CgGeneral::find()
-                ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])
+                ->where(['estadoCgGeneral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->one();
 
             Yii::$app->response->statusCode = 200;
@@ -656,7 +658,7 @@ class TiposRadicadosController extends Controller
 
                 //Retorno tipo de resdicados
                 $data[] = ['alias' => 'Código', 'value' => $modelTiposRadicados->codigoCgTipoRadicado];
-                $data[] = ['alias' => 'Estado', 'value' => Yii::$app->params['statusTodoNumber'][$modelTiposRadicados->estadoCgTipoRadicado]];
+                $data[] = ['alias' => 'Estado', 'value' => CgEstados::getTextoEstado('statusTodoText', $modelTiposRadicados->estadoCgTipoRadicado)];
                 $data[] = ['alias' => 'Fecha de creación', 'value' => $modelTiposRadicados->creacionCgTipoRadicado];
                 $data[] = ['alias' => 'Nombre', 'value' => $modelTiposRadicados->nombreCgTipoRadicado];
                 $data[] = ['alias' => 'Único radicado con múltiples remitentes', 'value' => Yii::$app->params['SiNoNumber'][$modelTiposRadicados->unicoRadiCgTipoRadicado]];
@@ -743,13 +745,19 @@ class TiposRadicadosController extends Controller
                 $modelTiposRadicados = new CgTiposRadicados();
                 $modelTiposRadicados->attributes = $request;
                 $modelTiposRadicados->nombreCgTipoRadicado = strtoupper($request['nombreCgTipoRadicado']);
-                $modelTiposRadicados->estadoCgTipoRadicado = Yii::$app->params['statusTodoText']['Activo'];
+                $modelTiposRadicados->estadoCgTipoRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 $modelTiposRadicados->creacionCgTipoRadicado = Date('Y-m-d H:i:s');
 
                 if( $request['unicoRadiCgTipoRadicado'] === true ){
-                    $modelTiposRadicados->unicoRadiCgTipoRadicado = Yii::$app->params['statusTodoText']['Activo'];
+                    $modelTiposRadicados->unicoRadiCgTipoRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 } else {
-                    $modelTiposRadicados->unicoRadiCgTipoRadicado = Yii::$app->params['statusTodoText']['Inactivo'];
+                    $modelTiposRadicados->unicoRadiCgTipoRadicado = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+                }
+
+                if( $request['radicadoDefinitivo'] === true ){
+                    $modelTiposRadicados->radicadoDefinitivo = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                } else {
+                    $modelTiposRadicados->radicadoDefinitivo = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                 }
 
                 if(Yii::$app->params['codigoradicado'] == 'numero') {
@@ -790,7 +798,7 @@ class TiposRadicadosController extends Controller
                     ->one();
 
                 $modelCgGeneral = CgGeneral::find()
-                    ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->where(['estadoCgGeneral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                     ->one();
 
                 if (isset($request['activatedResolutions']) && $request['activatedResolutions'] === "false") {
@@ -968,7 +976,7 @@ class TiposRadicadosController extends Controller
                 $dataTiposRadicadosOld = 'Código tipo radicado: '. $modelTiposRadicados->codigoCgTipoRadicado;
                 $dataTiposRadicadosOld .= ', Nombre tipo radicado: '. $modelTiposRadicados->nombreCgTipoRadicado;
                 $dataTiposRadicadosOld .= ', Único radicado con múltiples remitentes: '. Yii::$app->params['SiNoNumber'][$modelTiposRadicados->unicoRadiCgTipoRadicado];
-                $dataTiposRadicadosOld .= ', Estado: '. Yii::$app->params['statusTodoNumber'][$modelTiposRadicados->estadoCgTipoRadicado];
+                $dataTiposRadicadosOld .= ', Estado: '. CgEstados::getTextoEstado('statusTodoText', $modelTiposRadicados->estadoCgTipoRadicado);
                 $dataTiposRadicadosOld .= ', Fecha de creación: '. $modelTiposRadicados->creacionCgTipoRadicado;
                 $dataTiposRadicadosOld .= ', Transacciones: (';
 
@@ -1019,9 +1027,9 @@ class TiposRadicadosController extends Controller
                     ->one();
 
                 $modelCgGeneral = CgGeneral::find()
-                    ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->where(['estadoCgGeneral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                     ->one();
-                if (isset($request['activatedResolutions']) && $request['activatedResolutions'] === "false" && $modelCgGeneral->resolucionesCgGeneral === Yii::$app->params['statusTodoText']['Activo']) {
+                if (isset($request['activatedResolutions']) && $request['activatedResolutions'] === "false" && $modelCgGeneral->resolucionesCgGeneral === CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
                     if (strtoupper($request['nombreCgTipoRadicado']) === "RESOLUCIONES" || strtoupper($request['nombreCgTipoRadicado']) === "RESOLUCION" || strtoupper($request['nombreCgTipoRadicado']) === "RESOLUCIÓN" || strtoupper($request['nombreCgTipoRadicado']) === "RESOLUCIÓNE" || strtoupper($request['nombreCgTipoRadicado']) === "RESOLUCIONE" || strtoupper($request['nombreCgTipoRadicado']) === $modelCgGeneral->resolucionesNameCgGeneral || strtoupper($request['nombreCgTipoRadicado']) === "RESOLUCIóN") {
                         Yii::$app->response->statusCode = 200;
                         $response = [
@@ -1087,15 +1095,21 @@ class TiposRadicadosController extends Controller
                     $modelTiposRadicados->codigoCgTipoRadicado != Yii::$app->params['CgTipoRadicado']['radiPqrs'] ) {
 
                     if( $request['unicoRadiCgTipoRadicado'] === true ){
-                        $modelTiposRadicados->unicoRadiCgTipoRadicado = Yii::$app->params['statusTodoText']['Activo'];
+                        $modelTiposRadicados->unicoRadiCgTipoRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                     } else {
-                        $modelTiposRadicados->unicoRadiCgTipoRadicado = Yii::$app->params['statusTodoText']['Inactivo'];
+                        $modelTiposRadicados->unicoRadiCgTipoRadicado = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+                    }
+
+                    if( $request['radicadoDefinitivo'] === CgEstados::getCodigoEstado('statusTodoText', 'activo') || $request['radicadoDefinitivo'] === true ){
+                        $modelTiposRadicados->radicadoDefinitivo = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                    } else {
+                        $modelTiposRadicados->radicadoDefinitivo = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                     }
 
                 }
-
+                
                 if ($modelTiposRadicados->save()) {
-
+                    
                     // Tomar las transacciones anteriores para el log
                     $transaccionesOld = CgTiposRadicadosTransacciones::find()
                         ->where([ 'idCgTipoRadicado' => (int) $modelTiposRadicados->idCgTipoRadicado ])
@@ -1117,7 +1131,7 @@ class TiposRadicadosController extends Controller
 
                     $errors = [];
                     $saveDataValid = true;
-
+                    
                     foreach ($request['operacionesRol'] as $key => $operacion) {
 
                         $modelCgTiposRadicadosTransacciones = new CgTiposRadicadosTransacciones();
@@ -1131,7 +1145,7 @@ class TiposRadicadosController extends Controller
                             break;
                         }
                     }
-
+                    
                     /** Procesar tipos documentales del radicado (Solo aplica para PQRs) */
                     if ($modelTiposRadicados->idCgTipoRadicado == Yii::$app->params['idCgTipoRadicado']['radiPqrs']) {
                         $deleteCgTipoRadicadoDocumental = CgTipoRadicadoDocumental::deleteAll(
@@ -1155,7 +1169,7 @@ class TiposRadicadosController extends Controller
                         }
                     }
                     /** Procesar tipos documentales del radicado (Solo aplica para PQRs) */
-
+                    
                     if (isset($request['activatedResolutions']) && $request['activatedResolutions'] === "true") {
                         $fechaInicialRadicados = date("Y") . "-01-01 00:00:00";
                         $fechaFinalRadicados = date("Y") . "-12-31 23:59:59";
@@ -1185,14 +1199,14 @@ class TiposRadicadosController extends Controller
                             }
                         }
                     }
-
+                   
                     if ($saveDataValid) {
 
                         # Data actual para el log
                         $dataTiposRadicados = 'Código tipo radicado: '. $modelTiposRadicados->codigoCgTipoRadicado;
                         $dataTiposRadicados .= ', Nombre tipo radicado: '. $modelTiposRadicados->nombreCgTipoRadicado;
                         $dataTiposRadicados .= ', Único radicado con múltiples remitentes: '. Yii::$app->params['SiNoNumber'][$modelTiposRadicados->unicoRadiCgTipoRadicado];
-                        $dataTiposRadicados .= ', Estado: '. Yii::$app->params['statusTodoNumber'][$modelTiposRadicados->estadoCgTipoRadicado];
+                        $dataTiposRadicados .= ', Estado: '. CgEstados::getTextoEstado('statusTodoText', $modelTiposRadicados->estadoCgTipoRadicado);
                         $dataTiposRadicados .= ', Fecha de creación: '. $modelTiposRadicados->creacionCgTipoRadicado;
                         $dataTiposRadicados .= ', Transacciones: (';
 
@@ -1227,7 +1241,7 @@ class TiposRadicadosController extends Controller
                         return HelperEncryptAes::encrypt($response, true);
 
                     } else {
-
+                        
                         $transaction->rollBack();
                         Yii::$app->response->statusCode = 200;
                         $response = [
@@ -1241,6 +1255,7 @@ class TiposRadicadosController extends Controller
                     /** Fin procesar transacciones */
 
                 } else {
+                    return $modelTiposRadicados->errors;
                     $transaction->rollBack();
                     Yii::$app->response->statusCode = 200;
                     $response = [
@@ -1327,7 +1342,7 @@ class TiposRadicadosController extends Controller
                     ->one();
 
                     if ($radiRadicados != null) {
-                        if ($model->estadoCgTipoRadicado == yii::$app->params['statusTodoText']['Activo']) {
+                        if ($model->estadoCgTipoRadicado == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
                         
                             $errs['errorRadiRadicados'] = [
                                 Yii::t('app', 'errorChangeStatusTipoRadicado', [
@@ -1340,11 +1355,11 @@ class TiposRadicadosController extends Controller
                     //Validar si existen radicados creados con el tipo
                     $statusOld = $model->estadoCgTipoRadicado;
 
-                    if ($model->estadoCgTipoRadicado == yii::$app->params['statusTodoText']['Activo']) {
-                        $model->estadoCgTipoRadicado = yii::$app->params['statusTodoText']['Inactivo'];
+                    if ($model->estadoCgTipoRadicado == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                        $model->estadoCgTipoRadicado = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                         RolesTipoRadicado::deleteAll(['idCgTipoRadicado' => $model->idCgTipoRadicado]);
                     } else {
-                        $model->estadoCgTipoRadicado = yii::$app->params['statusTodoText']['Activo'];
+                        $model->estadoCgTipoRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                     }
 
                     if ($model->save()) {
@@ -1355,7 +1370,7 @@ class TiposRadicadosController extends Controller
                             Yii::$app->user->identity->id, //Id user
                             Yii::$app->user->identity->username, //username
                             Yii::$app->controller->route, //Modulo
-                            Yii::$app->params['eventosLogText']['ChangeStatus2'] . 'del tipo radicado: ' . $model->nombreCgTipoRadicado . ', ahora se encuentra en estado ' . Yii::t('app','statusTodoNumber')[$model->estadoCgTipoRadicado],// texto para almacenar en el evento
+                            Yii::$app->params['eventosLogText']['ChangeStatus2'] . 'del tipo radicado: ' . $model->nombreCgTipoRadicado . ', ahora se encuentra en estado ' . CgEstados::getTextoEstado('statusTodoText', $model->estadoCgTipoRadicado),// texto para almacenar en el evento
                             [], //DataOld
                             [], //Data
                             array() //No validar estos campos
@@ -1364,8 +1379,8 @@ class TiposRadicadosController extends Controller
 
                         $dataResponse[] = array(
                             'id' => $model->idCgTipoRadicado, 'idInitialList' => $dataExplode[1] * 1,
-                            'status' => $model->estadoCgTipoRadicado, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgTipoRadicado],
-                            'statusOld' => $statusOld, 'statusTextOld' => Yii::t('app', 'statusTodoNumber')[$statusOld]
+                            'status' => $model->estadoCgTipoRadicado, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgTipoRadicado),
+                            'statusOld' => $statusOld, 'statusTextOld' => CgEstados::getTextoEstado('statusTodoText', $statusOld)
                         );
                         
                     } else {
@@ -1434,7 +1449,7 @@ class TiposRadicadosController extends Controller
             if ($model != null) {
                 $dataResponse[] = array(
                     'id' => $dataExplode[0], 'idInitialList' => $dataExplode[1] * 1,
-                    'status' => $model['estadoCgTipoRadicado'], 'statusText' => Yii::t('app', 'statusTodoNumber')[$model['estadoCgTipoRadicado']]
+                    'status' => $model['estadoCgTipoRadicado'], 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model['estadoCgTipoRadicado'])
                 );
             } else {
                 throw new NotFoundHttpException(Yii::t('app', 'notFoundHttpException'));

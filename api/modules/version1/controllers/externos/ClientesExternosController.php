@@ -31,6 +31,7 @@ use api\models\Clientes;
 use api\models\NivelGeografico1;
 use api\models\NivelGeografico2;
 use api\models\NivelGeografico3;
+use api\models\CgEstados;
 
 /**
  * Clientes externos controller for the `version1` module
@@ -41,7 +42,7 @@ class ClientesExternosController extends Controller
     {
         return [
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
@@ -49,7 +50,7 @@ class ClientesExternosController extends Controller
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'clientes-get-all' => ['GET'],
                     'nivel-geografico' => ['GET'],
@@ -76,7 +77,7 @@ class ClientesExternosController extends Controller
 
         if($dataHelper['Authorization'] && $dataHelper['token']) {
 
-            $modelClientes = Clientes::find()->where(['numeroDocumentoCliente' => $documentoIdentidad])->andWhere(['estadoCliente' => Yii::$app->params['statusTodoText']['Activo']])->all();
+            $modelClientes = Clientes::find()->where(['numeroDocumentoCliente' => $documentoIdentidad])->andWhere(['estadoCliente' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
             if($modelClientes) {
 
                 $modelNivelGeografico1 = NivelGeografico1::find()->all();
@@ -251,7 +252,7 @@ class ClientesExternosController extends Controller
 
         if($dataHelper['Authorization'] && $dataHelper['token']) {
 
-            $modelNivelGeografico3 = NivelGeografico3::find()->where(['estadoNivelGeografico3' => Yii::$app->params['statusTodoText']['Activo']])->all();
+            $modelNivelGeografico3 = NivelGeografico3::find()->where(['estadoNivelGeografico3' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
             foreach ($modelNivelGeografico3 as $key => $nivel3) {
                 $data[] = array(
                     'idNivelGeografico3' => $nivel3->nivelGeografico3,

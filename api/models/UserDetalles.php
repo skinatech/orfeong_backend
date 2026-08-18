@@ -55,7 +55,7 @@ class UserDetalles extends \yii\db\ActiveRecord
     {
         return [
             [['idUser', 'nombreUserDetalles', 'apellidoUserDetalles', 'cargoUserDetalles', 'creacionUserDetalles', 'idTipoIdentificacion', 'documento'], 'required'],
-            [['idUser', 'idTipoIdentificacion', 'estadoUserDetalles'], 'integer'],
+            [['idUser', 'idTipoIdentificacion', 'estadoUserDetalles', 'prioritarioUserDetalles'], 'integer'],
             [['creacionUserDetalles'], 'safe'],
             [['documento'], 'unique'], 
             [['nombreUserDetalles', 'apellidoUserDetalles', 'cargoUserDetalles'], 'string', 'max' => 80,            
@@ -71,8 +71,8 @@ class UserDetalles extends \yii\db\ActiveRecord
             [['firma'], 'string', 'max' => 255], 
             [['idUser'], 'unique'],
             [['documento'], 'unique', 'message' => Yii::t('app','documentoUserExistente') , 'targetAttribute' => ['idTipoIdentificacion', 'documento']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
-            [['idTipoIdentificacion'], 'exist', 'skipOnError' => true, 'targetClass' => TiposIdentificacion::className(), 'targetAttribute' => ['idTipoIdentificacion' => 'idTipoIdentificacion']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
+            [['idTipoIdentificacion'], 'exist', 'skipOnError' => true, 'targetClass' => TiposIdentificacion::class, 'targetAttribute' => ['idTipoIdentificacion' => 'idTipoIdentificacion']],
         ];
     }
 
@@ -97,6 +97,7 @@ class UserDetalles extends \yii\db\ActiveRecord
             'documento' => 'Documento',
             'firma' => 'Firma',
             'estadoUserDetalles' => 'Estado',
+            'prioritarioUserDetalles' => 'Prioritario User Detalles'
         ];
     }
 
@@ -105,7 +106,7 @@ class UserDetalles extends \yii\db\ActiveRecord
      */
     public function getUser()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 
     /**
@@ -113,7 +114,15 @@ class UserDetalles extends \yii\db\ActiveRecord
      */
     public function getTipoIdentificacion()
     {
-        return $this->hasOne(TiposIdentificacion::className(), ['idTipoIdentificacion' => 'idTipoIdentificacion']);
+        return $this->hasOne(TiposIdentificacion::class, ['idTipoIdentificacion' => 'idTipoIdentificacion']);
+    }
+
+      /**
+     * Devuelve el nombre completo del usuario
+     */
+    public function getFullName(): string
+    {
+        return "$this->nombreUserDetalles $this->apellidoUserDetalles";
     }
 }
 

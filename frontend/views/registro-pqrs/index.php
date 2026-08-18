@@ -18,7 +18,7 @@
 use yii\bootstrap\ActiveForm;
 use kartik\select2\Select2;
 
-$this->title = 'Registro Peticiones, Quejas, Reclamos, Sugerencias, Solicitud de Información pública, Denuncias y Trámites Prestacionales';
+$this->title = 'Registro Peticiones, Quejas, Reclamos, Sugerencias, Solicitud de Información pública y Denuncias';
 $this->params['breadcrumbs'][] = $this->title;
 ?>
 
@@ -41,7 +41,7 @@ $this->params['breadcrumbs'][] = $this->title;
 </div>
         <section class="section1">
             <div class="row form-group">
-                <div class="col-12 col-sm-6 form-holder">
+            <div class="col-12 col-sm-6 form-holder">
                     <label class="pb-3">Tipo de trámite</label>
                     <?= $form->field($model_registro_pqrs, 'tipoTramite')->widget(Select2::classname(), [
                             'data' => $list_formulario_pqrs,
@@ -74,10 +74,10 @@ $this->params['breadcrumbs'][] = $this->title;
                             ])->label('');
                         ?>
                     </div>
-                    <div class="col-12 col-sm-6 form-holder">
+                    <!-- <div class="col-12 col-sm-6 form-holder">
                         <label class="pb-3">Clasificación de la solicitud</label>
-                        <?= $form->field($model_registro_pqrs, 'tipoClasificacion')->widget(Select2::classname(), [
-                                'data' => $listCalsificacion,
+                        <?php /*echo $form->field($model_registro_pqrs, 'tipoClasificacion')->widget(Select2::classname(), [
+                                'data' => $listClasificacion,
                                 'language' => 'es',
                                 'options' => [
                                     'placeholder' => 'Selecciona una clasificación de solicitud.',
@@ -86,9 +86,9 @@ $this->params['breadcrumbs'][] = $this->title;
                                 'pluginOptions' => [
                                     'allowClear' => false,
                                 ],
-                            ])->label('');
+                            ])->label('');*/
                         ?>
-                    </div>
+                    </div> -->
                 <?php
                 }
                 ?>
@@ -102,7 +102,7 @@ $this->params['breadcrumbs'][] = $this->title;
 
 <script type="text/javascript">
 
-    $(document).ready(function () {
+$(document).ready(function () {
         if ($('#idTipoTramiteActual').val() !== "0") {
             $("#tipoTramite option[value='<?= $id_tipo_tramite_actual; ?>']").attr("selected", true);
         }

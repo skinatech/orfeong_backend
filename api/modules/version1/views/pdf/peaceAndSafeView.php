@@ -24,7 +24,7 @@ $mesesN=array(1=>"Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio",
   <tbody>
     <tr>
       <td rowspan="3" width="25%" style="border: none !important;">
-        <img style="margin-top:1px;" height="50" src="<?=  Yii::getAlias('@api/web/img/logo.png') ?>">
+        <img style="margin-top:1px;" height="50" src="<?=  Yii::getAlias('@api/web/img/logoEntidad.png') ?>">
       </td>
       <td style="border: none !important;" width="60%">FONDO DE PREVISION SOCIAL DEL CONGRESO DE LA REPUBLICA</td>
       <td style="border: none !important;">Fecha <?= date("m/d/Y"); ?></td>

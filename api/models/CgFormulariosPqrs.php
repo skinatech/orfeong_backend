@@ -73,6 +73,6 @@ class CgFormulariosPqrs extends \yii\db\ActiveRecord
      */
     public function getCgFormulariosPqrsDetalles()
     {
-        return $this->hasMany(CgFormulariosPqrsDetalle::className(), ['idCgFormulariosPqrs' => 'idCgFormulariosPqrs']);
+        return $this->hasMany(CgFormulariosPqrsDetalle::class, ['idCgFormulariosPqrs' => 'idCgFormulariosPqrs']);
     }
 }

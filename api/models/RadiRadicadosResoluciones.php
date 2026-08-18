@@ -52,7 +52,7 @@ class RadiRadicadosResoluciones extends \yii\db\ActiveRecord
             [['idRadiRadicado', 'numeroRadiRadicadoResolucion'], 'integer'],
             [['fechaRadiRadicadoResolucion', 'creacionRadiRadicadoResolucion'], 'safe'],
             [['valorRadiRadicadoResolucion'], 'number'],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
         ];
     }
 
@@ -78,6 +78,6 @@ class RadiRadicadosResoluciones extends \yii\db\ActiveRecord
      */
     public function getIdRadiRadicado0()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 }

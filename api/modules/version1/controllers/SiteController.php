@@ -5,8 +5,8 @@
  * Descripcion Larga
  *
  * @category     Gestion Documental
- * @package      Orfeo NG 
- * @subpackage   XXXX 
+ * @package      Orfeo NG
+ * @subpackage   XXXX
  * @author       Skina Technologies SAS (http://www.skinatech.com)
  * @license      Mixta <https://orfeolibre.org/inicio/licencia-de-orfeo-ng/>
  * @license      ./LICENSE.txt
@@ -17,14 +17,20 @@
  */
 namespace api\modules\version1\controllers;
 
+use api\components\correo\HelperCorreo;
+use api\components\correo\HelperCorreoAsync;
+use api\components\HelperBodega;
 use api\components\HelperConsecutivo;
 use api\components\HelperEncrypt;
 use api\components\HelperEncryptAes;
 use api\components\HelperLanguageSelector;
 use api\components\HelperLog;
+use api\components\HelperMFA;
 use api\components\HelperQueryDb;
+use api\components\HelperTempDocs;
 use api\components\HelperUserMenu;
 use api\components\HelperRadicacion;
+use api\components\HelperLdap;
 use api\models\CgDiasNoLaborados;
 use api\components\HelperNotification;
 use api\models\CgGeneral;
@@ -40,24 +46,24 @@ use api\models\GdTrdTiposDocumentales;
 use api\models\NivelGeografico2;
 use api\models\NivelGeografico3;
 use api\models\PasswordResetRequestForm;
+use api\models\RadiInformados;
 use api\models\RadiRadicados;
 use api\models\RadiRemitentes;
 use api\models\TiposIdentificacion;
 use api\models\UserDetalles;
 use api\models\UserHistoryPassword;
 use api\models\UserTipo;
-use api\models\RadiRadicadosAsociados;
 use api\models\RadiLogRadicados;
 use api\models\RadiDocumentosPrincipales;
 use api\modules\version1\controllers\pdf\PdfController;
-use api\modules\version1\controllers\correo\CorreoController;
 use api\modules\version1\controllers\radicacion\TransaccionesController;
 use api\modules\version1\controllers\radicacion\RadicadosController;
 use api\models\GdFirmasQr;
-use api\models\CgTiposRadicados;
-use api\models\CgConsecutivosRadicados;
 use api\models\CsInicial;
 use api\models\CsParams;
+use api\models\ngConfigs;
+use api\models\RadiResponsables;
+use api\models\GdTrdSubseries;
 use common\models\LoginForm;
 use common\models\User;
 use api\models\PDFInfo;
@@ -70,6 +76,7 @@ use yii\web\Controller;
 use api\modules\version1\controllers\configuracionApp\ConfiguracionGeneralController;
 use yii\helpers\FileHelper;
 use api\components\HelperPlantillas;
+use api\components\HelperTransformacionData;
 use Da\QrCode\QrCode;
 use api\models\RadiRadicadoAnulado;
 use api\models\InitCgEntidadesFirma;
@@ -79,7 +86,7 @@ use api\models\InitCgCordenadasFirma;
 use api\modules\version1\controllers\radicacion\AnulacionController;
 use api\modules\version1\controllers\firmasCertificadas\initCgEntidadFirmaAndesController;
 use api\modules\version1\controllers\firmasCertificadas\initCgEntidadFirmaOrfeoController;
-
+use api\models\CgEstados;
 
 /**** Pruebas Oracle ****/
 /************************/
@@ -98,10 +105,10 @@ class SiteController extends Controller
         return [
             [
                 'class' => 'yii\filters\ContentNegotiator',
-                'only' => ['login'],
+                'only' => ['login', 'login-oauth'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -109,13 +116,14 @@ class SiteController extends Controller
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'validate-access-token' => ['POST'],
                     'user-status-licensing' => ['POST'],
                     'cs-inicial' => ['POST'],
                     'cs-params' => ['POST'],
                     'login' => ['POST'],
+                    'validate-mfa' => ['POST'],
                     'logout' => ['GET'],
                     'signup' => ['POST'],
                     'request-password-reset' => ['POST'],
@@ -128,6 +136,12 @@ class SiteController extends Controller
                     'expired-pqrs' => ['GET'],
                     'loans-next-to-expire' => ['GET'],
                     'view-qr' => ['POST'],
+                    'info' => ['GET'],
+                    'call-auto-close-by-tacit-desist' => ['GET'],
+                    'eliminar-informados' => ['GET'],
+
+                    //******* OAUTH ********/
+                    'login-oauth' => ['OPTIONS', 'GET', 'POST', 'PUT'],
 
                     /**** Pruebas Oracle ****/
                     /************************/
@@ -135,6 +149,8 @@ class SiteController extends Controller
                     'test-insert' => ['POST'],
                     'test-update' => ['POST'],
                     'test-delete' => ['GET'],
+                    'error-bitacora' => ['POST'],
+                    'password-config' => ['GET'],
                 ],
             ],
         ];
@@ -156,14 +172,13 @@ class SiteController extends Controller
             $request = $decrypted['request'];
 
         } else {
-            Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
-            $response = [
+            $error = Yii::$app->params['errorCodes']['STATUS_ERROR_ENCRYPT'];
+            Yii::$app->response->statusCode = $error['code'];
+            return [
                 'message' => Yii::t('app', 'errorDesencriptacion'),
-                'data' => Yii::t('app', 'errorDesencriptacion'),
-                'status' => Yii::$app->params['statusErrorEncrypt'],
+                'data' => [],
+                'status' => $error['error_code']
             ];
-
-            return HelperEncryptAes::encrypt($response);
         }
 
         $model = User::findIdentityByAccessToken($request['data']['accessToken']);
@@ -177,14 +192,13 @@ class SiteController extends Controller
 
             return HelperEncryptAes::encrypt($response);
         } else {
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app', 'errorValidacion'),
-                'data' => '',
-                'status' => Yii::$app->params['statusErrorValidacion'],
+            $error = Yii::$app->params['errorCodes']['STATUS_ERROR_VALIDATION'];
+            Yii::$app->response->statusCode = $error['code'];
+            return [
+                'message' => $error['message'],
+                'data' => [],
+                'status' => $error['error_code']
             ];
-
-            return HelperEncryptAes::encrypt($response);
         }
     }
 
@@ -208,7 +222,7 @@ class SiteController extends Controller
 
         $modelCsInicial = CsInicial::find()
             ->where(['llaveCsInicial' => $request['csInicial']])
-            ->andWhere(['estadoCsInicial' => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(['estadoCsInicial' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->one();
 
         if ($modelCsInicial) {
@@ -253,7 +267,7 @@ class SiteController extends Controller
         $dataParams = [];
         $modelCsParams = CsParams::find()
             ->where(['IN','llaveCsParams', $request])
-            ->andWhere(['estadoCsParams' => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(['estadoCsParams' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->all();
         if ($modelCsParams) {
             foreach($modelCsParams as $key => $value) {
@@ -346,7 +360,7 @@ class SiteController extends Controller
         ->one();
 
         if ($modelUser != null) {
-            
+
             if ($modelUser->intentos >= Yii::$app->params['maxIntentosLogueo']) {
                 Yii::$app->response->statusCode = 200;
                 $response = [
@@ -381,8 +395,8 @@ class SiteController extends Controller
             if ($modelUser->ldap) {
 
                 // Se conecta a ldap
-                //require 'autenticaLDAP.php';
-                $configLdap = $this->configLdap($model);
+                //require 'autenticaLDAP.php'
+                $configLdap = HelperLdap::loginLdap($model->username, $model->password);
 
                 //Valida el usuario en el directorio activo
                 if ($configLdap['status'] == true) {
@@ -445,8 +459,9 @@ class SiteController extends Controller
                     }
 
                     //Compara la fecha de caducación de la contraseña con la actual
+                    
                     $fechaActual = date('Y-m-d');
-                    if ($fechaCambioClave <= $fechaActual) {
+                    if ($fechaCambioClave < $fechaActual) {
                         Yii::$app->response->statusCode = 200;
                         $response = [
                             'message' => Yii::t('app', 'errorValidacion'),
@@ -456,12 +471,28 @@ class SiteController extends Controller
                         ];
                         return HelperEncryptAes::encrypt($response);
                     }
+                    
                 }
 
                 // reinicia el contador de intentos de logueo a 0
                 $modelUser->intentos = 0;
                 $modelUser->licenciaAceptada = 1;
                 $modelUser->save();
+                $config = ngConfigs::findOne(['name' => 'MfaOn']);
+                if ($config !== null && $config->value === "true") {
+                    HelperMFA::startMFA($modelUser);
+
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'sesionIniciada'),
+                        'data' => [],
+                        'mfaRequired' => true,
+                        'mfaMethods' => HelperMFA::getMaskedMethods($modelUser),
+                        'status' => 200,
+                    ];
+
+                    return HelperEncryptAes::encrypt($response);
+                }
 
                 $dataUser = Yii::$app->user->identity;
                 $dataBase64Params = array(
@@ -483,8 +514,9 @@ class SiteController extends Controller
                 );
 
                 // modelo que se genera para Log de Auditoria
-                $user_log = User::find()->where(["email" => $dataUser->email])->one();
-
+                //$user_log = User::find()->where(["email" => $dataUser->email])->one();
+                $user_log = User::find()->where(["username" => $dataUser->username])->one();
+                
                 // dataMenu Contiene la estructura del menu, las operaciones de los usuarios enviados
                 $dataMenu = HelperUserMenu::createUserMenu($user_log);
 
@@ -546,6 +578,290 @@ class SiteController extends Controller
         }
     }
 
+    public function actionSelectMfa()
+    {
+        if (!Yii::$app->user->isGuest) {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => [Yii::t('app', 'errorSesionYaIniciada')]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+
+            return HelperEncryptAes::encrypt($response);
+        }
+
+        $jsonSend = Yii::$app->request->post('jsonSend');
+        $decrypted = HelperEncryptAes::decrypt($jsonSend);
+
+        if ($decrypted['status']) {
+            $request = $decrypted['request'];
+        } else {
+            Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+            $response = [
+                'message' => Yii::t('app', 'errorDesencriptacion'),
+                'data' => Yii::t('app', 'errorDesencriptacion'),
+                'status' => Yii::$app->params['statusErrorEncrypt'],
+            ];
+
+            return HelperEncryptAes::encrypt($response);
+        }
+
+        $method = $request['selectMFA'];
+        $dataUser = User::find()->where(['username' => $request['username']])->one();
+
+        if (!HelperMFA::sendMFA($dataUser, $method)) {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => Yii::t('app', 'Incorrect MFA')],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response);
+        }
+
+        Yii::$app->response->statusCode = 200;
+        $response = [
+            'message' => Yii::t('app', 'sesionIniciada'),
+            'status' => 200,
+        ];
+        return HelperEncryptAes::encrypt($response);
+    }
+
+    public function actionValidateMfa()
+    {
+        if (!Yii::$app->user->isGuest) {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => [Yii::t('app', 'errorSesionYaIniciada')]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+
+            return HelperEncryptAes::encrypt($response);
+        }
+
+        $jsonSend = Yii::$app->request->post('jsonSend');
+        $decrypted = HelperEncryptAes::decrypt($jsonSend);
+
+        if ($decrypted['status']) {
+            $request = $decrypted['request'];
+        } else {
+            Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+            $response = [
+                'message' => Yii::t('app', 'errorDesencriptacion'),
+                'data' => Yii::t('app', 'errorDesencriptacion'),
+                'status' => Yii::$app->params['statusErrorEncrypt'],
+            ];
+
+            return HelperEncryptAes::encrypt($response);
+        }
+
+        $code = $request['mfa'];
+        $dataUser = User::find()->where(['username' => $request['username']])->one();
+
+        # Configuracion general de los días limites de cambio de contraseña
+        $configGeneral = ConfiguracionGeneralController::generalConfiguration();
+        # Tiempo de inactividad de sesión en minutos
+        $tiempoInactividadCgGeneral = $configGeneral['data']['tiempoInactividadCgGeneral'];
+
+        if (!HelperMFA::verifyMFA($dataUser, $code)) {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => Yii::t('app', 'Incorrect MFA')],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response);
+        }
+
+        $dataBase64Params = array(
+            str_replace(array('/', '+'), array('_', '-'), base64_encode($dataUser->id)),
+        );
+
+        $data = array(
+            'data' => $dataBase64Params,
+            'idDataCliente' => $dataUser->id,
+            'username' => $dataUser->username,
+            'email' => $dataUser->email,
+            'fechaVenceToken' => $dataUser->fechaVenceToken,
+            'idRol' => $dataUser->idRol,
+            'idUserTipo' => $dataUser->idUserTipo,
+            'accessToken' => $dataUser->accessToken,
+            'ldap' => $dataUser->ldap,
+            'tiempoInactividadCgGeneral' => $tiempoInactividadCgGeneral,
+            'radiSendReplyEMail' => Yii::$app->params['radiSendReplyEMail'],
+        );
+
+        // modelo que se genera para Log de Auditoria
+        //$user_log = User::find()->where(["email" => $dataUser->email])->one();
+        $user_log = User::find()->where(["username" => $dataUser->username])->one();
+
+        // dataMenu Contiene la estructura del menu, las operaciones de los usuarios enviados
+        $dataMenu = HelperUserMenu::createUserMenu($user_log);
+
+        Yii::$app->response->statusCode = 200;
+        $response = [
+            'message' => Yii::t('app', 'sesionIniciada'),
+            'data' => $data,
+            'dataMenu' => $dataMenu,
+            'status' => 200,
+        ];
+
+        /***    Inicio log Auditoria   ***/
+        HelperLog::logAdd(
+            false,
+            $dataUser->id, //Id user
+            $dataUser->username, //username
+            Yii::$app->controller->route, //Modulo
+            Yii::$app->params['eventosLogText']['Login'], //texto para almacenar en el evento
+            [],
+            [$user_log], //Data
+            array() //No validar estos campos
+        );
+        /***    Fin log Auditoria   ***/
+
+        /* Validar si el usuario logueado tiene Notificaciones Pendientes */
+        TransaccionesController::notificacionSchedule($dataUser->id);
+
+        return HelperEncryptAes::encrypt($response);
+    }
+
+    /***
+     * Authenticacion por oauth
+     */
+    public function actionLoginOauth()
+    {
+        $jsonSend = Yii::$app->request->post('jsonSend');
+        
+        if(isset($jsonSend) && !empty($jsonSend)){
+            $jsonSend = str_replace('"', '', $jsonSend);
+            $decrypted = HelperEncryptAes::decrypt($jsonSend);
+            
+            if($decrypted['status'] != true){
+                Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                $response = [
+                    'message' => Yii::t('app', 'errorDesencriptacion'),
+                    'data' => Yii::t('app', 'errorDesencriptacion'),
+                    'status' => Yii::$app->params['statusErrorEncrypt'],
+                ];
+    
+                return HelperEncryptAes::encrypt($response);
+            }
+            
+            $request = $decrypted['request'];
+            
+            if(!isset($request['username']) || empty($request['username'])){
+                Yii::$app->response->statusCode = 500;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => [
+                        'No llego el correo del usuario en la petición'
+                    ],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+
+                return HelperEncryptAes::encrypt($response);
+            }
+            $modelUser = User::find()->where(['email' => $request['username']])->one();
+
+            if(isset($modelUser) && !empty($modelUser)){
+                # Configuracion general de los días limites de cambio de contraseña
+                $configGeneral = ConfiguracionGeneralController::generalConfiguration();
+                # Tiempo de inactividad de sesión en minutos
+                $tiempoInactividadCgGeneral = $configGeneral['data']['tiempoInactividadCgGeneral'] ?? 60;
+                
+                $modelUser->intentos = 0;
+                $modelUser->licenciaAceptada = 1;
+
+                $modelUser->access_token = $request['accessToken'] ?? '';
+                //$modelUser->refresh_token = $request['refreshToken'] ?? '';
+                $modelUser->expires = $request['expires'] ?? '';
+                $fechaActual = date("Y-m-d");
+                $modelUser->fechaVenceToken = date("Y-m-d", strtotime($fechaActual ." + ". Yii::$app->params['TimeExpireToken'] .' days'));
+                $modelUser->accessToken = User::generateAccessToken();
+                $modelUser->save();
+
+                // dataMenu Contiene la estructura del menu, las operaciones de los usuarios enviados
+                $dataMenu = HelperUserMenu::createUserMenu($modelUser);
+                
+                
+
+                $dataUser = $modelUser;
+                
+                $dataBase64Params = array(
+                    str_replace(array('/', '+'), array('_', '-'), base64_encode($dataUser->id)),
+                );
+
+                $data = array(
+                    'data' => $dataBase64Params,
+                    'idDataCliente' => $dataUser->id,
+                    'username' => $dataUser->username,
+                    'email' => $dataUser->email,
+                    'fechaVenceToken' => $dataUser->fechaVenceToken,
+                    'idRol' => $dataUser->idRol,
+                    'idUserTipo' => $dataUser->idUserTipo,
+                    'accessToken' => $dataUser->accessToken,
+                    'ldap' => $dataUser->ldap,
+                    'tiempoInactividadCgGeneral' => $tiempoInactividadCgGeneral,
+                    'radiSendReplyEMail' => Yii::$app->params['radiSendReplyEMail'],
+                );
+
+                /***    Inicio log Auditoria   ***/
+                
+                HelperLog::logAdd(
+                    false,
+                    $modelUser->id, //Id user
+                    $modelUser->username, //username
+                    Yii::$app->controller->route, //Modulo
+                    Yii::$app->params['eventosLogText']['Login'], //texto para almacenar en el evento
+                    [],
+                    [$modelUser], //Data
+                    array() //No validar estos campos
+                );
+                
+                /***    Fin log Auditoria   ***/
+
+                /* Validar si el usuario logueado tiene Notificaciones Pendientes */
+                TransaccionesController::notificacionSchedule($modelUser->id);
+
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'sesionIniciada'),
+                    'data' => $data,
+                    'dataMenu' => $dataMenu,
+                    'status' => 200,
+                ];
+
+                return HelperEncryptAes::encrypt($response);
+            }else{
+                Yii::$app->response->statusCode = 404;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => [
+                        'error' => 'EL usuario no se encuentra registrado en el sistema'
+                    ],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+
+                return HelperEncryptAes::encrypt($response);
+            }
+
+
+        }else{
+            Yii::$app->response->statusCode = 500;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => [
+                        'No es una solicitud post'
+                    ],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+
+                return HelperEncryptAes::encrypt($response);
+        } 
+    }
+
     /**
      * Signs user up.
      * Registro de usuario
@@ -582,7 +898,7 @@ class SiteController extends Controller
             $user->username = $request['username'];
             $user->idRol = Yii::$app->params['idRolDefault'];
             $user->idUserTipo = Yii::$app->params['idUserTipoDefault'];
-            $user->status = yii::$app->params['statusTodoText']['Activo'];
+            $user->status = CgEstados::getCodigoEstado('statusTodoText', 'activo');
             $password = $user->generatePassword();
             $user->setPassword($password);
             $user->generateAuthKey();
@@ -622,24 +938,14 @@ class SiteController extends Controller
 
                 $headMailText = Yii::t('app', 'headMailTextRegistro');
                 $textBody = Yii::t('app', 'textBodyRegistro');
-                $envioCorreo = CorreoController::registro($user->email, $headMailText, $textBody);
-                if ($envioCorreo['status'] == true) {
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'successSave') . ", " . Yii::t('app', 'successMail'),
-                        'data' => [],
-                        'status' => 200,
-                    ];
-                    return HelperEncryptAes::encrypt($response);
-                } else {
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app', 'successSave') . ", " . Yii::t('app', 'failedMail'),
-                        'data' => [],
-                        'status' => 200,
-                    ];
-                    return HelperEncryptAes::encrypt($response);
-                }
+                HelperCorreoAsync::registro($user->email, $headMailText, $textBody);
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'successSave'),
+                    'data' => [],
+                    'status' => 200,
+                ];
+                return HelperEncryptAes::encrypt($response);
             } else {
                 $transaction->rollBack();
                 Yii::$app->response->statusCode = 200;
@@ -732,10 +1038,8 @@ class SiteController extends Controller
             $model->attributes = $request;
 
             if ($model->validate()) {
-                $envioCorreo = CorreoController::resetPassword($model->email, $model->username);
-                // var_dump($envioCorreo);die();
-                if ($envioCorreo['status'] == true) {
-
+                $envioCorreo = HelperCorreo::resetPassword($model->email, $model->username);
+                if ($envioCorreo['status']) {
                     /***  log Auditoria ***/
                     if (!Yii::$app->user->isGuest) {
                         HelperLog::logAdd(
@@ -958,7 +1262,7 @@ class SiteController extends Controller
                 $transaction = Yii::$app->db->beginTransaction();
 
                 $model->setPassword($password);
-                $model->status = yii::$app->params['statusTodoText']['Activo'];
+                $model->status = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 $model->intentos = 0;
                 $model->removePasswordResetToken();
 
@@ -1072,7 +1376,7 @@ class SiteController extends Controller
         $id = $request['id'];
         $data = NivelGeografico2::find()
             ->where(['idNivelGeografico1' => $id])
-            ->andWhere(['estadoNivelGeografico2' => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(['estadoNivelGeografico2' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->select(['nivelGeografico2', 'nomNivelGeografico2'])->all();
 
         foreach ($data as $value) {
@@ -1112,7 +1416,7 @@ class SiteController extends Controller
         $id = 5; //$request['id'];
         $data = NivelGeografico3::find()
             ->where(['idNivelGeografico2' => $id])
-            ->andWhere(['estadoNivelGeografico3' => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(['estadoNivelGeografico3' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->select(['nivelGeografico3', 'nomNivelGeografico3'])->all();
 
         foreach ($data as $value) {
@@ -1136,7 +1440,7 @@ class SiteController extends Controller
     public function actionIdTypeIndex()
     {
         $dataList = [];
-        $tiposIdentificaciones = TiposIdentificacion::find()->where(['estadoTipoIdentificacion' => Yii::$app->params['statusTodoText']['Activo']])
+        $tiposIdentificaciones = TiposIdentificacion::find()->where(['estadoTipoIdentificacion' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->orderBy(['nombreTipoIdentificacion' => SORT_ASC])->all();
 
         foreach ($tiposIdentificaciones as $key => $tipoIdentificacion) {
@@ -1158,7 +1462,8 @@ class SiteController extends Controller
     /** Servicio CRON que envia una notificación a los usuarios tramitadores,
      * y a los usuarios jefes de los radicados que esten próximos a vencer.
      **/
-    public function actionNextToExpire(){
+    public function actionNextToExpire()
+    {
 
         # Se obtiene la información de los radicados proximos a vencer
         $filtroResultado = $this->filterFileNextToExpire();
@@ -1188,7 +1493,7 @@ class SiteController extends Controller
             if (!empty($modelRelation)){            
 
                 foreach($modelRelation as $infoRadicado){
-
+                    $Urespon = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado['idRadiRadicado'], 'idUsersRadiResponsables' => Yii::$app->user->identity->id]);
                     # Se obtiene el nombre del remitente/Destinatario del radicado
                     $nombreRemitente = self::remitentes($infoRadicado);
 
@@ -1196,16 +1501,16 @@ class SiteController extends Controller
                     $diff = $filtro['diferenciaDias'][$infoRadicado->numeroRadiRadicado];          
 
                     # Nombre de la dependencia y el tramitador
-                    $nameDependencia = $infoRadicado->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
+                    $nameDependencia = $Urespon->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
 
-                    $nameTramitador = $infoRadicado->userIdTramitador->userDetalles->nombreUserDetalles.' '.$infoRadicado->userIdTramitador->userDetalles->apellidoUserDetalles;
+                    $nameTramitador = $Urespon->userIdTramitador->userDetalles->nombreUserDetalles.' '.$Urespon->userIdTramitador->userDetalles->apellidoUserDetalles;
 
                     # Se construye el array por tramitador y radicado
-                    if(isset($arrayDatos[$infoRadicado["user_idTramitador"]])){
+                    if(isset($arrayDatos["$Urespon->idUsersRadiResponsables"])){
 
-                        if(!isset ($arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][$infoRadicado['numeroRadiRadicado']]) ){
+                        if(!isset ($arrayDatos["$Urespon->idUsersRadiResponsables"]['radicados'][$infoRadicado['numeroRadiRadicado']]) ){
 
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][$infoRadicado['numeroRadiRadicado']] = [
+                            $arrayDatos["$Urespon->idUsersRadiResponsables"]['radicados'][$infoRadicado['numeroRadiRadicado']] = [
                                 'radicado' => $infoRadicado->numeroRadiRadicado,
                                 'fechaCreacion' => $infoRadicado->creacionRadiRadicado,
                                 'tipoDocumental' => $infoRadicado->trdTipoDocumental->nombreTipoDocumental,
@@ -1218,7 +1523,7 @@ class SiteController extends Controller
                         }
 
                     } else {
-                        $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][$infoRadicado['numeroRadiRadicado']] = [
+                        $arrayDatos["$Urespon->idUsersRadiResponsables"]['radicados'][$infoRadicado['numeroRadiRadicado']] = [
                             'radicado' => $infoRadicado->numeroRadiRadicado,
                             'fechaCreacion' => $infoRadicado->creacionRadiRadicado,
                             'tipoDocumental' => $infoRadicado->trdTipoDocumental->nombreTipoDocumental,
@@ -1229,9 +1534,9 @@ class SiteController extends Controller
                             'nombreTramitador' => $nameTramitador
                         ];
 
-                        $arrayDatos[$infoRadicado["user_idTramitador"]]['dependencia'] = $nameDependencia;
-                        $arrayDatos[$infoRadicado["user_idTramitador"]]['email'] = $infoRadicado->userIdTramitador->email;
-                        $arrayDatos[$infoRadicado["user_idTramitador"]]['name'] = $nameTramitador;                
+                        $arrayDatos["$Urespon->idUsersRadiResponsables"]['dependencia'] = $nameDependencia;
+                        $arrayDatos["$Urespon->idUsersRadiResponsables"]['email'] = $Urespon->userIdTramitador->email;
+                        $arrayDatos["$Urespon->idUsersRadiResponsables"]['name'] = $nameTramitador;                
                     }
                 }
             } 
@@ -1277,11 +1582,11 @@ class SiteController extends Controller
                         'tableData' => $radicadosUsuario['radicados'],
                         'adminSend' => false,
                         'titleTable' => $title,
-                    ];                             
+                    ];
 
-                    $envioCorreo = CorreoController::addFile($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, null, $subjectText, true, $params, true, true); 
-                } 
-                # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos    
+                    $envioCorreo = HelperCorreo::addFile($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, null, $subjectText, true, $params);
+                }
+                # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos
             }
         
             # ------------------------------------------------------------------------------------------------------------------------ #
@@ -1292,17 +1597,15 @@ class SiteController extends Controller
             $tablaUserDetalles = UserDetalles::tableName() . ' AS UD';
             $tablaTipoDoc = GdTrdTiposDocumentales::tableName() . ' AS TD';
             $tablaDepend = GdTrdDependencias::tableName() . ' AS DP';
+            $tablaResponsables = RadiResponsables::tableName() . ' AS TR';
 
             $modelRelation2 = (new \yii\db\Query())
                 ->from($tablaRadicado);
-                //->innerJoin($tablaUser, '`us`.`idGdTrdDependencia` = `rd`.`idTrdDepeUserTramitador`')
-                $modelRelation2 = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation2, $tablaUser, ['US' => 'idGdTrdDependencia', 'RD' => 'idTrdDepeUserTramitador']);
-                //->innerJoin($tablaUserDetalles, '`ud`.`idUser` = `rd`.`user_idTramitador`')
-                $modelRelation2 = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation2, $tablaUserDetalles, ['UD' => 'idUser', 'RD' => 'user_idTramitador']);
-                //->innerJoin($tablaTipoDoc, '`td`.`idGdTrdTipoDocumental` = `rd`.`idTrdTipoDocumental`')
+                $modelRelation2 = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation2, $tablaUser, ['TR' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
+                $modelRelation2 = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation2, $tablaUser, ['US' => 'idGdTrdDependencia', 'TR' => 'idDepeRadiResponsables']);
+                $modelRelation2 = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation2, $tablaUserDetalles, ['UD' => 'idUser', 'TR' => 'idUsersRadiResponsables']);
                 $modelRelation2 = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation2, $tablaTipoDoc, ['TD' => 'idGdTrdTipoDocumental', 'RD' => 'idTrdTipoDocumental']);
-                //->innerJoin($tablaDepend, '`dp`.`idGdTrdDependencia` = `rd`.`idTrdDepeUserTramitador`')
-                $modelRelation2 = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation2, $tablaDepend, ['DP' => 'idGdTrdDependencia', 'RD' => 'idTrdDepeUserTramitador'])
+                $modelRelation2 = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation2, $tablaDepend, ['DP' => 'idGdTrdDependencia', 'TR' => 'idDepeRadiResponsables'])
                 ->where(['IN', 'RD.numeroRadiRadicado', $filtro['numeroRadicado']])
                 ->andWhere(['IN', 'US.idGdTrdDependencia', $filtro['idDependencia']])
                 ->andWhere(['US.idUserTipo' => Yii::$app->params['tipoUsuario']['Usuario Jefe']]);
@@ -1389,35 +1692,35 @@ class SiteController extends Controller
                         'adminSend' => true, // Permite mostrar la columna del nombre tramitador
                         'titleTable' => $title,
                         'titleColTramitador' => Yii::t('app', 'titleTramitador'), //Columna del tramitador
-                    ];     
-                    
-                    $envioCorreo = CorreoController::addFile($radicadosJefe['email'], $headMailText, $textBody, $bodyMail, null, $subject, true, $params, true, true);                
-                } 
-                # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos 
+                    ];
 
-             
+                    $envioCorreo = HelperCorreo::addFile($radicadosJefe['email'], $headMailText, $textBody, $bodyMail, null, $subject, true, $params);
                 }
+                # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos
 
-                # Validación de correo
-                if($envioCorreo){
 
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app','successSaveNextExpire'),
-                        'data' => [],
-                        'status' => 200,
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
+            }
 
-                } else {
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app','errorValidacion'),
-                        'data' => [],
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-            }  
+            # Validación de correo
+            if ($envioCorreo['status']) {
+
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'successSaveNextExpire'),
+                    'data' => [],
+                    'status' => 200,
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => [],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
 
 
         } else {
@@ -1436,7 +1739,8 @@ class SiteController extends Controller
     /** Servicio CRON que envia una notificación al administrador de los radicados
      * PQRS próximos a vencer.
      **/
-    public function actionPqrsNextExpire(){
+    public function actionPqrsNextExpire()
+    {
 
         # Se obtiene la información de los radicados proximos a vencer 
         $filtroResultado = $this->filterFileNextToExpire();
@@ -1463,34 +1767,40 @@ class SiteController extends Controller
                 ->andWhere(['=', 'radiRadicados.idCgTipoRadicado', Yii::$app->params['idCgTipoRadicado']['radiPqrs']]);
             $modelRelation = $modelRelation->all();
 
-            $arrayPqrs = [];       
+            $arrayPqrs = [];  
+            $correoResponsable=[];     
             if (!empty($modelRelation)){            
 
                 foreach($modelRelation as $infoRadicado){
-
+                    $Urespon = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado->idRadiRadicado, 'idUsersRadiResponsables' => Yii::$app->user->identity->id]);
                     # Se obtiene el nombre del remitente/Destinatario del radicado
                     $nombreRemitente = self::remitentes($infoRadicado);
 
                     # Dias faltantes para el vencimiento del radicado
-                    $diff = $filtro['diferenciaDias'][$infoRadicado->numeroRadiRadicado];       
+                    $diff = $filtro['diferenciaDias'][$infoRadicado->numeroRadiRadicado];
 
-                    # Nombre de la dependencia y el tramitador
-                    $nameDependencia = $infoRadicado->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
+                    if ($Urespon) {
+                        # Nombre de la dependencia y el tramitador
+                        $nameDependencia = $Urespon->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
 
-                    $nameTramitador = $infoRadicado->userIdTramitador->userDetalles->nombreUserDetalles.' '.$infoRadicado->userIdTramitador->userDetalles->apellidoUserDetalles;
+                        $nameTramitador = $Urespon->userIdTramitador->userDetalles->nombreUserDetalles . ' ' . $Urespon->userIdTramitador->userDetalles->apellidoUserDetalles;
+                        if (!empty($Urespon->userIdTramitador->email)) {
+                            $correoResponsable[] = $Urespon->userIdTramitador->email;
+                        }
 
-                    # Se construye el array de los radicados PQRS
-                    $arrayPqrs['radicados'][] = [
-                        'radicado' => $infoRadicado->numeroRadiRadicado,
-                        'fechaCreacion' => $infoRadicado->creacionRadiRadicado,
-                        'tipoDocumental' => $infoRadicado->trdTipoDocumental->nombreTipoDocumental,
-                        'asunto'=> $infoRadicado->asuntoRadiRadicado,
-                        'remitente' => $nombreRemitente,                                               
-                        'nombreTramitador' => $nameTramitador,
-                        'dependenciaTramitador' => $nameDependencia,
-                        'dias' => $diff, // diferencia en dias
-                        'fechaVencido' => $infoRadicado->fechaVencimientoRadiRadicados,
-                    ];
+                        # Se construye el array de los radicados PQRS
+                        $arrayPqrs['radicados'][] = [
+                            'radicado' => $infoRadicado->numeroRadiRadicado,
+                            'fechaCreacion' => $infoRadicado->creacionRadiRadicado,
+                            'tipoDocumental' => $infoRadicado->trdTipoDocumental->nombreTipoDocumental,
+                            'asunto' => $infoRadicado->asuntoRadiRadicado,
+                            'remitente' => $nombreRemitente,
+                            'nombreTramitador' => $nameTramitador,
+                            'dependenciaTramitador' => $nameDependencia,
+                            'dias' => $diff, // diferencia en dias
+                            'fechaVencido' => $infoRadicado->fechaVencimientoRadiRadicados,
+                        ];
+                    }
                 } 
 
             } 
@@ -1518,16 +1828,10 @@ class SiteController extends Controller
                 # Iteración para el envio del correo, de los radicados pqrs
                 foreach($arrayPqrs as $key => $radicadosPqrs) {
 
-                    # Modificación de mensajes del correo, cuando se realiza masivamente o es un radicado
-                    if ( $radicadosPqrs > 1) {
-                        $headText = 'headMailTextPqrsExpires';
-                        $subjectText = 'subjectPqrsExpires';
 
-                    } else {
-                        $headText = 'headMailTextPqrsExpire';
-                        $subjectText = 'subjectPqrsExpire';
-                    }
-                    
+                    $headText = 'headMailTextPqrsExpires';
+                    $subjectText = 'subjectPqrsExpires';
+            
                     # Envia la notificación de correo electronico al administrador 
                     $headMailText = Yii::t('app', $headText);    
 
@@ -1553,18 +1857,31 @@ class SiteController extends Controller
                         'adminSend' => true, // Permite mostrar la columna de la fecha vencida
                         'titleTable' => $title,  
                         'titleColFechaVencido' => Yii::t('app', 'titleFechaVencimiento'),
-                    ];   
+                    ];
 
-                    $envioCorreo = CorreoController::addFile($usuarioNotificadorPqrs, $headMailText, $textBody, $bodyMail, null, $subjectText, false, $params);
-                } 
-                # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos    
+                    $envioCorreo = HelperCorreo::addFile($usuarioNotificadorPqrs, $headMailText, $textBody, $bodyMail, null, $subjectText, false, $params);
+                    foreach ($correoResponsable as $correo) {
+
+                        HelperCorreo::addFile(
+                            $correo,
+                            $headMailText,
+                            $textBody,
+                            $bodyMail,
+                            null,
+                            $subjectText,
+                            false,
+                            $params
+                        );
+                    }
+                    }
+                # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos
 
                 # Validación de correo
-                if($envioCorreo){
+                if ($envioCorreo['status']) {
 
                     Yii::$app->response->statusCode = 200;
                     $response = [
-                        'message' => Yii::t('app','successSavePqrsExpire'),
+                        'message' => Yii::t('app', 'successSavePqrsExpire'),
                         'data' => [],
                         'status' => 200,
                     ];
@@ -1573,7 +1890,7 @@ class SiteController extends Controller
                 } else {
                     Yii::$app->response->statusCode = 200;
                     $response = [
-                        'message' => Yii::t('app','errorValidacion'),
+                        'message' => Yii::t('app', 'errorValidacion'),
                         'data' => [],
                         'status' => Yii::$app->params['statusErrorValidacion'],
                     ];
@@ -1597,7 +1914,8 @@ class SiteController extends Controller
     /** Servicio CRON que envia una notificación al administrador de los radicados
      * PQRS vencidos.
      **/
-    public function actionExpiredPqrs(){
+    public function actionExpiredPqrs()
+    {
 
         $today = date('Y-m-d');
 
@@ -1609,7 +1927,7 @@ class SiteController extends Controller
         $modelRelation = RadiRadicados::find();
             //->leftJoin('radiLogRadicados', '`radiLogRadicados`.`idRadiRadicado` = `radiRadicados`.`idRadiRadicado`')
             $modelRelation = HelperQueryDb::getQuery('leftJoin', $modelRelation, 'radiLogRadicados', ['radiLogRadicados' => 'idRadiRadicado', 'radiRadicados' => 'idRadiRadicado'])
-            ->where(['<', 'radiRadicados.fechaVencimientoRadiRadicados', $today])
+            ->where(['=', 'radiRadicados.fechaVencimientoRadiRadicados', $today])
             ->andWhere(['=', 'radiRadicados.idCgTipoRadicado', Yii::$app->params['idCgTipoRadicado']['radiPqrs']])
             ->andWhere(['<>', 'radiLogRadicados.idTransaccion', $idCargarPlantilla->idCgTransaccionRadicado])
             ->andWhere(['<>', 'radiLogRadicados.idTransaccion', $idCombinar->idCgTransaccionRadicado]);
@@ -1623,26 +1941,28 @@ class SiteController extends Controller
 
                 # Se obtiene el nombre del remitente/Destinatario del radicado
                 $nombreRemitente = self::remitentes($infoRadicado);
-
+                $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado->idRadiRadicado, 'idUsersRadiResponsables' => Yii::$app->user->identity->id]);
                 #Se calculo los días vencido de acuerdo a la fecha actual
                 $diasVencidos = - RadicadosController::calcularDiasVencimiento($infoRadicado->idRadiRadicado);
+                if ($userresponsable) {
+                    # Nombre de la dependencia y el tramitador
+                    $nameDependencia = $userresponsable->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
 
-                # Nombre de la dependencia y el tramitador
-                $nameDependencia = $infoRadicado->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
-
-                $nameTramitador = $infoRadicado->userIdTramitador->userDetalles->nombreUserDetalles.' '.$infoRadicado->userIdTramitador->userDetalles->apellidoUserDetalles;
-
-                # Se construye el array de los radicados PQRS
-                $arrayPqrs['radicados'][] = [
-                    'radicado' => $infoRadicado->numeroRadiRadicado,
-                    'fechaCreacion' => $infoRadicado->creacionRadiRadicado,
-                    'tipoDocumental' => $infoRadicado->trdTipoDocumental->nombreTipoDocumental,
-                    'asunto'=> $infoRadicado->asuntoRadiRadicado,
-                    'remitente' => $nombreRemitente,                                         
-                    'nombreTramitador' => $nameTramitador,
-                    'dependenciaTramitador' => $nameDependencia,
-                    'dias' => $diasVencidos, // diferencia en dias
-                ];
+                    $nameTramitador = $userresponsable->userIdTramitador->userDetalles->nombreUserDetalles . ' ' . $userresponsable->userIdTramitador->userDetalles->apellidoUserDetalles;
+                }
+                if ($nombreRemitente) {
+                    # Se construye el array de los radicados PQRS
+                    $arrayPqrs['radicados'][] = [
+                        'radicado' => $infoRadicado->numeroRadiRadicado,
+                        'fechaCreacion' => $infoRadicado->creacionRadiRadicado,
+                        'tipoDocumental' => $infoRadicado->trdTipoDocumental->nombreTipoDocumental,
+                        'asunto' => $infoRadicado->asuntoRadiRadicado,
+                        'remitente' => $nombreRemitente,
+                        'nombreTramitador' => $nameTramitador,
+                        'dependenciaTramitador' => $nameDependencia,
+                        'dias' => $diasVencidos, // diferencia en dias
+                    ];
+                }
             } 
 
             $dataValidation = false;
@@ -1707,21 +2027,21 @@ class SiteController extends Controller
                 $params = [
                     'table' => true,
                     'tableData' => $radicadosPqrs,
-                    'adminSend' => false,  
-                    'titleTable' => $title,  
+                    'adminSend' => false,
+                    'titleTable' => $title,
                 ];
 
-                $envioCorreo = CorreoController::addFile($usuarioNotificadorPqrs, $headMailText, $textBody, $bodyMail, null, $subjectText, false, $params);
-                
-            } 
-            # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos   
-            
+                $envioCorreo = HelperCorreo::addFile($usuarioNotificadorPqrs, $headMailText, $textBody, $bodyMail, null, $subjectText, false, $params);
+
+            }
+            # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos
+
             # Validación de correo
-            if($envioCorreo){
+            if ($envioCorreo['status']) {
 
                 Yii::$app->response->statusCode = 200;
                 $response = [
-                    'message' => Yii::t('app','successSavePqrsExpired'),
+                    'message' => Yii::t('app', 'successSavePqrsExpired'),
                     'data' => [],
                     'status' => 200,
                 ];
@@ -1730,13 +2050,13 @@ class SiteController extends Controller
             } else {
                 Yii::$app->response->statusCode = 200;
                 $response = [
-                    'message' => Yii::t('app','errorValidacion'),
+                    'message' => Yii::t('app', 'errorValidacion'),
                     'data' => [],
                     'status' => Yii::$app->params['statusErrorValidacion'],
                 ];
                 return HelperEncryptAes::encrypt($response, true);
             }
-        }        
+        }
 
         # Mensaje cuando no hay radicados PQRS próximos a vencer
         if($dataValidation){
@@ -1755,7 +2075,8 @@ class SiteController extends Controller
      * Función que consulta el nombre del remitente/Destinatario del radicado.
      * @param $infoRadicado [array] [Array donde contiene toda la información del radicado]
      **/
-    protected function remitentes( $infoRadicado ) {
+    protected function remitentes( $infoRadicado ) 
+    {
 
         $modelRemitente = RadiRemitentes::findAll(['idRadiRadicado' => $infoRadicado['idRadiRadicado']]);
 
@@ -1783,7 +2104,8 @@ class SiteController extends Controller
     /** Función que calcula los radicados proximos a vencer, 
     * dependiendo de los días configurados en params.
     **/
-    public function filterFileNextToExpire(){
+    public function filterFileNextToExpire()
+    {
 
         $today = date('Y-m-d');
 
@@ -1808,7 +2130,7 @@ class SiteController extends Controller
 
         # Consulta de los días no laborables
         $modelDiasNoLaborados = CgDiasNoLaborados::find()
-            ->where(['estadoCgDiaNoLaborado' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoCgDiaNoLaborado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
         ->all();
 
         # Arreglo de los días no laborables
@@ -1830,7 +2152,7 @@ class SiteController extends Controller
         }
 
         # Horario laboral activo
-        $horarioValido = CgHorarioLaboral::findOne(['estadoCgHorarioLaboral' => Yii::$app->params['statusTodoText']['Activo']]);
+        $horarioValido = CgHorarioLaboral::findOne(['estadoCgHorarioLaboral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
         if($horarioValido != null) {
             $diaMax = $horarioValido->diaFinCgHorarioLaboral;
@@ -1869,7 +2191,7 @@ class SiteController extends Controller
         if(!empty($modelRelation) && !in_array($today, $arrayNoLaborados) && date('w', strtotime($today)) <= $diaMax ){
 
             foreach($modelRelation as $infoRadicado){
-
+                $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado->idRadiRadicado, 'idUsersRadiResponsables' => Yii::$app->user->identity->id]);
                 # Calculo para obtener los días faltantes para que se venza el radicado
                 $dateRadi = new DateTime($infoRadicado->fechaVencimientoRadiRadicados);  
                 $diff = $dateRadi->diff($dateToday);
@@ -1878,7 +2200,9 @@ class SiteController extends Controller
                     
                     $diffDays[$infoRadicado->numeroRadiRadicado] = $diff->days;
                     $numRadicado[] = $infoRadicado->numeroRadiRadicado;
-                    $idDependencia[] = $infoRadicado->idTrdDepeUserTramitador;
+                    if ($userresponsable) {
+                        $idDependencia[] = $userresponsable->idDepeRadiResponsables;
+                    }
                    
                     $return = [
                         'numeroRadicado' => $numRadicado,
@@ -1902,91 +2226,9 @@ class SiteController extends Controller
             ];
         }   
     }
-
-    /** Funcion de conexion con LDAP
-     * @param $model [Obtiene la informacion del loginForm]
-     */
-    public static function configLdap($model)
-    {
-
-        //Conexion de skinatech
-        $ldapServer = Yii::$app->params['ldapServer'];
-        $cadenaBusqLDAP = Yii::$app->params['cadenaBusqLDAP'];
-        $campoBusqLDAP = Yii::$app->params['campoBusqLDAP'];
-        $adminLDAP = Yii::$app->params['adminLDAP'];
-        $paswLDAP = Yii::$app->params['paswLDAP'];
-
-        $status = false;
-        $error = '';
-
-        //Valida la conexión
-        if ($connect = ldap_connect($ldapServer)) {
-
-            // ldap_set_option($connect, LDAP_OPT_PROTOCOL_VERSION, 3);
-            // ldap_set_option($connect, LDAP_OPT_REFERRALS, 0);
-
-            // Realiza la autenticación con un servidor LDAP
-            // if ((ldap_bind($connect, $model->username, $model->password)) == true) {
-
-                // busca el usuario
-                // if (($res_id = ldap_search($connect, "$cadenaBusqLDAP", "($campoBusqLDAP=$model->username)")) == true) {
-                    
-                    // Solo un usuario encontrado
-                    // if (ldap_count_entries($connect, $res_id) == 1) {
-
-                        //if (($entry_id = ldap_first_entry($connect, $res_id)) == true) {
-
-                            //DN del usuario encontrado
-                            // if (($user_dn = ldap_get_dn($connect, $entry_id)) == true) {
-
-                                // Valida que la contraseña corresponda a la de LDAP y conecta al usuario
-                                try {
-                                    $authenticated = ldap_bind($connect, $model->username, $model->password);
-                                    $status = true;
-                                } catch (ErrorException $e) {
-
-                                    return [
-                                        'status' => $status,
-                                        'data' => Yii::t('app', 'Incorrect username or password ldap'),
-                                    ];
-                                }
-
-                                //if ((ldap_bind($connect, $user_dn, $model->password) ) == true) {
-                                    // $status = true;
-                                    // $error = '';
-                                //}
-                            // }
-                        // }
-                    // }
-                // } else {
-                    // return [
-                        // 'status' => $status,
-                        // 'data' => 'error usuario',
-                    // ];
-                // }
-            // } else {
-            //     return [
-            //         'status' => $status,
-            //         'data' => Yii::t('app', 'Incorrect username or password ldap'),
-            //         // 'data' => 'Error en la autentificación del servidor',
-            //     ];
-            // }
-
-            ldap_close($connect);
-            return [
-                'status' => $status,
-                'data' => $error,
-            ];
-
-        } else {
-            return [
-                'status' => $status,
-                'data' => 'No hay conexión',
-            ];
-        }
-    }
     
-    public function actionExpired(){       
+    public function actionExpired()
+    {       
         
         $modelTransacciones = CgTransaccionesRadicados::find()
             ->where(['IN', 'actionCgTransaccionRadicado', ['loadFormat', 'correspondenceMatch']]) //Se modifica consulta con el action y no con title
@@ -2027,7 +2269,7 @@ class SiteController extends Controller
 
                 # Se consulta el nombre del remitente/Destinatario del radicado
                 $modelRemitente = RadiRemitentes::findAll(['idRadiRadicado' => $infoRadicado->idRadiRadicado]);
-
+                $Urespon = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado['idRadiRadicado'], 'idUsersRadiResponsables' => Yii::$app->user->identity->id]);
                 $nombresRemitentes = [];
                 foreach($modelRemitente as $dataRemitente){
 
@@ -2050,7 +2292,7 @@ class SiteController extends Controller
                 $diasVencidos = - RadicadosController::calcularDiasVencimiento($infoRadicado->idRadiRadicado);
     
                 #Llena el array con los datos del radicado
-                $arrayDatos['radicadosUsuario']["$infoRadicado->user_idTramitador"]['radicados'][$infoRadicado->numeroRadiRadicado] = [
+                $arrayDatos['radicadosUsuario']["$Urespon->idUsersRadiResponsables"]['radicados'][$infoRadicado->numeroRadiRadicado] = [
                     'radicado' => $infoRadicado->numeroRadiRadicado,
                     'fechaCreacion' => $infoRadicado->creacionRadiRadicado,
                     'tipoDocumental' => $infoRadicado->trdTipoDocumental->nombreTipoDocumental,
@@ -2060,27 +2302,27 @@ class SiteController extends Controller
                     'diasVencido' => $diasVencidos // diferencia en dias
                 ];
 
-                if(isset($infoRadicado->user_idTramitador)){                  
+                if(isset($Urespon->idUsersRadiResponsables)){                  
 
                     //Obtener usuario tramitador
                     $modelUserDetalleTramitador = UserDetalles::find()
-                        ->where(['idUser' => $infoRadicado->user_idTramitador])
+                        ->where(['idUser' => $Urespon->idUsersRadiResponsables])
                     ->one();
                     
 
                     #Llena el array con los datos del usuario tramitador
-                    $arrayDatos['radicadosUsuario']["$infoRadicado->user_idTramitador"]['usuarioTramitador'] = [
-                        'email' => $infoRadicado->userIdTramitador->email,
+                    $arrayDatos['radicadosUsuario']["$Urespon->idUsersRadiResponsables"]['usuarioTramitador'] = [
+                        'email' => $Urespon->userIdTramitador->email,
                         'nombre' => $modelUserDetalleTramitador->nombreUserDetalles . ' ' . $modelUserDetalleTramitador->apellidoUserDetalles,
                         'dependencia' => $infoRadicado->idTrdDepeUserCreador0->nombreGdTrdDependencia                        
                     ];                  
 
                 }
                 
-                if(isset($infoRadicado->idTrdDepeUserTramitador)){
+                if(isset($Urespon->idDepeRadiResponsables)){
 
                     #Llena el array con los datos del radicado
-                    $arrayDatos['radicadosDependencia']["$infoRadicado->idTrdDepeUserTramitador"]['radicados'][$infoRadicado->numeroRadiRadicado] = [
+                    $arrayDatos['radicadosDependencia']["$Urespon->idDepeRadiResponsables"]['radicados'][$infoRadicado->numeroRadiRadicado] = [
                         'radicado' => $infoRadicado->numeroRadiRadicado,
                         'fechaCreacion' => $infoRadicado->creacionRadiRadicado,
                         'tipoDocumental' => $infoRadicado->trdTipoDocumental->nombreTipoDocumental,
@@ -2091,14 +2333,14 @@ class SiteController extends Controller
                     ];
 
                     #Llena el array con el nombre de la dependencia
-                    $arrayDatos['radicadosDependencia']["$infoRadicado->idTrdDepeUserTramitador"]['nombreDependencia'] = $infoRadicado->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
+                    $arrayDatos['radicadosDependencia']["$Urespon->idDepeRadiResponsables"]['nombreDependencia'] = $Urespon->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
                     
                     //Obtener usuario jefe
                     if(isset($idUserTipo)){                        
 
                         $modelUserJefe = User::find()
                             ->where(['idUserTipo' => $idUserTipo])
-                            ->andWhere(['idGdTrdDependencia' => $infoRadicado->idTrdDepeUserTramitador])
+                            ->andWhere(['idGdTrdDependencia' => $Urespon->idDepeRadiResponsables])
                         ->all();
                     }
                     if(!empty($modelUserJefe)){                        
@@ -2110,7 +2352,7 @@ class SiteController extends Controller
                             
 
                             #Llena el array con los datos de los usuarios jefes pertenecientes a la dependencia del tramitador
-                            $arrayDatos['radicadosDependencia']["$infoRadicado->idTrdDepeUserTramitador"]['usuariosJefes'][$userJefe->username] = [
+                            $arrayDatos['radicadosDependencia']["$Urespon->idDepeRadiResponsables"]['usuariosJefes'][$userJefe->username] = [
                                 'email' => $userJefe->email,
                                 'nombre' => $modelUserDetalleJefe->nombreUserDetalles . ' ' . $modelUserDetalleJefe->apellidoUserDetalles,
                             ];
@@ -2118,8 +2360,8 @@ class SiteController extends Controller
                         }
                     }
                     
-                    if(isset($infoRadicado->user_idTramitador)){
-                        $arrayDatos['radicadosDependencia']["$infoRadicado->idTrdDepeUserTramitador"]['radicados'][$infoRadicado->numeroRadiRadicado]['nombreTramitador'] 
+                    if(isset($Urespon->idUsersRadiResponsables)){
+                        $arrayDatos['radicadosDependencia']["$Urespon->idDepeRadiResponsables"]['radicados'][$infoRadicado->numeroRadiRadicado]['nombreTramitador'] 
                             =  $modelUserDetalleTramitador->nombreUserDetalles . ' ' . $modelUserDetalleTramitador->apellidoUserDetalles 
                         ;
                     }
@@ -2184,14 +2426,13 @@ class SiteController extends Controller
                     'remitente' => Yii::t('app', 'titleRemitente'),
                     'dias' => Yii::t('app', 'titleDiasVencido'),
                 ]
-            ];  
+            ];
 
-            $envioCorreo = CorreoController::addFile($radicadosUsuario['usuarioTramitador']['email'], $headMailText, $textBody, $bodyMail, null, $subject, false, $params);
-            
-            if(!$envioCorreo['status']){
+            $envioCorreo = HelperCorreo::addFile($radicadosUsuario['usuarioTramitador']['email'], $headMailText, $textBody, $bodyMail, null, $subject, false, $params);
+
+            if (!$envioCorreo['status']) {
                 $validacionEnvio = false;
             }
-        
         }
         
         # Iteración para el envio del correo, por dependencia con sus radicados respectivos
@@ -2241,11 +2482,11 @@ class SiteController extends Controller
                     'remitente' => Yii::t('app', 'titleRemitente'),
                     'dias' => Yii::t('app', 'titleDiasVencido'),                    
                 ]
-            ];  
+            ];
 
-            $envioCorreo = CorreoController::addFile($emailsUsuriosJefes, $headMailText, $textBody, $bodyMail, null, $subject, false, $params);
+            $envioCorreo = HelperCorreo::addFile($emailsUsuriosJefes, $headMailText, $textBody, $bodyMail, null, $subject, false, $params);
 
-            if(!$envioCorreo['status']){
+            if (!$envioCorreo['status']) {
                 $validacionEnvio = false;
             }
         }
@@ -2274,7 +2515,8 @@ class SiteController extends Controller
     /** Servicio CRON que envia una notificación a los usuarios solicitantes,
      * del prestamo aprobado que están próximos a vencer.
     **/
-    public function actionLoansNextToExpire(){
+    public function actionLoansNextToExpire()
+    {
 
         # Se obtiene la información de los préstamos aprobados proximos a vencer
         $filtroResultado = $this->filterLoansNextToExpire();
@@ -2383,18 +2625,18 @@ class SiteController extends Controller
                             'fechaDevolucion' => Yii::t('app', 'titleFechaDevolucion'),
                             'dias' => Yii::t('app', 'titleDiasVencer'),
                         ],
-                    ];                             
+                    ];
 
-                    $envioCorreo = CorreoController::addFile($prestamos['email'], $headMailText, $textBody, $bodyMail, null, $subject, true, $params, true, true); 
-                } 
-                # Fin Iteración para el envio del correo, por usuario con sus préstamos respectivos 
-                
+                    $envioCorreo = HelperCorreo::addFile($prestamos['email'], $headMailText, $textBody, $bodyMail, null, $subject, true, $params);
+                }
+                # Fin Iteración para el envio del correo, por usuario con sus préstamos respectivos
+
                 # Validación de correo
-                if($envioCorreo){
+                if ($envioCorreo['status']) {
 
                     Yii::$app->response->statusCode = 200;
                     $response = [
-                        'message' => Yii::t('app','successSaveLoanNextExpire'),
+                        'message' => Yii::t('app', 'successSaveLoanNextExpire'),
                         'data' => [],
                         'status' => 200,
                     ];
@@ -2403,7 +2645,7 @@ class SiteController extends Controller
                 } else {
                     Yii::$app->response->statusCode = 200;
                     $response = [
-                        'message' => Yii::t('app','errorValidacion'),
+                        'message' => Yii::t('app', 'errorValidacion'),
                         'data' => [],
                         'status' => Yii::$app->params['statusErrorValidacion'],
                     ];
@@ -2427,7 +2669,8 @@ class SiteController extends Controller
     /** Función que calcula los préstamos proximos a vencer, 
     * dependiendo de los días configurados en params.
     **/
-    public function filterLoansNextToExpire(){
+    public function filterLoansNextToExpire()
+    {
 
         $today = date('Y-m-d');
 
@@ -2452,7 +2695,7 @@ class SiteController extends Controller
 
         # Consulta de los días no laborables
         $modelDiasNoLaborados = CgDiasNoLaborados::find()
-            ->where(['estadoCgDiaNoLaborado' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoCgDiaNoLaborado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
         ->all();
 
         # Arreglo de los días no laborables
@@ -2474,7 +2717,7 @@ class SiteController extends Controller
         }
 
         # Horario laboral activo
-        $horarioValido = CgHorarioLaboral::findOne(['estadoCgHorarioLaboral' => Yii::$app->params['statusTodoText']['Activo']]);
+        $horarioValido = CgHorarioLaboral::findOne(['estadoCgHorarioLaboral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
         
         if($horarioValido != null) {
             $diaMax = $horarioValido->diaFinCgHorarioLaboral;
@@ -2495,7 +2738,7 @@ class SiteController extends Controller
             //->innerJoin('gaPrestamos', '`gaPrestamos`.`idGaPrestamo` = `gaHistoricoPrestamo`.`idGaPrestamo`')
             $modelRelation = HelperQueryDb::getQuery('innerJoin', $modelRelation, 'gaPrestamos', ['gaPrestamos' => 'idGaPrestamo', 'gaHistoricoPrestamo' => 'idGaPrestamo'])
             ->where(['>=', 'gaHistoricoPrestamo.fechaGaHistoricoPrestamo', $today])
-            ->andWhere(['gaHistoricoPrestamo.estadoGaHistoricoPrestamo' => Yii::$app->params['statusTodoText']['PrestamoAprobado']]);
+            ->andWhere(['gaHistoricoPrestamo.estadoGaHistoricoPrestamo' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado')]);
         $modelRelation = $modelRelation->all();
 
         $dateToday = new DateTime();
@@ -2545,7 +2788,6 @@ class SiteController extends Controller
      * Este servicio es un CRON 
      * @return array message success 
      */
-
     public function actionPendienteTransferir()
     {
         $gdExpedientes = [];
@@ -2560,7 +2802,7 @@ class SiteController extends Controller
 
         $gdExpedientes = GdExpedientes::find()
             ->where(['NOT IN','ubicacionGdExpediente', Yii::$app->params['ubicacionTransTRDNumber']['gestion']])
-            ->andWhere(['estadoGdExpediente' => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(['estadoGdExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->andWhere(['<=', 'tiempoGestionGdExpedientes', trim(date("Y-m-d"))])
             ->all();
 
@@ -2574,7 +2816,7 @@ class SiteController extends Controller
             # si es igual a 0 el dia de vencimiento es hoy, si es igual a 1 invert es una fecha posterior al vencimiento
             if($intervalo->days == 0 || $intervalo->invert == 1){
 
-                $gdExpediente->estadoGdExpediente = Yii::$app->params['statusTodoText']['PendienteTransferir'];
+                $gdExpediente->estadoGdExpediente = CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir');
                 $observacion = Yii::$app->params['eventosLogTextExpedientes']['pendienteTransferir'];
 
                 /***    Log de Expedientes  ***/
@@ -2636,7 +2878,7 @@ class SiteController extends Controller
 
         $gdExpedientes = GdExpedientes::find()
             ->where(['IN','ubicacionGdExpediente', Yii::$app->params['ubicacionTransTRDNumber']['gestion']])
-            ->andWhere(['estadoGdExpediente' => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(['estadoGdExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->andWhere(['<=', 'tiempoCentralGdExpedientes', trim(date("Y-m-d"))])
             ->all();
 
@@ -2653,7 +2895,7 @@ class SiteController extends Controller
             # si es igual a 0 el dia de vencimiento es hoy, si es igual a 1 invert es una fecha posterior al vencimiento
             if($intervalo->days == 0 || $intervalo->invert == 1){  
 
-                $gdExpediente->estadoGdExpediente = Yii::$app->params['statusTodoText']['PendienteTransferir'];
+                $gdExpediente->estadoGdExpediente = CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir');
                 $observacion = Yii::$app->params['eventosLogTextExpedientes']['pendienteTransferir'];
 
                 /***    Log de Expedientes  ***/
@@ -2767,7 +3009,8 @@ class SiteController extends Controller
 
     }
 
-    public function notificarPendienteTransferencia($dataTiempoCentral = [], $notificarCreador = true, $userLog = null){
+    public function notificarPendienteTransferencia($dataTiempoCentral = [], $notificarCreador = true, $userLog = null)
+    {
 
         # Consulta tipo de usuario "Administrador de Gestión documental"
         $userGestionDocumental = User::find()->where(['idUserTipo' => Yii::$app->params['tipoUsuario']['Administrador de Gestión Documental']])->all();
@@ -2781,26 +3024,20 @@ class SiteController extends Controller
 
             $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $dependencia]);
 
-            $pathUploadFile = Yii::getAlias('@webroot') . 
-            "/" . Yii::$app->params['routeDocuments'] . 
-            "/" .$gdTrdDependencias->codigoGdTrdDependencia.
-            "/" . "tmp" . "/";
+            $pathUploadFile = Yii::$app->params['routeDocuments'] . "/" . $gdTrdDependencias->codigoGdTrdDependencia . "/" . "tmp" . "/";
 
-            /*** Validar creación de la carpeta***/
-            if (!file_exists($pathUploadFile)) {
-                if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
-                    Yii::$app->response->statusCode = 200;
-                    $response = [
-                        'message' => Yii::t('app','errorValidacion'),
-                        'data' => ['error' => [Yii::t('app','notPermissionsDirectory')]],
-                        'datafile' => false,
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ];
-                    return HelperEncryptAes::encrypt($response, true);
-                }
+            // Verificar que la carpeta exista y crearla en caso de que no exista
+            $createDirectoryResponse = HelperBodega::createDirectory($pathUploadFile);
+            if (!$createDirectoryResponse['status']) {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => $createDirectoryResponse['errors'],
+                    'datafile' => false,
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
             }
-            /*** Fin Validar creación de la carpeta***/
-
 
             $filename = Yii::$app->params['formUniInventario'].'-depe-'.$dependencia;
             if(isset($user_log)){
@@ -2814,9 +3051,28 @@ class SiteController extends Controller
                 'cargo'  => $userDetalles['cargoUserDetalles'],
                 'fecha'  => date("Y-m-d H:i A")
             ];
-            $footer = Yii::t('app','footerFormatoUnicoInv');
+            $footer = Yii::t('app', 'footerFormatoUnicoInv');
 
-            PdfController::generar_pdf_formatoh('GestiondeCorrespondencia','formatoInventarioView', $filename, $pathUploadFile, $data, [], $dataUser, $footer);
+            $tempDirPath = HelperTempDocs::getTempDirPath();
+            if ($tempDirPath === false) {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'notPermissionsDirectory')]],
+                    'datafile' => false,
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+            $tempFileName = "SiteCr_" . date('Y-m-d-h-i-s') . "_$filename";
+            $tempPath = "$tempDirPath/$tempFileName.pdf";
+
+            PdfController::generar_pdf_formatoh('GestiondeCorrespondencia', 'formatoInventarioView', $tempFileName, $tempDirPath, $data, [], $dataUser, $footer);
+
+            $pdfFilename = "$filename.pdf";
+
+            HelperBodega::saveFile($pathUploadFile, $pdfFilename, $tempPath);
 
             # Envia la notificación de correo electronico
             //$nombreGdExpediente = implode(", ",$data['nombreGdExpediente']);
@@ -2832,7 +3088,7 @@ class SiteController extends Controller
             $textBody  = Yii::t('app', 'mailEventExpediente');
             $subject = Yii::t('app', 'headMailTextExpediente');
 
-            $file = $pathUploadFile.$filename.'.pdf'; //ruta y nombre de la planilla 
+            $modelAttach = ['fullpath' => $tempPath, 'filename' => $pdfFilename];
             $buttonDisplay = false;
 
             # Títulos de la tabla
@@ -2851,13 +3107,13 @@ class SiteController extends Controller
                 'adminSend' => false, // Permite mostrar la columna del nombre tramitador
                 'titleTable' => $title,
                 'titleColTramitador' => Yii::t('app', 'titleTramitador'), //Columna del tramitador
-            ];     
+            ];
 
             # Enviar una notificación de correo electrónico al perfil "Administrador de Gestión documental"
-            foreach($userGestionDocumental as $user){
+            foreach ($userGestionDocumental as $user) {
                 $userNotificado[] = $user['email'];
                 $idUserNotificado[] = $user['id'];
-                $envioCorreo[] = CorreoController::addFile($user['email'], $headMailText, $textBody, $bodyMail, $file, $subject, $buttonDisplay, $params);
+                $envioCorreo[] = HelperCorreo::addFile($user['email'], $headMailText, $textBody, $bodyMail, $modelAttach, $subject, $buttonDisplay, $params);
             }
 
             # Configuracion general del correo de administrador de transferencias
@@ -2869,10 +3125,10 @@ class SiteController extends Controller
                 $usuarioNotificadorTransferencia = $configGeneral['data']['correoNotificadorAdminCgGeneral'];
 
                 # Notificación al correo configurado del administrador de transferencias
-                $envioCorreo[] = CorreoController::addFile($usuarioNotificadorTransferencia, $headMailText, $textBody, $bodyMail, $file, $subject, $buttonDisplay, $params); 
+                $envioCorreo[] = HelperCorreo::addFile($usuarioNotificadorTransferencia, $headMailText, $textBody, $bodyMail, $modelAttach, $subject, $buttonDisplay, $params);
 
             } else {
-
+                @unlink($tempPath);
                 Yii::$app->response->statusCode = 200;
                 $response = [
                     'message' => Yii::t('app','errorValidacion'),
@@ -2921,11 +3177,13 @@ class SiteController extends Controller
                                 /***  Fin Notificacion  ***/
                             }
 
-                            $envioCorreo[] = CorreoController::addFile($emailCreador, $headMailText, $textBody, $bodyMail, $file, $subject, $buttonDisplay, $params);
+                            $envioCorreo[] = HelperCorreo::addFile($emailCreador, $headMailText, $textBody, $bodyMail, $modelAttach, $subject, $buttonDisplay, $params);
                         }
                     }
                 }
             }
+
+            @unlink($tempPath);
         }
 
         return [
@@ -2935,7 +3193,8 @@ class SiteController extends Controller
 
     }
 
-    public function actionExpiredCitizenResponse(){    
+    public function actionExpiredCitizenResponse()
+    {    
        
         //Transacción que identifica la devolución de un radicado al ciudadano en las tablas radiLogs
         $transaccion = CgTransaccionesRadicados::find()->select(['idCgTransaccionRadicado'])
@@ -2945,7 +3204,7 @@ class SiteController extends Controller
 
         //Consultas los radicados que esten en estado devuelto al ciudadano
         $modelRadicados = RadiRadicados::find()            
-            ->where(['estadoRadiRadicado' => Yii::$app->params['statusTodoText']['DevueltoAlCiudadano']])            
+            ->where(['estadoRadiRadicado' => CgEstados::getCodigoEstado('statusTodoText', 'DevueltoAlCiudadano')])            
         ->all();
 
         //Obtener usuario que gestiona los radicados finalizado para asignarselo a los radicados sin respuesta del cliente vencidos
@@ -2985,7 +3244,7 @@ class SiteController extends Controller
         $transaction = Yii::$app->db->beginTransaction();
 
         foreach($modelRadicados as $value){
-
+            $Urespon = RadiResponsables::findOne(['idRadiRadicado'=> $value->idRadiRadicado, 'idUsersRadiResponsables' => Yii::$app->user->identity->id]);
             $modelRadiLog = RadiLogRadicados::find()
                 ->where(['idRadiRadicado' => $value->idRadiRadicado])
                 ->andWhere(['idTransaccion' => $transaccion])
@@ -3011,7 +3270,7 @@ class SiteController extends Controller
 
                 $isData = true;
                 
-                $usuarioInfoTramitador = UserDetalles::findOne(['idUser'=> $value->user_idTramitador]);
+                $usuarioInfoTramitador = UserDetalles::findOne(['idUser'=> $Urespon->idUsersRadiResponsables]);
                 $usuarioInfoOldTramitador = UserDetalles::findOne(['idUser'=> $value->user_idTramitadorOld]);
     
                 $dataRadicadosOld = 'Id Radicado: '.$value->idRadiRadicado;
@@ -3025,10 +3284,11 @@ class SiteController extends Controller
                 
                 $dataRadicadosOld .= ', Estado: '.Yii::$app->params['statusTodoNumber'][$value->estadoRadiRadicado];
 
-                $value->estadoRadiRadicado = Yii::$app->params['statusTodoText']['Finalizado'];
-                $value->user_idTramitadorOld = $value->user_idTramitador;
-                $value->user_idTramitador = $useDeSalida['id'];
-                $value->idTrdDepeUserTramitador = $useDeSalida['idGdTrdDependencia'];
+                $value->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'finalizado');
+                $value->user_idTramitadorOld = $Urespon->idUsersRadiResponsables;
+                $Urespon->idUsersRadiResponsables = $useDeSalida['id'];
+                $Urespon->idDepeRadiResponsables = $useDeSalida['idGdTrdDependencia'];
+                $Urespon->save();
                 
                 if(!$value->save()){
                     Yii::$app->response->statusCode = 200;
@@ -3039,7 +3299,7 @@ class SiteController extends Controller
                     ];
                     return HelperEncryptAes::encrypt($response, true);
                 }else{
-                    $usuarioInfoTramitador = UserDetalles::findOne(['idUser'=> $value->user_idTramitador]);
+                    $usuarioInfoTramitador = UserDetalles::findOne(['idUser'=> $Urespon->idUsersRadiResponsables]);
                     $usuarioInfoOldTramitador = UserDetalles::findOne(['idUser'=> $value->user_idTramitadorOld]);
 
                     $dataRadicados = 'Id Radicado: '.$value->idRadiRadicado;
@@ -3053,7 +3313,7 @@ class SiteController extends Controller
                 $observacion = 'Se marcó automáticamente el radicado de PQRSD No. {radiNum} como desistimiento, ya que el ciudadano no respondió en el tiempo indicado la solicitud hecha por la entidad.';
 
                 /***    Log de Radicados  ***/
-                HelperLog::logAddFiling(
+                $workflowResponse = HelperLog::logAddFiling(
                     Yii::$app->params['idUserTramitadorPqrs'],
                     Yii::$app->params['idGdTrdTipoDocumentalPqrs'],
                     $value->idRadiRadicado, //Id radicado
@@ -3062,6 +3322,18 @@ class SiteController extends Controller
                     $value,
                     array() //No validar estos campos
                 );
+                 if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => $workflowResponse['workflow']['message'],
+                        'data'    => ['error' => $workflowResponse['workflow']['message']],
+                        'status'  => Yii::$app->params['statusErrorValidacion']
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
                 /***    Fin log Radicados   ***/ 
                 
                 $userPqrs = UserDetalles::findOne(['idUser' => Yii::$app->params['idUserTramitadorPqrs']]);
@@ -3205,7 +3477,8 @@ class SiteController extends Controller
 
     /**** Pruebas Oracle ****/
     /************************/
-    public function actionTestList() {
+    public function actionTestList() 
+    {
 
         $dataList = [];
 
@@ -3229,7 +3502,8 @@ class SiteController extends Controller
         return $response;
     }
 
-    public function actionTestInsert() {
+    public function actionTestInsert() 
+    {
 
         $dataList = [];
 
@@ -3263,7 +3537,8 @@ class SiteController extends Controller
         return $response;
     }
 
-    public function actionTestUpdate($id) {
+    public function actionTestUpdate($id) 
+    {
 
         $dataList = [];
 
@@ -3297,7 +3572,8 @@ class SiteController extends Controller
         return $response;
     }
 
-    public function actionTestDelete($id) {
+    public function actionTestDelete($id) 
+    {
 
         $dataList = [];
 
@@ -3334,7 +3610,8 @@ class SiteController extends Controller
      * este Activo o Inactivo.
      * Tambien reiniciará el consecutivo para el número del expediente
      **/
-    public function actionRebootSequences(){
+    public function actionRebootSequences()
+    {
 
         #Reinicio del consecutivo del radicado (Ya no es necesario)
         // $anioActual = date('Y');
@@ -3362,27 +3639,34 @@ class SiteController extends Controller
      * Creación de las carpetas de las dependencias en la bodega segun como corresponde para cada año.
      * esto sera ejecutado mendiante cron que se ejecutara todos los 1 de enero del año nuevo. 
      **/
-    public function actionBodegaCreate(){
+    public function actionBodegaCreate()
+    {
 
         $rutaOk = false;
-        $modelDependencia = GdTrdDependencias::findAll(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']]);
+        $modelDependencia = GdTrdDependencias::findAll(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
         // Por cada una de las dependencias activas se genera un directorio
         foreach ($modelDependencia as $dependenciaDato) {
 
             //Ruta donde se almacenan los documentos relacionados a los radicados por dependencia
-            $pathUploadFile = Yii::getAlias('@webroot') . "/" . Yii::$app->params['routeDocuments'] . "/" . $dependenciaDato->codigoGdTrdDependencia . '/tmp/';
+            $pathUploadFile = Yii::$app->params['routeDocuments'] . "/" . $dependenciaDato->codigoGdTrdDependencia . '/tmp/';
 
             // Verificar que la carpeta exista y crearla en caso de que no exista
-            if (!file_exists($pathUploadFile)) {
-
-                if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
-                    $rutaOk = false;
-                }else{
-                    $rutaOk = true;
-                }
+            if (!HelperBodega::createDirectory($pathUploadFile)['status']) {
+                $rutaOk = false;
+            } else {
+                $rutaOk = true;
             }
 
+            if (!file_exists(Yii::getAlias('@webroot') .'/' . Yii::$app->params['routeDownloads'])) {
+                if (!FileHelper::createDirectory(Yii::getAlias('@webroot') .'/' . Yii::$app->params['routeDownloads'], $mode = 0775, $recursive = true)) {
+                    return [
+                        'status' => false,
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'errors' => ['error' => ['Error Directorio']],
+                    ];
+                }
+            }
             // Verifica si existe carpeta de Downloads en caso de no existir se crea
             $pathUploadFileDownloads = Yii::getAlias('@webroot') . "/" . Yii::$app->params['routeDownloads'];
             if(!file_exists($pathUploadFileDownloads)){
@@ -3406,16 +3690,15 @@ class SiteController extends Controller
         }
     }
 
-    /**
-     * Servicio que permite comprobar la conexión contra los dastos del directorio activo
-     **/
-    public function actionTestConnection(){
+    /** Servicio que permite comprobar la conexión contra los dastos del directorio activo **/
+    public function actionTestConnection()
+    {
         // Se conecta a ldap
         $model = [];
         $model['username'] = 'orfeo';
         $model['password'] = 'orfeo';
 
-        return $configLdap = $this->configLdap($model);
+        return $configLdap = HelperLdap::loginLdap($model['username'], $model['password']);
 
         //Valida el usuario en el directorio activo
         if ($configLdap['status'] == true) {
@@ -3424,17 +3707,20 @@ class SiteController extends Controller
            Yii::$app->response->statusCode = 200;
            $response = [
                 'message' => Yii::t('app', 'errorValidacion'),
-                'data' => ['error' => [Yii::t('app', 'Incorrect username or password ldap')]],
+                'data' => ['error' => [Yii::t('app', $configLdap['data'])]],
                 'status' => Yii::$app->params['statusErrorValidacion'],
            ];
            return HelperEncryptAes::encrypt($response);
         }
     }
 
-    public function actionGeneraActa(){
+    /** Metodo que genera el acta de anulaicón en caso de que no exista o no se halla generado correctamente */
+    public function actionGeneraActa()
+    {
 
         $currentPage = 1; //Inicio de pagina del acta
         $numeroActa = 18; // codigo del acta generada
+        $createPdf[] = array(); 
 
         $modelRadicadoAnulado = RadiRadicadoAnulado::findAll(['codigoActaRadiRadicadoAnulado' => $numeroActa]);
 
@@ -3459,11 +3745,11 @@ class SiteController extends Controller
         # Creación del pdf
         if(isset($idRadiAnulados) && is_array($idRadiAnulados)){
 
-            $pdfStructure = AnulacionController::createPdf($idRadiAnulados, $numeroActa, $observacionesRadicado, $currentPage, 1, $fechaConsulta);
+            // $pdfStructure = AnulacionController::createPdf($idRadiAnulados, $numeroActa, $observacionesRadicado, $currentPage, 1, $fechaConsulta);
 
             # Concatena la estructura de todos los radicados que se veran en un acta
-            $createPdf[] = $pdfStructure['html'];       
-            $style = $pdfStructure['style'];
+            // $createPdf[] = $pdfStructure['html'];       
+            // $style = $pdfStructure['style'];
         }  
 
 
@@ -3479,12 +3765,13 @@ class SiteController extends Controller
         ];
 
         # Se construye el pdf con mpdf
-        $generatePdf = PdfController::generatePdf($createPdf, 'actas', $fileName, $style, 'P', $margin, TRUE);
-        return $generatePdf;
+        // $generatePdf = PdfController::generatePdf($createPdf, 'actas', $fileName, $style, 'P', $margin, TRUE);
+        // return $generatePdf;
 
     }
 
-    public function actionSignDocumentOptions() {
+    public function actionSignDocumentOptions()
+    {
         $jsonSend = Yii::$app->request->post('jsonSend');
         //*** Inicio desencriptación POST ***//
         $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
@@ -3515,7 +3802,7 @@ class SiteController extends Controller
         $nameFile = explode('.', $nameFileExtension);
 
         $documentoFinal = "";
-        if($modelDocumentos->estadoRadiDocumentoPrincipal == Yii::$app->params['statusDocsPrincipales']['CombinadoSinFirmas']) {
+        if($modelDocumentos->estadoRadiDocumentoPrincipal == CgEstados::getCodigoEstado('statusDocsPrincipales', 'CombinadoSinFirmas')) {
             //exec("\"C:\\Program Files\\LibreOffice\\program\\soffice.com\" --headless --convert-to pdf:writer_pdf_Export $documentoFirmar --outdir $rutaDocumentoFirmarTemp");
             exec("unoconvert --convert-to pdf {$documentoFirmar} ". $rutaDocumentoFirmarTemp . $nameFile[0] .'.pdf');
             $documentoFinal = $rutaDocumentoFirmarTemp . $nameFile[0] . '.pdf';
@@ -3564,7 +3851,7 @@ class SiteController extends Controller
 
         $dataFile = base64_encode(file_get_contents($documentoFinal));
 
-        $modelFirmasCertificadas = InitCgEntidadesFirma::findAll(['estadoInitCgEntidadFirma' => Yii::$app->params['statusTodoText']['Activo']]);
+        $modelFirmasCertificadas = InitCgEntidadesFirma::findAll(['estadoInitCgEntidadFirma' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
         foreach($modelFirmasCertificadas as $opcionFirma) {
             $opcionesFirmaDisponibles[] = $opcionFirma['nombreInitCgEntidadFirma'];
             // Consulta la información de configuración de cada entidad de firma
@@ -3600,7 +3887,8 @@ class SiteController extends Controller
         return $return;
     }
 
-    public function actionProcessSign(){
+    public function actionProcessSign()
+    {
         $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
 
             if (!empty($jsonSend)) {
@@ -3741,7 +4029,7 @@ class SiteController extends Controller
         $dataCordenadasFirma = [];
         
         $modelCordenadasFirma = InitCgCordenadasFirma::find()
-            ->where(['estadoInitCgCordenadaFirma' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoInitCgCordenadaFirma' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->orderBy(['nombreInitCgCordenadaFirma' => SORT_ASC])
             ->all();            
 
@@ -3760,5 +4048,332 @@ class SiteController extends Controller
         ];
         return $response;
     }
+
+    /** 
+     * Migración información de parametrización inicial, usuarios, dependencias, series, subseries, trds, tipos de radicados 
+     **/
+    public function actionProcesoData()
+    {
+
+        // $procesamientoDatosParametrizacion = HelperTransformacionData::procesamientoDatosParametrizacion();
+        // $procesamientoDatosRoles = HelperTransformacionData::procesamientoDatosRoles();
+        // $procesamientoDatosClientesBodega = HelperTransformacionData::procesamientoDatosClientesBodega();
+        // $procesamientoDatosClientesOempresas = HelperTransformacionData::procesamientoDatosClientesOempresas();
+        // $procesamientoDatosClientesCiudadanos = HelperTransformacionData::procesamientoDatosClientesCiudadanos();
+        // $procesamientoDatosDependencias = HelperTransformacionData::procesamientoDatosDependencias();
+        $procesamientoDatosUsuarios = HelperTransformacionData::procesamientoDatosUsuarios();
+        // $procesamientoDatosMedios = HelperTransformacionData::procesamientoDatosParametrizacionMedios();
+        return $procesamientoDatosUsuarios;       
+    }
+
+    /**
+     * Retorna la información de configuración de contraseña
+     */
+    public function actionPasswordConfig()
+    {
+        try {
+            $configNames = [
+                "ConfigPasswordMinLength",
+                "ConfigPasswordMaxLength",
+                "ConfigPasswordAlphanumeric",
+                "ConfigPasswordSpecialCharacters",
+                "ConfigPasswordCapitalLetters"
+            ];
     
+            $modelconfig = ngConfigs::find()
+                ->where(['IN', 'name', $configNames])
+                ->all();
+            
+            // Si no se encuentran configuraciones, devolver una respuesta adecuada
+            if (!$modelconfig) {
+                $error = Yii::$app->params['errorCodes']['EMPTY_QUERY'];
+                Yii::$app->response->statusCode = $error['code'];
+                return [
+                    'message' =>'No se encontraron configuraciones de contraseña.',
+                    'data' => [],
+                    'status' => $error['error_code']
+                ];
+            }
+    
+            $dataNgConfig = [];
+            foreach ($modelconfig as $config) {
+                $dataNgConfig[] = $config->toArray();
+            }
+    
+            Yii::$app->response->statusCode = 200;
+            return [
+                'message' => 'Ok',
+                'data' => $dataNgConfig,
+                'status' => 200
+            ];
+        } catch (\Exception $e) {
+            Yii::error("Error en actionPasswordConfig: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
+            ];
+        }
+    }
+     
+    /** 
+     * Migración información de parametrización radicados e información relacionada 
+     **/
+    public function actionProcesoDataInfo()
+    {
+
+        // $procesamientoDatosRadicados = HelperTransformacionData::procesamientoDatosRadicados();
+        // $procesamientoDatosAnexosyDocsPrincipales = HelperTransformacionData::procesamientoDatosAnexosyDocsprincipales();
+        // $procesamientoDatosAnexosRadicado = HelperTransformacionData::procesamientoDatosAnexosRadicado(); 
+        $procesamientoDatosLogAuditoria = HelperTransformacionData::procesamientoDatosLogAuditoria();   /* falta ejeuctar mas registros*/     
+        return $procesamientoDatosLogAuditoria;
+    }
+
+    /** 
+     * Migración información de parametrización radicados e información relacionada 
+     **/
+    public function actionProcesoDataInfoAdicional()
+    {
+        // $procesamientoDatosAnulados = HelperTransformacionData::procesamientoDatosAnulados();
+        // $procesamientoDatosAgendados = HelperTransformacionData::procesamientoDatosAgendados();
+        $procesamientoDatosAuditoria = HelperTransformacionData::procesamientoDatosAuditoria();
+        // $procesamientoDatosRegenvio = HelperTransformacionData::procesamientoDatosRegenvio();
+        // $procesamientoDatosInformados = HelperTransformacionData::procesamientoDatosInformados();
+
+        // $procesamientoDatosAnexosyDocsPrincipales = HelperTransformacionData::procesamientoDatosAnexosyDocsprincipales();
+        // $procesamientoDatosExpedientes = HelperTransformacionData::procesamientoDatosExpedientes();      
+        // $procesamientoDatosPrestamos = HelperTransformacionData::procesamientoDatosPrestamos(); 
+        return $procesamientoDatosAuditoria;
+    }
+
+    /** 
+     * cambio de estado de expedientes para su eliminacion 
+     **/
+    public function actionEliminacionAgn()
+    {
+        //formato de fecha y hora actual
+        $fechaActual = new DateTime();
+        $formato = 'Y-m-d H:i:s';
+        $fechaActual = $fechaActual->format($formato);
+
+        //extraccion de informacion
+        $subSeriesCierre = GdTrdSubseries::find()->where(['eDisposicionFinalGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
+        foreach($subSeriesCierre as $subserie) {
+            $expedientes = GdExpedientes::find()->where(['idGdTrdSubserie' => $subserie->idGdTrdSubserie, 'estadoGdExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')])->all();
+            if(count($expedientes) > 0) {
+                foreach($expedientes as $expediente) {
+                    if ($fechaActual > $expediente->tiempoCentralGdExpedientes) {
+                        $expediente->estadoGdExpediente = Yii::$app->params['statusExpedienteText']['Eliminado'];
+                        $expediente->save();
+                    } else {
+                        //intervalo 1
+                        $fecha_obj = new DateTime($expediente->tiempoCentralGdExpedientes);
+                        $fecha_obj->modify('-3 days');
+                        $fecha_Notificacion = $fecha_obj->format('Y-m-d H:i:s');
+                        //intervalo 2
+                        $fecha_obj2 = new DateTime($expediente->tiempoCentralGdExpedientes);
+                        $fecha_obj2->modify('-2 days');
+                        $fecha_Notificacion2 = $fecha_obj2->format('Y-m-d H:i:s');
+
+                        if ($fechaActual > $fecha_Notificacion && $fechaActual < $fecha_Notificacion2) {
+                            //enviar notificacion al administrador del sistema
+                            $mail = $expediente->user->email;
+                            $mailSubject = Yii::t('app', 'sendMailNotificationCierreSubject');
+                            $textHead = Yii::t('app', 'sendMailNotificationCierreHead');
+                            $textBody = Yii::t('app', 'sendMailNotificationCierreBody', [
+                                'numeroGdExpediente' => $expediente->numeroGdExpediente,
+                                'nombreGdExpediente' => $expediente->nombreGdExpediente,
+                                'nombreGdTrdDependencia' => $expediente->gdTrdDependencia->nombreGdTrdDependencia,
+                            ]);
+                            $bodyMail = 'radicacion-html';
+                            $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($expediente->idGdExpediente));
+                            $buttonLink = Yii::$app->params['ipServer'] . 'archiveManagement/disposition-finale/' . $dataBase64Params;
+                            $nameButton = Yii::t('app', 'sendCitizenButtonLink');
+
+                            HelperCorreoAsync::sendEmail($mail, $textHead, $textBody, $bodyMail, [], $buttonLink, $mailSubject, $nameButton);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** 
+     * cambio de estados de expedientes por porcentaje de seleccion 
+     **/
+    public function actionSeleccionAgn()
+    {
+
+        $subSeriesSeleccion = GdTrdSubseries::find()->where(['sDisposicionFinalGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
+        foreach($subSeriesSeleccion as $subserie) {
+            $expedientes = GdExpedientes::find()->where(['idGdTrdSubserie' => $subserie->idGdTrdSubserie , 'estadoGdExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')])
+                                                ->orderBy(['creacionGdExpediente' => SORT_ASC])
+                                                ->all();
+            $numeroExpedientes = count($expedientes) * $subserie->porcentajeGdTrdSubserie;
+            $i = 1;
+            foreach($expedientes as $expediente) {
+                if ($i > $numeroExpedientes) {
+                    $expediente->estadoGdExpediente = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+                    $expediente->save();
+                } else {
+                    if ($expediente->estadoGdExpediente == CgEstados::getCodigoEstado('statusTodoText', 'inactivo')) {
+                        $expediente->estadoGdExpediente = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                        $expediente->save();
+                    }
+                }
+                $i++;
+            }
+        }
+    }
+
+    /** 
+     * Indica enviar notificación al usuario administrador que hay usuarios pendientes por validar
+     **/
+    public function actionSendListUsersPendingToValidated() 
+    {
+        $admins = User::find()->where(['idUserTipo' => Yii::$app->params['tipoUsuario']['Administrador del Sistema']])->all();
+        $emails = [];
+        foreach ($admins as $key => $admin) {
+            $emails[] = $admin->email;
+        }
+
+        $users = User::find()->where(['status' => CgEstados::getCodigoEstado('statusTodoText', 'PendienteValidar')])->all();
+        $usersTable['users'] = [];
+        foreach ($users as $key => $user) {
+            $usersTable['users'][$user->id] = [
+                'username' => $user->userDetalles->nombreUserDetalles .' '. $user->userDetalles->apellidoUserDetalles,
+                'id' => $user->userDetalles->documento,
+                'email' => $user->email,
+                'Dependence' => $user->gdTrdDependencia->nombreGdTrdDependencia,
+                'cargo' => $user->userDetalles->cargoUserDetalles
+            ];
+        }
+
+        $headMailText  = Yii::t('app', 'headMailUsersPendingToValidated');
+        $textBody = Yii::t('app', 'textMailUsersPendingToValidated');
+        $bodyMail = 'radicacion-html';
+        $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['indexUsers'];
+        $title = [
+            'username' => Yii::t('app', 'titleUserName'),
+            'id' => Yii::t('app', 'titleIdentificationDocument'),
+            'email' => Yii::t('app', 'titleEmail'),
+            'Dependence' => Yii::t('app', 'titleDependence'),
+            'cargo' => Yii::t('app', 'titleOccupation')
+        ];
+
+        $params = [
+            'table' => true,
+            'tableData' => $usersTable['users'],
+            'adminSend' => false,
+            'titleTable' => $title,
+        ];
+
+        $envioCorreo = HelperCorreo::sendEmail($emails, $headMailText, $textBody, $bodyMail, [], $link, 'headMailUsersPendingToValidated', 'nameButtonUsersPendingToValidated');
+
+        return $envioCorreo;
+    }
+
+    /**
+     * Valida el token compartido exigido a las rutinas de cron/mantenimiento
+     * expuestas por HTTP (query param ?cronJobToken=...).
+     */
+    private function validateCronJobToken()
+    {
+        $token = Yii::$app->request->get('cronJobToken');
+        $expected = Yii::$app->params['cronJobToken'] ?? null;
+
+        return !empty($expected) && !empty($token) && hash_equals($expected, $token);
+    }
+
+    public function actionCallAutoCloseByTacitDesist()
+    {
+        if (!$this->validateCronJobToken()) {
+            Yii::$app->response->statusCode = 200;
+            return HelperEncryptAes::encrypt([
+                'message' => Yii::$app->params['statusErrorAuthorizationText'],
+                'data' => Yii::$app->params['statusErrorAuthorizationText'],
+                'status' => Yii::$app->params['statusErrorAuthorization'],
+            ], true);
+        }
+
+        return TacitDesistController::actionAutoCloseByTacitDesist();
+    }
+
+    /** Eliminación de radicados informados de forma semanal */
+    public function actionEliminarInformados()
+    {
+        if (!$this->validateCronJobToken()) {
+            Yii::$app->response->statusCode = 200;
+            return HelperEncryptAes::encrypt([
+                'message' => Yii::$app->params['statusErrorAuthorizationText'],
+                'data' => Yii::$app->params['statusErrorAuthorizationText'],
+                'status' => Yii::$app->params['statusErrorAuthorization'],
+            ], true);
+        }
+
+        $diasAntiguedad = max(1, (int) Yii::$app->request->get('diasAntiguedad', 90));
+        $limite = max(1, min(500, (int) Yii::$app->request->get('limite', 200)));
+        $fechaCorte = date('Y-m-d H:i:s', strtotime("-{$diasAntiguedad} days"));
+        $estadoActivo = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+        $estadoInactivo = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+        $estadosRadicadoFinal = [
+            CgEstados::getCodigoEstado('statusTodoText', 'finalizado'),
+            CgEstados::getCodigoEstado('statusTodoText', 'Archivado'),
+            CgEstados::getCodigoEstado('statusTodoText', 'DesistirRadicado'),
+            $estadoInactivo,
+        ];
+        $estadosRadicadoFinal = array_filter($estadosRadicadoFinal, static function ($estado) {
+            return $estado !== null;
+        });
+
+        $modelInformados = RadiInformados::find()
+            ->alias('RI')
+            ->innerJoin(['R' => RadiRadicados::tableName()], 'R.idRadiRadicado = RI.idRadiRadicado')
+            ->where(['RI.estadoRadiInformado' => $estadoActivo])
+            ->andWhere(['R.estadoRadiRadicado' => $estadosRadicadoFinal])
+            ->andWhere(['<=', 'RI.creacionRadiInformado', $fechaCorte])
+            ->limit($limite)
+            ->all();
+
+        $procesadosPorUsuario = [];
+        foreach ($modelInformados as $modelInformado) {
+            $modelInformado->estadoRadiInformado = $estadoInactivo;
+            if ($modelInformado->save(false, ['estadoRadiInformado'])) {
+                $procesadosPorUsuario[$modelInformado->idUser] = ($procesadosPorUsuario[$modelInformado->idUser] ?? 0) + 1;
+            }
+        }
+
+        foreach ($procesadosPorUsuario as $idUser => $totalInformados) {
+            $usuario = User::findOne(['id' => $idUser]);
+            $modelUserDetalle = UserDetalles::findOne(['idUser' => $idUser]);
+            $nombreUsuario = $modelUserDetalle
+                ? $modelUserDetalle->nombreUserDetalles . ' ' . $modelUserDetalle->apellidoUserDetalles
+                : (string) $idUser;
+
+            HelperLog::logAdd(
+                false,
+                $idUser,
+                $usuario ? $usuario->username : (string) $idUser,
+                Yii::$app->controller->route,
+                'Se inactivaron de forma automática ' . $totalInformados . ' radicados informados del usuario ' . $nombreUsuario . ' con corte ' . $fechaCorte,
+                [],
+                ['totalInformados' => $totalInformados, 'fechaCorte' => $fechaCorte, 'limite' => $limite],
+                array()
+            );
+        }
+
+        Yii::$app->response->statusCode = 200;
+        return HelperEncryptAes::encrypt([
+            'message' => 'Proceso de inactivación de informados finalizado',
+            'data' => [
+                'totalInformados' => array_sum($procesadosPorUsuario),
+                'usuarios' => $procesadosPorUsuario,
+                'fechaCorte' => $fechaCorte,
+                'limite' => $limite,
+            ],
+            'status' => 200,
+        ], true);
+
+    }
 }

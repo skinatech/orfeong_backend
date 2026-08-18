@@ -39,6 +39,7 @@ use yii\filters\auth\QueryParamAuth;
 
 use yii\data\ActiveDataProvider;
 use api\models\CgPlantillas;
+use api\models\CgEstados;
 
 /**
  * CgGestionPlantillasController implements the CRUD actions for CgPlantillas model.
@@ -58,7 +59,7 @@ class CgGestionPlantillasController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -66,15 +67,15 @@ class CgGestionPlantillasController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
 
                     'index'  => ['GET'],
@@ -231,7 +232,7 @@ class CgGestionPlantillasController extends Controller
                     'extencionCgPlantilla' =>  $plantilla->extencionCgPlantilla,
                     'createdate' => $plantilla->creacionCgPlantilla,
                     'status' => $plantilla->estadoCgPlantilla,
-                    'statusText' =>  Yii::t('app', 'statusTodoNumber')[$plantilla->estadoCgPlantilla], 
+                    'statusText' =>  CgEstados::getTextoEstado('statusTodoText',$plantilla->estadoCgPlantilla), 
                     'rowSelect' => false,
                     'idInitialList' => 0
                 ];
@@ -311,10 +312,10 @@ class CgGestionPlantillasController extends Controller
                     //Validar si existen radicados creados con el tipo
                     $statusOld = $model->estadoCgPlantilla;
 
-                    if ($model->estadoCgPlantilla == yii::$app->params['statusTodoText']['Activo']) {
-                        $model->estadoCgPlantilla = yii::$app->params['statusTodoText']['Inactivo'];
+                    if ($model->estadoCgPlantilla == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                        $model->estadoCgPlantilla = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                     } else {
-                        $model->estadoCgPlantilla = yii::$app->params['statusTodoText']['Activo'];
+                        $model->estadoCgPlantilla = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                     }
 
                     if ($model->save()) {
@@ -325,7 +326,7 @@ class CgGestionPlantillasController extends Controller
                             Yii::$app->user->identity->id, //Id user
                             Yii::$app->user->identity->username, //username
                             Yii::$app->controller->route, //Modulo
-                            Yii::$app->params['eventosLogText']['ChangeStatus2'] . " de la plantilla " . $model->nombreCgPlantilla . ', ahora está ' . Yii::$app->params['statusTodoNumber'][$model->estadoCgPlantilla], //texto para almacenar en el evento
+                            Yii::$app->params['eventosLogText']['ChangeStatus2'] . " de la plantilla " . $model->nombreCgPlantilla . ', ahora está ' . CgEstados::getTextoEstado('statusTodoText', $model->estadoCgPlantilla), //texto para almacenar en el evento
                             [], //DataOld
                             [], //Data
                             array() //No validar estos campos
@@ -334,8 +335,8 @@ class CgGestionPlantillasController extends Controller
 
                         $dataResponse[] = array(
                             'id' => $model->idCgPlantilla, 'idInitialList' => $dataExplode[1] * 1,
-                            'status' => $model->estadoCgPlantilla, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgPlantilla],
-                            'statusOld' => $statusOld, 'statusTextOld' => Yii::t('app', 'statusTodoNumber')[$statusOld]
+                            'status' => $model->estadoCgPlantilla, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgPlantilla),
+                            'statusOld' => $statusOld, 'statusTextOld' => CgEstados::getTextoEstado('statusTodoText', $statusOld)
                         );
 
                     } else {
@@ -407,7 +408,7 @@ class CgGestionPlantillasController extends Controller
                     'id' => $dataExplode[0], 
                     'idInitialList' => $dataExplode[1] * 1,
                     'status' => $model['estadoCgPlantilla'], 
-                    'statusText' => Yii::t('app', 'statusTodoNumber')[$model['estadoCgPlantilla']]
+                    'statusText' => CgEstados::getTextoEstado('statusTodoText', $model['estadoCgPlantilla'])
                 );
             } else {
                 throw new NotFoundHttpException(Yii::t('app', 'notFoundHttpException'));
@@ -599,7 +600,7 @@ class CgGestionPlantillasController extends Controller
                     $model->rutaCgPlantilla = $rutaCgPlantilla;
                     $model->extencionCgPlantilla = $fileUpload->extension ?? null;
                     $model->creacionCgPlantilla = date("Y-m-d H:i:s");   
-                    $model->estadoCgPlantilla = Yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoCgPlantilla = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                             
                     /** Procesar el errores de la fila */
                     if (!$model->save()) {
@@ -617,7 +618,7 @@ class CgGestionPlantillasController extends Controller
                     /*** Fin Consultar si es un registro nuevo ***/
         
                     //  Inicio Log de auditoria 
-                    $model->estadoCgPlantilla = Yii::$app->params['statusTodoNumber'][$model->estadoCgPlantilla]; //Solo para log
+                    $model->estadoCgPlantilla = CgEstados::getTextoEstado('statusTodoText',$model->estadoCgPlantilla); //Solo para log
 
                     /***    Log de Auditoria  ***/
                     HelperLog::logAdd(
@@ -748,7 +749,6 @@ class CgGestionPlantillasController extends Controller
 
                         $rutaOk = true; // ruta base de la carpeta existente
                         $pathUploadFile = Yii::getAlias('@webroot')."/".Yii::$app->params['CarpGestionPlantillas'];
-                      
                         // Verificar que la carpeta exista y crearla en caso de no exista
                         if (!file_exists($pathUploadFile)) {
                             if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
@@ -808,7 +808,7 @@ class CgGestionPlantillasController extends Controller
                     $model->extencionCgPlantilla = $fileUpload->extension ?? $modelOld['extencionCgPlantilla'];
                     $model->rutaCgPlantilla = $rutaCgPlantilla;
                     $model->creacionCgPlantilla = $modelOld['creacionCgPlantilla'] ?? date("Y-m-d H:i:s");   
-                    $model->estadoCgPlantilla = $request['estadoCgPlantilla'] ?? Yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoCgPlantilla = $request['estadoCgPlantilla'] ?? CgEstados::getCodigoEstado('statusTodoText', 'activo');
                             
                     /** Procesar el errores de la fila */
                     if (!$model->save()) {
@@ -825,8 +825,8 @@ class CgGestionPlantillasController extends Controller
                     /*** Fin Consultar si es un registro nuevo ***/
         
                     /***    Log de Auditoria  ***/ 
-                    $modelOld['estadoCgPlantilla'] = Yii::$app->params['statusTodoNumber'][$modelOld['estadoCgPlantilla']]; //Solo para log
-                    $model->estadoCgPlantilla = Yii::$app->params['statusTodoNumber'][$model->estadoCgPlantilla]; //Solo para log
+                    $modelOld['estadoCgPlantilla'] = CgEstados::getTextoEstado('statusTodoText', $modelOld['estadoCgPlantilla']); //Solo para log
+                    $model->estadoCgPlantilla = CgEstados::getTextoEstado('statusTodoText', $model->estadoCgPlantilla); //Solo para log
 
                     HelperLog::logAdd(
                         false,
@@ -919,7 +919,7 @@ class CgGestionPlantillasController extends Controller
                             if(file_exists($modelCgPlantillas->rutaCgPlantilla)){
 
                                 // solo si el estado de la plantilla es activo
-                                if ($modelCgPlantillas->estadoCgPlantilla == yii::$app->params['statusTodoText']['Activo']) {
+                                if ($modelCgPlantillas->estadoCgPlantilla == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
                    
                                      // Anexando el archivo por fuera de la cadena encriptada para que no sea tan pesada la respuesta del servicio
                                      $plantillas[] = array(
@@ -1082,5 +1082,28 @@ class CgGestionPlantillasController extends Controller
         }
 
         throw new NotFoundHttpException('The requested page does not exist.');
+    }
+
+    /**
+     * Obtener las plantillas activas para selectores
+     */
+    public function actionGetPlantillas()
+    {
+        $modelPlantillas = CgPlantillas::find()->where(['estadoCgPlantilla' =>CgEstados::getCodigoEstado('statusTodoText', 'activo')])->asArray()->all();
+        $dataPlantillas = [];
+        foreach ($modelPlantillas as $row) {
+            $dataPlantillas[] = array(
+                "id" => (int) $row['idCgPlantilla'],
+                "val" => $row['nombreCgPlantilla'],
+            );
+        }
+
+        Yii::$app->response->statusCode = 200;
+        $response = [
+            'message' => 'Ok',
+            'dataPlantillas' => $dataPlantillas,
+            'status' => 200,
+        ];
+        return $response;
     }
 }

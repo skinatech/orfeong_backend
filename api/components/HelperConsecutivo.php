@@ -31,7 +31,9 @@ class HelperConsecutivo
      */
     public static function extraerConsecutivo($numeroRadicado) {
         $numeroRadicadoExplode = explode('-', $numeroRadicado);
-        return $numeroRadicadoExplode[2];
+        if(count($numeroRadicadoExplode) > 2){
+            return $numeroRadicadoExplode[2];
+        }        
     }
 
     public static function numeroRadicadoXTipoRadicado($numeroRadicado, $tipoRadicado, $isRadicado) {

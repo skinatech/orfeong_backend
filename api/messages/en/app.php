@@ -1,4 +1,5 @@
 <?php
+use api\models\CgEstados;
 
 /**
  * Message translations.
@@ -54,6 +55,12 @@ return [
     'textBodyTresPagoRegistrado' => '',
     'userUpdateOk' => '',
     'vigente' => 'valid',
+    'mensajeWorkflow' => 'The change cannot be made because this workflow is already associated to one or more filings.',
+    'mensajeWorkflowNode' => 'It is not possible to delete a decision node.',
+    'WorkflowNode' => 'It is not possible to delete this node.',
+    'statusWorkflow' => 'The workflow is incomplete.',
+    'mensajeWorkflowDesicion' => 'It is not possible to delete this node, since it belongs to the result of a decision node.',
+    'RadiWorkflow' => 'The selected filing doesn`t have a workflow assigned to it.',
 
     //Agregadas:
     'Ir al sistema' => 'Go to system',
@@ -68,6 +75,7 @@ return [
     'errorSesionYaIniciada' => 'The user has already logged in, log out if you want to access another account',
     'sesionIniciada' => 'Session started',
     'errorDesencriptacion' => 'Error trying to decrypt',
+    'errorUpdateUser' => 'You must assign a valid user type and profile',
     'errorTokenInvalido' => 'Invalid token',
     'errorTokenIncorrecto' => 'The token is incorrect, request the password reset again.',
     'successTokenValido' => 'Valid token',
@@ -79,7 +87,7 @@ return [
     'errorTimeExecute' => 'Transaction timed out',
     'AllRowsInputFilterLimit' => 'All',
     'labelInputFilterLimit' => 'Limit of records to consult',
-    'messageInputFilterLimit' => '{cantRecords} were found, for better performance a maximum amount of {limitRecords} records is being shown, in the list, if you want to see the total number of records please use the download icons.',    'El campo es obligatorio' => 'The field is mandatory',
+    'messageInputFilterLimit' => '{cantRecords} records found, but for better performance only {limitRecords} records are shown in the list, if you want to see the total records, use the download icons.',    'El campo es obligatorio' => 'The field is mandatory',
     'errorFirmaDigital' => 'The document you are trying to upload is not the same document you downloaded to be digitally signed, please verify.',
     'errorFirmaDigitalValidacion' => 'One of the digital signatures is invalid. All digital signatures have to be valid to process the document',
     'errorNoGeneracionFirmaDigital' => 'Orfeo digital signature was not generated for the document that was downloaded',
@@ -87,7 +95,60 @@ return [
     'errorUpdateAnonimo' => 'You cannot change or update anonymous user information',
     'ClienteExiste' => 'The identity document already exists for another client with the name {nombCliente}',
 
+    //graficas dashboard
+    'Nombregrafica1' => 'Identification of Pending Processes by Type',
+    'Nombregrafica2' => 'Evolution of Active Filings by Type',
+    'Nombregrafica3' => 'Trend of expired filings, classified by Type',
+    'Nombregrafica4' => 'Charts of {nombre}',
+    'Nombregrafica5' => 'Charts of requirements by region',
+    'Nombregrafica6' => 'Performance of completed filings, classified by type',
+    'Nombregrafica7' => 'Analysis of States in the Processing of Radicates',
+    'Nombregrafica8' => 'Percentage Distribution of Active Filings by Type',
+    'Nombregrafica9' => 'Charts of the status of the processing of filings',
+    'Nombregrafica10' => 'Percentage distribution chart of active filings',
+    'Nombregrafica11' => 'Charts of the number of unprocessed filings',
+    'subtituloNameGraficos1' => '"Representation of a performance analysis comparing the performance in the processing of the files associated with the month in process."',
+    'subtituloNameGraficos2' => '"Graphical distribution by percentage of active filings, classified by type, created in the current month."',
+    'subtituloNameGraficos3' => '"Estimated number of filings created without processes carried out, classified by type, in the current month."',
+    'subtituloNameGraficos4' => '"Illustration of the behavior of the filings that are still active, classified by type and created in the last six months."',
+    'subtituloNameGraficos5' => '"Illustration of the behavior of the filings in expired status, classified by type and created in the last six months."',
+    'subtituloNameGraficos6' => '"Graph of the behavior of the filings that have completed their processing, classified by type and created in the last six months."',
+
+    
+    /** Mensaje para no permitir la edición de documentos firmados */
+    'editSignedDocument' => 'You cant edit a filed document that already has a signed template.',
+
+    // Messages for bulk user update
+    'errorUsuarioNoEncontrado' => 'User not found',
+    'errorUsuarioNoEncontradoDocumento' => 'User with document {documento} not found',
+    'errorDependenciaNoEncontrada' => 'Department not found',
+    'errorDependenciaNoEncontradaExcel' => 'Department "{dependencia}" not found in the system',
+    'errorDependenciaSinGrupoOJefe' => 'Department {dependencia} has no active Group user or Manager to reassign records.',
+    'errorDependenciaSinJefe' => 'Department {dependencia} has no manager user assigned. This user\'s records cannot be moved',
+    'errorDependenciaSinJefeValidacion' => 'Department {dependencia} has no manager user assigned',
+    'observacionMovimientoRadicadoBulkUpdate' => '{motivo}. Record moved from {usuarioAnterior} to {usuarioNuevo} (Manager of {dependencia})',
+    'logMovimientoRadicadoBulkUpdate' => 'Record {numeroRadicado} moved from {usuarioAnterior} to {usuarioNuevo}. Reason: {motivo}',
+    'successMovimientoRadicados' => '{cantidad} records were moved from user {usuario} to manager {jefe}',
+    'errorMovimientoRadicados' => 'Error moving records: {error}',
+    'motivoCambioDependencia' => 'Department change - Bulk update',
+    'motivoInactivacionUsuario' => 'User deactivation - Bulk update',
+    'errorGuardarInactivacion' => 'Error saving deactivation record',
+    'errorGuardarUsuario' => 'Error saving user',
+    'errorGuardarDetallesUsuario' => 'Error saving user details',
+    'logActualizacionMasivaUsuario' => 'Bulk update - User: {usuario}, Document: {documento}, Changes: {cambios}',
+    'logActivacionUsuarioBulk' => 'User activation (Bulk update) - User: {usuario}, Document: {documento}, Previous status: {estadoAnterior}, New status: {estadoNuevo}',
+    'logInactivacionUsuarioBulk' => 'User deactivation (Bulk update) - User: {usuario}, Document: {documento}, Previous status: {estadoAnterior}, New status: {estadoNuevo}, Start date: {fechaInicial}, End date: {fechaFinal}, Reason: {motivo}',
+    'successBulkUpdate' => 'Process completed. Users updated: {actualizados}, Errors: {errores}',
+    'errorProcessExcel' => 'Error processing Excel file: {error}',
+    'numeroResolucionExiste' => 'Record {numeroRadiRadicado} already has the same resolution number {numeroResolucion} assigned, entered with start date {fechaInicial} and end date {fechaFinal}, please verify',
+    'numeroResolucionRemitenteExiste' => 'Record number {numeroRadiRadicado} already exists with the same resolution, request type, and requester information entered, please verify',
+    'numeroResolucionRemitenteExisteUsuario' => 'The entered resolution number {numeroResolucion} already has a reimbursement request registered under record number {numeroRadiRadicado}',
+    'numeroResolucionRemitenteNoExiste' => 'Resolution number {numeroResolucion} does not exist among the per diem or travel expense payments reported in the system, please verify',
+    'fechaFinNoValida' => 'The commission end date is earlier than the start date, please verify',
+    
     //Inicio Mensajes comunes en respuesta de petición http
+    'processedRecords' => 'processed records',
+    'success' => 'Process executed correctly',
     'successSave' => 'Record stored successfully.',
     'successUpdate' => 'Record updated successfully.',
     'successUpdateRadi' => 'Filing N° {numRadi} updated successfully.',
@@ -112,6 +173,7 @@ return [
     'searchError' => 'Query error.',
     'insertError' => 'There was an error saving the record.',
     'emptyJsonSend' => 'You must specify the parameters',
+    'emptyJsonSendViaticos' => 'A per diem service cannot be assigned to a client.',
     'fileGenerated' => 'Annulation certificate n°{numActa}, has been generated',
     'closedExpedientPdf' => 'Electronic index generated from the closing of the file',
     'openExpedientPdf' => 'Opening of the electronic index of the file',
@@ -123,7 +185,38 @@ return [
     'successChangeStatusDepeWithoutTrdMulti' => 'Status updated correctly, dependencies {codigoDependencia} do not have TRD active',
     'errorCountColumnSelected' => 'You must select at least one field to process the report',
     'thereAreNoResolutionTypeFilings' => 'There are no resolution-type filings',
+    'AsuntoPdfViaticos' => 'A text is a composition of signs encoded in a writing system that forms a unit of meaning. It is also a composition of printable characters generated by an encryption algorithm that, although meaningless to anyone, can be decoded by its original recipient, A text is a composition of signs encoded in a writing system that forms a unit of meaning. It is also a composition of printable characters generated by an encryption algorithm that, although meaningless to any person, can be deciphered by its original addressee.A text is a composition of signs encoded in a writing system that forms a unit of meaning. It is also a composition of printable characters generated by an encryption algorithm that, although meaningless to anyone, can be decrypted by its original recipient.
+
+    Translated with DeepL.com (free version)',
     //Fin Mensajes comunes en respuesta de petición http
+
+    //Inicio de mensajes de errores de Exceptions de PHP 
+    'yii\base\ErrorException' => 'General PHP error exception.',
+    'yii\base\InvalidArgumentException' => 'Data provided to the method are not valid.',
+    'yii\base\UnknownMethodException' => 'The requested method is not available.',
+    'yii\base\UnknownPropertyException' => 'Exception caused by access to properties of unknown objects.',
+    'yii\base\InvalidConfigException' => 'Invalid system configuration. Contact the administrator.',
+    'yii\base\NotSupportedException' => 'Exception caused by access to unsupported functions.',
+    'yii\base\UnknownClassException' => 'Could not find the specified class.',
+    'yii\base\Exception' => 'Base exception for Yii internal bugs.',
+    'yii\base\InvalidCallException' => 'Method is called incorrectly.',
+    'yii\base\UnknownMethodException' => 'Call a method that does not exist.',
+    'yii\web\NotFoundHttpException' => 'The requested resource was not found.',
+    'yii\web\ForbiddenHttpException' => 'You are not allowed to access this resource.',
+    'yii\web\UnauthorizedHttpException' => 'You need to log in to continue.',
+    'yii\web\BadRequestHttpException' => 'The HTTP request is invalid.',
+    'yii\web\MethodNotAllowedHttpException' => 'HTTP method used is not allowed.',
+    'yii\web\TooManyRequestsHttpException' => 'Too many requests. Please try again later.',
+    'yii\web\ServiceUnavailableHttpException' => 'Service is temporarily unavailable.',
+    'yii\db\Exception' => 'Error in the database. Contact the administrator.',
+    'yii\db\IntegrityException' => 'The operation cannot be completed due to database restrictions.',
+    'yii\caching\CacheException' => 'Cache system error.',
+    'yii\validators\ValidationException' => 'Validation error in the data provided.',
+    'yii\base\InvalidRouteException' => 'Invalid routing address.',
+    'yii\console\Exception' => 'Exception caused by incorrect use of a console command.',
+    'yii\console\UnknownCommandException' => 'Exception caused by incorrect use of a console command.',
+    'yii\web\ServerErrorHttpException' => 'HTTP “Internal server error” exception.',
+    //Fin de mensajes de errores de Exceptions de PHP
 
     //Inicio mensajes para envío de correos
     'arrayMailBoxNames' => [
@@ -157,6 +250,7 @@ return [
     'headMailTextAnulaciones' => 'Annulation of filings',
     'headMailTextRechazo' => 'Refusal of annulation of filing',
     'headMailTextRechazos' => 'Refusal of annulation of filings',
+    'headMailTextCargueAnexos' => 'Attachment uploaded to the filing',
 
     'headMailTextDevuelto' => 'The filing No. {numRadi} was returned to him',
     'headMailTextDevueltoTmp' => 'The temporary consecutive No. {numRadi} was returned to him',
@@ -164,7 +258,7 @@ return [
     'headMailTextDevueltosAll' => 'The filings and temporary consecutives No. {numRadi} were returned to him',
     'headMailTextDevueltosTmp' => 'The temporary consecutives No. {numRadi} were returned to him',
 
-    'headMailTextEntregado' => 'The iling No. {numRadi} was given to him.',
+    'headMailTextEntregado' => 'The filing No. {numRadi} was given to him.',
     'headMailTextEnviado' => 'Sent from filing by {prov}',
     'headMailTextEnviados' => 'Sending of the filings by {prov}',
     
@@ -249,6 +343,15 @@ return [
         8 => 'Delivered',
         9 => 'Returned',
 
+        # Estados de planillas de envio
+        210 => 'In review',
+        212 => 'Pending receipt',
+        213 => 'Approved',
+        214 => 'Deleted',
+        215 => 'Sent',
+        216 => 'Returned by External',
+        217 => 'External spreadsheet',
+
         # Estado de archivo
         12 => 'Archived',
 
@@ -278,6 +381,7 @@ return [
     'statusTodoText' => [
         'Inactivo' => 'Inactive',
         'Activo' => 'Active',
+        'Respuesta Parcial' => 'Respuesta Parcial',
 
         'Listo para Enviar' => 'Ready to send',
         'Pendiente por entregar' => 'Pending delivery',
@@ -363,6 +467,8 @@ return [
         2 => 'Could not connect to database',
     ],
 
+    'errorFechaPlazo' => "The date of the new term must be greater than today's date",
+
     // Params de archivo
     'unidadConservacionGaArchivoNumber' => [
         'Folder (CAR)' => 1,     // Carpetas 
@@ -408,6 +514,14 @@ return [
     'errorTiempoRetencion' => 'Error when calculating the retention times of the file.',
     'noConfigTrd' => 'Your dependency does not contain assigned series and subseries.',
     'errorIndexElectronic' => 'The expedient has been closed, but there is no information to generate the pdf of the electronic index.',
+    'errorSymbolico' => 'Error when creating symbolic links, check document links.',
+
+    // acceso clasificación del expediente 
+    'accessDeniedExpediente' => [
+        0 => 'Try to access a file that is classified as Reserved',
+        1 => 'Try to access a file that is classified as Classified',
+        2 => 'You are trying to update a file that was not created by this user.',
+    ],
 
     // Imap Radicacion Email
     'AuthenticationFailed' => 'Invalid credentials, Incorrect username or password, <br> please try again.',
@@ -501,8 +615,10 @@ return [
     'textBodyRespuestaRadicado1' => ' by ',
     'textBodyRespuestaRadicado2' => ', Attached you will find the file in PDF format.<br><br>Thank you for allowing notifications to be sent electronically. <br><br><b>Please DO NOT reply to this message, it is an automatic submission.</b>',
     'subjectReplyMail' => 'A response was issued to your filing',
+    'subjectProrroga' => 'Extension of PQRS {numRadicado}',
     'submissionOfFiled' => 'Submission of filed',
     'headMailTextReplyMail' => 'Filed response',
+    'headMailTextProrroga' => 'Application extension',
     'textBodyRespuestatemplate' => 'The correspondence form was generated correctly and is attached to the email.',
     'subjectResponseTemplate' => 'Correspondence form was generated',
     'notfoundCorrespondence' => 'The Filing No. {numRadi}, does not have a combination of correspondence',
@@ -608,6 +724,10 @@ return [
     'successSaveNextExpire' => 'Proper user and boss user are correctly notified of the assigned filings.',
     'emptyDataNextExpire' => 'There are no filings near expiration.',
 
+    //Contenido del correo código MFA
+    'subjectMfaCode' => 'Verification code',
+    'textMfaCode' => 'Use this code to finish the login.',
+
     //Notificaciones de finalización
     'subjectMailNotificacionFinalizacion' => 'The filing process is finalized',
     'subjectMailNotificacionFinalizacionArray' => 'The process of a group of filings was completed',
@@ -622,7 +742,7 @@ return [
     
     //Mensaje de notificación al ciudadano en el caso de que el radicado sea PQRSD
     'returnPqrToCitizenHead' => 'Return of the PQRSD no. {numeroRadicado}',
-    'returnPqrToCitizenBody' => 'Mr. User, the file of your PQRSD is returned, because the point it was about was not clear or information is lacking. Please enter the PQRSD website and attach the documents or comment more specifically on the point you present. You have {diasRespuestas} business days to respond or the PQRSD will be terminated',
+    'returnPqrToCitizenBody' => 'Mr. User, the file of your PQRSD is returned, because the point it was dealing with was not clear or information is needed in this regard, additional information is reported: <b>{observacionIngresada}</b>. <br><br>Please enter the PQRSD website and attach the documents or comment more specifically on the point you present. You have {diasRespuestas} business days to respond or the PQRSD will be terminated',
     'returnPqrToCitizenSubject' => 'Return of the PQRS no. {numeroRadicado}',
     'getIn' => 'Get in',
     'sendCitizenSurveySubject' => 'Satisfaction survey',
@@ -635,6 +755,7 @@ return [
     'sendCitizenUserBody' => 'Now you are registered on our platform and you can register your PQRSD (Request, Complaint, Claim, Suggestion, Denunciation) through the public page. We remind you that your username to log into the application is {documentoIdentidad}',
     'sendCitizenButtonLink' => 'Confirm',
     'sendCitizenEnter' => 'Enter',
+    'sendCitizenUserBodyViaticos' => 'The filing of a payment order for travel expenses has been executed, the document shows in detail the information of the filing and its processing.',
 
     //Notificacion Firma
     'sendEventRadicadoFirmado' => 'The file N° {numRadi}, was signed correctly by the user: {user} of the dependency: {depe}.',
@@ -642,6 +763,12 @@ return [
     'sendEventProcesoFirmaFisica' => 'The physical signature process began for the filing N° {numRadi}, by the user: {user} of the dependency: {depe}.',
     // Firma de radicados
     'sendEventRadicadoFirmadoFisicamente' => 'The file N ° {numRadi} was signed, correctly by the user: {user} of the dependency: {depe}.',
+
+    // mensaje de notificacion de expediente proximo a cerrar
+    'sendMailNotificationCierreSubject' => 'File close to closing',
+    'sendMailNotificationCierreHead' => 'The file specified below is about to be closed, do you wish to postpone deletion?',
+    'sendMailNotificationCierreBody' => 'A numbered file is currently active: {numeroGdExpediente} <br> Named as: {nombreGdExpediente} associated to dependence: {nombreGdTrdDependencia}',
+    'sendMailNotificationCierreButtonLink' => 'Postponement Removal of the file',
 
     //Titulos de la tabla del correo para tiempo respuesta
     'titleRadicado' => 'File',
@@ -809,6 +936,8 @@ return [
     'depeActive' => 'The dependency {dependencia},is already active. In a different record',
     'confimacionEnvio' => 'The filing information has been successfully sent to the client',
     'confimacionEnvioCorreo' => 'It has been sent successfully',
+    'confimacionEnvioParcial' => 'The filing information has been sent, but delivery to some email addresses failed',
+    'confimacionEnvioCorreoError' => 'The email delivery failed',
     'activeFiles' => 'The dependency cannot be changed because the user has files assigned.',
 
     'inactivaDependencias' => 'Dependency is inactive',
@@ -828,6 +957,7 @@ return [
     'selectedDependenciesNotTRD' => 'Selected dependencies do not have TRD',
     'fileDonotDownloaded' => 'The file cannot be downloaded',
     'fileExists' => 'There is already a form generated with the same name',
+    'fileExistselimacion' => 'There is already a file associated with the deletion of the record',
     'fileExistsFirm' => 'The added signature is already registered with another user',
     'fileDonesNotCorrectFormat' => 'The file type does not have the correct format',
     'notPermissionsDirectory' => 'You do not have permissions to enter the directory',
@@ -870,7 +1000,7 @@ return [
     'maxLimitEmail' => 'Row {fila} column error (<b>{nomColumna}</b>), must have a maximum of 80 characters',
     'maxLimitDocument' => 'Row {fila} column errors (<b>{nomColumna}</b>, must have a maximum of 20 characters.',
     'outListInput' => 'Row {fila} column errors (<b>{nomColumna}</b>, must enter an element that is inside the list.',
-    'uploadDocument' => '{count} records were loaded correctly {msn}',
+    'uploadDocument' => '{count} records were loaded correctly',
     'tooLong' => '{attribute} must contain a maximum of {max} characters',
 
     'dataListErrInvalida'    => 'Row {fila} column error (<b>{nomColumna}</b>), the value entered: {valorCell}, is invalid',
@@ -1141,7 +1271,10 @@ return [
         'Fecha' => 'Date',
         'Clave' => 'Key',
         'Version' => 'version',
-        'NExpediente' => 'EXPEDIENT'
+        'NExpediente' => 'EXPEDIENT',
+        'Entidad' => 'PRODUCTION ENTITY:',
+        'Unidad' => 'ADMINISTRATIVE UNIT:',
+        'Objeto' => 'OBJECT:'
     ],
 
     'footerFormatoUnicoInv' => 'Date:'.date("Y/m/d"),
@@ -1150,7 +1283,7 @@ return [
         'electronico' => 'Electronic'
     ],
     'transferenciaSegunTrd' => [
-        'observaciones' => 'Format made automatically by the document management system.',
+        'observaciones' => 'Format made automatically by the document management system OrfeoNG.',
     ],
 
     'numeroGdExpediente'  => '   File code    ',
@@ -1332,6 +1465,11 @@ return [
     'successExpiredCitizenResponse' => 'The PQRSD filings without response from the citizen with expired term, have been completed',
     'empetyExpiredCitizenResponse' => 'There are no PQRSD filed without a response from the city with an expired term',
 
+    /* Correo de cierre automático por desistimiento tácito */
+    'tacitDesistHead' => 'Filing No. {numeroRadicado} was closed due to tacit withdrawal.',
+    'tacitDesistBody' => 'Dear user, your PQRSD was automatically closed due to tacit withdrawal, because you did not respond within the {diasRespuestas} business days following the return.',
+    'tacitDesistSubject' => 'Automatic closing of PQRSD due to tacit withdrawal',
+
     /* Mensaje para Documentos publicos de ORFEO  */
     'messageNotPostDocument' => 'The Remove Public Document process was successful, now you cannot view the document on the PQRSD website.',
     'messagePostDocument' => 'The process of Publishing Document was carried out correctly, now you can consult it from the PQRSD website, in the Public Documents section.',
@@ -1407,6 +1545,19 @@ return [
 
     'theTypeOfFilingResolutionsMustBeCreated' => 'The type of filing resolutions must be created',
     'theResolutionInformationIsNotConfiguredPleaseContactTheAdministrator' => 'The resolution information is not configured, please contact the administrator',
+
+    /** Mensaje para carga de anexos al responsables */
+    'messagesUploadFile' => 'A new file has been uploaded to the file No {numRadicado}, this can be consulted by entering the corresponding file.',
+    'headUploadFile' => 'Upload new file', 
+
+    'headMailUsersPendingToValidated' => 'It was identified that there are users in the system to validate',
+    'textMailUsersPendingToValidated' => 'It was identified that in the OrfeoNG system to date there are users who were created in SIAF WEB from the Human Talent part, who in Orfeo have NOT been classified and activated. <br /><br />Please activate the users since if the process is not carried out, these users will not be able to use the system, that is, they will not be able to process filings.',
+    'nameButtonUsersPendingToValidated' => 'Go user management',
+    'titleUserName' => 'Username',
+    'titleIdentificationDocument' => 'Identification document',
+    'titleEmail' => 'Email',
+    'titleDependence' => 'Dependence',
+    'titleOccupation' => 'Cargo',
 
     /*** Config para los formularios dinamicos ***/
     /*********************************************/
@@ -1600,8 +1751,8 @@ return [
                                 'title' => 'Authentication by LDAP',
                             ],
                             'options' => [
-                                0 => ['label' => 'Yes', 'value' => Yii::$app->params['statusTodoText']['Activo'] ],
-                                1 => ['label' => 'No', 'value' =>  Yii::$app->params['statusTodoText']['Inactivo'] ],
+                                0 => ['label' => 'Yes', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ],
+                                1 => ['label' => 'No', 'value' =>  CgEstados::getCodigoEstado('statusTodoText', 'inactivo') ],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -1624,8 +1775,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo'] ],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo'] ],
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo') ],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -1874,7 +2025,7 @@ return [
                     3 =>  [
                         'key' => 'idRadiPersona',
                         'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'defaultValue' => "",
                         'templateOptions' => [
                             'type' => 'text',
@@ -1892,10 +2043,31 @@ return [
                             ],
                         ],
                     ],
-                    4 =>  [
+                    4 => [
+                        'key' => 'numeroDocumentoCliente',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Identity Document',
+                            'placeholder' => 'Identity Document Number',
+                            'attributes' => [
+                                'title' => 'Identity Document Number',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    5 =>  [
                         'key' => 'idGdTrdTipoDocumental',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'templateOptions' => [
                             'label' => 'Documentary type',
                             'placeholder' => 'Documentary type',
@@ -1911,7 +2083,7 @@ return [
                             ],
                         ],
                     ],     
-                    5 => [
+                    6 => [
                         'key' => 'idCgMedioRecepcion',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -1931,7 +2103,7 @@ return [
                         ],
                     ],
                     // Los campos fecha inicial y final son campos temporales en el App.php para tener un rango de fechas y poder hacer el filtro de fechas en el campo creacionRadiRadicado 
-                    6 => [
+                    7 => [
                         'key' => 'fechaInicial',
                         'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -1951,7 +2123,7 @@ return [
                             ],
                         ],
                     ],
-                    7 => [
+                    8 => [
                         'key' => 'fechaFinal',
                         'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -1971,7 +2143,7 @@ return [
                             ],
                         ],
                     ],
-                    8 => [
+                    9 => [
                         'key' => 'user_idTramitador',
                         'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
@@ -1992,7 +2164,7 @@ return [
                             ],
                         ],
                     ],
-                    9 => [
+                    10 => [
                         'key' => 'idTrdDepeUserTramitador',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
@@ -2011,10 +2183,10 @@ return [
                             ],
                         ],
                     ],           
-                    10 => [
+                    11 => [
                         'key' => 'estadoRadiRadicado',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'className' => 'col-xs-12 col-sm-12 col-md-2 col-lg-2',
                         'templateOptions' => [
                             'label' => 'Status',
                             'placeholder' => 'Status',
@@ -2022,9 +2194,11 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo']],
-                                1 => ['label' => 'Archived', 'value' => Yii::$app->params['statusTodoText']['Archivado']],
-                                2 => ['label' => 'Finalized', 'value' => Yii::$app->params['statusTodoText']['Finalizado']]
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                1 => ['label' => 'Archived', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'Archivado')],
+                                2 => ['label' => 'Finalized', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'finalizado')],
+                                3 => ['label' => 'All',     'value' => Yii::$app->params['radiOptionSearchType']['allRadi']],
+                                 4 => ['label' => 'Cancelled', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
                             ],
                             'changeExpr' => '',
                         ],
@@ -2034,10 +2208,10 @@ return [
                             ],
                         ],
                     ],
-                    11 => [
+                    12 => [
                         'key' => 'radicadoOrigen',
                         'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'className' => 'col-xs-12 col-sm-12 col-md-2 col-lg-2',
                         'defaultValue' => "",
                         'templateOptions' => [
                             'type' => 'text',
@@ -2055,10 +2229,10 @@ return [
                             ],
                         ],
                     ],
-                    12 => [
+                    13 => [
                         'key' => 'opcion',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'className' => 'col-xs-12 col-sm-12 col-md-3 col-lg-3',
                         'defaultValue' => Yii::$app->params['radiOptionSearchTypeDefault'],
                         'templateOptions' => [
                             'label' => 'Filter by search level',
@@ -2069,8 +2243,9 @@ return [
                             'options' => [
                                 0 => ['label' => 'By responsible user', 'value' => Yii::$app->params['radiOptionSearchType']['byTramitadorUser']],
                                 1 => ['label' => 'Informed files',      'value' => Yii::$app->params['radiOptionSearchType']['byRadiInformados']],
-                                2 => ['label' => 'By dependency',       'value' => Yii::$app->params['radiOptionSearchType']['byRadiDependence']],
-                                3 => ['label' => 'All those settled',   'value' => Yii::$app->params['radiOptionSearchType']['allRadi']],
+                                2 => ['label' => 'Returned files',      'value' => Yii::$app->params['radiOptionSearchType']['byRadiDevueltos']],
+                                3 => ['label' => 'By dependency',       'value' => Yii::$app->params['radiOptionSearchType']['byRadiDependence']],
+                                4 => ['label' => 'All those settled',   'value' => Yii::$app->params['radiOptionSearchType']['allRadi']],
                             ],
                             'changeExpr' => '',
                         ],
@@ -2080,10 +2255,10 @@ return [
                             ],
                         ],
                     ],
-                    13 => [
+                    14 => [
                         'key' => 'radiGenerationType',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'className' => 'col-xs-12 col-sm-12 col-md-3 col-lg-3',
                         'defaultValue' => Yii::$app->params['radiGenerationTypeDefault'],
                         'templateOptions' => [
                             'label' => 'Filter by creation method',
@@ -2104,10 +2279,10 @@ return [
                             ],
                         ],
                     ],
-                    14 => [
+                    15 => [
                         'key' => 'isRadicado',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'className' => 'col-xs-12 col-sm-12 col-md-2 col-lg-2',
                         // 'defaultValue' => null,
                         'templateOptions' => [
                             'label' => '¿Is filing?',
@@ -2116,14 +2291,35 @@ return [
                                 'title' => '¿Is filing?',
                             ],
                             'options' => [
-                                0 => ['label' => 'No it`s temporary', 'value' => 0],
-                                1 => ['label' => 'Yes, it is filing', 'value' => 1],
+                                0 => ['label' => 'No it`s temporary', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                                1 => ['label' => 'Yes, it is filing', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
                             ],
                             'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
                                 "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    16 => [
+                        'key' => 'descriptionAttachment',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Descripción del anexo',
+                            'placeholder' => 'Descripción del anexo',
+                            'attributes' => [
+                                'title' => 'Descripción del anexo',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
                     ],
@@ -2563,10 +2759,10 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Pending to transfer','value' => Yii::$app->params['statusTodoText']['PendienteTransferir']],
-                                1 => ['label' => 'Transfer accepted',  'value' => Yii::$app->params['statusTodoText']['TransferenciaAceptada']],
-                                2 => ['label' => 'Transfer rejected', 'value' => Yii::$app->params['statusTodoText']['TransferenciaRechazada']],
-                                3 => ['label' => 'Archived', 'value' => Yii::$app->params['statusTodoText']['Archivado']]
+                                0 => ['label' => 'Pending to transfer','value' => CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir')],
+                                1 => ['label' => 'Transfer accepted',  'value' => CgEstados::getCodigoEstado('statusTodoText', 'TransferenciaAceptada')],
+                                2 => ['label' => 'Transfer rejected', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'TransferenciaRechazada')],
+                                3 => ['label' => 'Archived', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'Archivado')]
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -2695,6 +2891,206 @@ return [
                             ],
                         ],
                     ],                    
+                ], // Fin fieldGroup
+            ], // Fin fieldArray
+        ],
+    ],
+
+    'indexReporGraficos' => [
+        0 => [
+            'key' => 'filterOperation',
+            'type' => 'notrepeat',
+            'templateOptions' => [
+                'addText' => 'Agregar linea',
+            ],
+            'fieldArray' => [
+                'fieldGroupClassName' => 'row',
+                'fieldGroup' => [
+                    0 => [
+                        'key' => 'fechaInicial',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Creation start date',
+                            'placeholder' => 'Creation start date',
+                            'attributes' => [
+                                'title' => 'Creation start date',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    1 => [
+                        'key' => 'fechaFinal',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Creation end date',
+                            'placeholder' => 'Creation end date',
+                            'attributes' => [
+                                'title' => 'Creation end date',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    2 => [
+                        'key' => 'estadoGdTrdDependencia',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'label' => 'Dependency classification',
+                            'placeholder' => 'Dependency classification',
+                            'attributes' => [
+                                'title' => 'Dependency classification',
+                            ],
+                            'options' => [
+                                0 => ['label' => 'Processing dependency', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                1 => ['label' => 'Creative dependency', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    3 => [
+                        'key' => 'idGdTrdDependencia',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Name dependency',
+                            'placeholder' => 'Name dependency',
+                            'attributes' => [
+                                'title' => 'Name dependency',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                ], // Fin fieldGroup
+            ], // Fin fieldArray
+        ],
+    ],
+
+    'indexReporGraficosGeneral' => [
+        0 => [
+            'key' => 'filterOperation',
+            'type' => 'notrepeat',
+            'templateOptions' => [
+                'addText' => 'Agregar linea',
+            ],
+            'fieldArray' => [
+                'fieldGroupClassName' => 'row',
+                'fieldGroup' => [
+                    0 => [
+                        'key' => 'fechaInicial',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Creation start date',
+                            'placeholder' => 'Creation start date',
+                            'attributes' => [
+                                'title' => 'Creation start date',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    1 => [
+                        'key' => 'fechaFinal',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Creation end date',
+                            'placeholder' => 'Creation end date',
+                            'attributes' => [
+                                'title' => 'Creation end date',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    2 => [
+                        'key' => 'estadoGdTrdDependencia',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'label' => 'Dependency classification',
+                            'placeholder' => 'Dependency classification',
+                            'attributes' => [
+                                'title' => 'Dependency classification',
+                            ],
+                            'options' => [
+                                0 => ['label' => 'Processing dependency', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                1 => ['label' => 'Creative dependency', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    3 => [
+                        'key' => 'idGdTrdDependencia',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Name dependency',
+                            'placeholder' => 'Name dependency',
+                            'attributes' => [
+                                'title' => 'Name dependency',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
                 ], // Fin fieldGroup
             ], // Fin fieldArray
         ],
@@ -2925,10 +3321,10 @@ return [
                                 'title' => 'Shipping status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Ready to send',        'value' => Yii::$app->params['statusTodoText']['ListoEnvio']],
-                                1 => ['label' => 'Pending for delivery', 'value' => Yii::$app->params['statusTodoText']['PendienteEntrega']],
-                                2 => ['label' => 'Delivered',            'value' => Yii::$app->params['statusTodoText']['Entregado']],
-                                3 => ['label' => 'Returned',             'value' => Yii::$app->params['statusTodoText']['Devuelto']]
+                                0 => ['label' => 'Ready to send',        'value' => CgEstados::getCodigoEstado('statusTodoText', 'ListoEnvio')],
+                                1 => ['label' => 'Pending for delivery', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PendienteEntrega')],
+                                2 => ['label' => 'Delivered',            'value' => CgEstados::getCodigoEstado('statusTodoText', 'Entregado')],
+                                3 => ['label' => 'Returned',             'value' => CgEstados::getCodigoEstado('statusTodoText', 'Devuelto')]
                             ],
                             'changeExpr' => '',
                         ],
@@ -3330,8 +3726,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Archived','value' => Yii::$app->params['statusTodoText']['Archivado']],
-                                1 => ['label' => 'Pending to file', 'value' => Yii::$app->params['statusTodoText']['Finalizado']],
+                                0 => ['label' => 'Archived','value' => CgEstados::getCodigoEstado('statusTodoText', 'Archivado')],
+                                1 => ['label' => 'Pending to file', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'finalizado')],
                             ],
                             'changeExpr' => '',
                         ],
@@ -3796,8 +4192,8 @@ return [
                                 'title' => 'Estado',
                             ],
                             'options' => [
-                                0 => ['label' => 'Archivado','value' => Yii::$app->params['statusTodoText']['Archivado']],
-                                1 => ['label' => 'Pendiente por archivar', 'value' => Yii::$app->params['statusTodoText']['Finalizado']],
+                                0 => ['label' => 'Archivado','value' => CgEstados::getCodigoEstado('statusTodoText', 'Archivado')],
+                                1 => ['label' => 'Pendiente por archivar', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'finalizado')],
                             ],
                             'changeExpr' => '',
                         ],
@@ -4096,8 +4492,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo'] ],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo'] ]
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo') ]
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -4261,8 +4657,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo'] ],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo'] ]
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo') ]
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -4364,8 +4760,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo'] ],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo']],
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -4632,8 +5028,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo']],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo']],
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -4815,8 +5211,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo']],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo']],
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -4940,8 +5336,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo'] ],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo'] ]
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo') ]
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -5725,8 +6121,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo'] ],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo'] ]
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo') ]
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -5827,8 +6223,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo'] ],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo'] ]
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo') ]
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -6028,8 +6424,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo'] ],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo'] ]
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo') ]
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -6111,8 +6507,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo'] ],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo'] ]
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo') ]
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -6232,8 +6628,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo'] ],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo'] ]
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo') ]
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -6419,8 +6815,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo']],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo']],
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -6846,12 +7242,12 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Loan Application', 'value' => Yii::$app->params['statusTodoText']['SolicitudPrestamo']],
-                                1 => ['label' => 'Approved Loan', 'value' => Yii::$app->params['statusTodoText']['PrestamoAprobado']],
-                                2 => ['label' => 'Loan Canceled', 'value' => Yii::$app->params['statusTodoText']['PrestamoCancelado']],
-                                3 => ['label' => 'Loan Returned', 'value' => Yii::$app->params['statusTodoText']['PrestamoDevuelto']],
-                                4 => ['label' => 'Loan to be Authorized', 'value' => Yii::$app->params['statusTodoText']['PrestamoPorAutorizar']],
-                                5 => ['label' => 'Authorized Loan', 'value' => Yii::$app->params['statusTodoText']['PrestamoAutorizado']],
+                                0 => ['label' => 'Loan Application', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo')],
+                                1 => ['label' => 'Approved Loan', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado')],
+                                2 => ['label' => 'Loan Canceled', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoCancelado')],
+                                3 => ['label' => 'Loan Returned', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto')],
+                                4 => ['label' => 'Loan to be Authorized', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoPorAutorizar')],
+                                5 => ['label' => 'Authorized Loan', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAutorizado')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -7070,12 +7466,12 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Loan Application', 'value' => Yii::$app->params['statusTodoText']['SolicitudPrestamo']],
-                                1 => ['label' => 'Approved Loan', 'value' => Yii::$app->params['statusTodoText']['PrestamoAprobado']],
-                                2 => ['label' => 'Loan Canceled', 'value' => Yii::$app->params['statusTodoText']['PrestamoCancelado']],
-                                3 => ['label' => 'Loan Returned', 'value' => Yii::$app->params['statusTodoText']['PrestamoDevuelto']],
-                                4 => ['label' => 'Loan to be Authorized', 'value' => Yii::$app->params['statusTodoText']['PrestamoPorAutorizar']],
-                                5 => ['label' => 'Authorized Loan', 'value' => Yii::$app->params['statusTodoText']['PrestamoAutorizado']],
+                                0 => ['label' => 'Loan Application', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo')],
+                                1 => ['label' => 'Approved Loan', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado')],
+                                2 => ['label' => 'Loan Canceled', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoCancelado')],
+                                3 => ['label' => 'Loan Returned', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto')],
+                                4 => ['label' => 'Loan to be Authorized', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoPorAutorizar')],
+                                5 => ['label' => 'Authorized Loan', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAutorizado')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -7281,11 +7677,11 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Loan Application', 'value' => Yii::$app->params['statusTodoText']['SolicitudPrestamo']],
-                                1 => ['label' => 'Approved Loan', 'value' => Yii::$app->params['statusTodoText']['PrestamoAprobado']],
-                                2 => ['label' => 'Loan Canceled', 'value' => Yii::$app->params['statusTodoText']['PrestamoCancelado']],
-                                3 => ['label' => 'Loan Returned', 'value' => Yii::$app->params['statusTodoText']['PrestamoDevuelto']],
-                                4 => ['label' => 'Archived', 'value' => Yii::$app->params['statusTodoText']['Archivado']]
+                                0 => ['label' => 'Loan Application', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo')],
+                                1 => ['label' => 'Approved Loan', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado')],
+                                2 => ['label' => 'Loan Canceled', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoCancelado')],
+                                3 => ['label' => 'Loan Returned', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto')],
+                                4 => ['label' => 'Archived', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'Archivado')]
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -7525,8 +7921,244 @@ return [
                                 'title' => '¿Is filing?',
                             ],
                             'options' => [
-                                0 => ['label' => 'No it`s temporary', 'value' => 0],
-                                1 => ['label' => 'Yes, it is filing', 'value' => 1],
+                                0 => ['label' => 'No it`s temporary', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                                1 => ['label' => 'Yes, it is filing', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    11 => [
+                        'key' => 'caseNumber',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Case Number',
+                            'placeholder' => 'Case Number',
+                            'attributes' => [
+                                'title' => 'Case Number',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                ], // Fin fieldGroup
+            ], // Fin fieldArray
+        ],
+    ],
+
+    // Index Reporte de orden de pago
+    'indexReporteOrdePago' => [
+        0 => [
+            'key' => 'filterOperation',
+            'type' => 'notrepeat',
+            'templateOptions' => [
+                'addText' => 'Agregar linea',
+            ],
+            'fieldArray' => [
+                'fieldGroupClassName' => 'row',
+                'fieldGroup' => [
+                    0 =>  [
+                        'key' => 'numeroRadiRadicado',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Filing Number',
+                            'placeholder' => 'Filing Number',
+                            'attributes' => [
+                                'title' => 'Filing Number',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    1 => [
+                        'key' => 'fechaInicial',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => ' ',
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Date of initial filing',
+                            'placeholder' => 'Date of initial filing',
+                            'attributes' => [
+                                'title' => 'Date of initial filing',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    2 => [
+                        'key' => 'idRadiPersona',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Sender/Respondent',
+                            'placeholder' => 'Sender/Respondent',
+                            'attributes' => [
+                                'title' => 'Sender/Respondent',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    3 => [
+                        'key' => 'idTrdDepeUserTramitador',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Processing Unit',
+                            'placeholder' => 'Processing Unit',
+                            'attributes' => [
+                                'title' => 'Processing Unit',
+                            ],
+                            'options' => [],
+                            'multiple' => true, 
+                            'changeExpr' => 'this.consultaListChange("idTrdDepeUserTramitador", "user_idTramitador", "Usuarios")'
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    4 => [
+                        'key' => 'user_idTramitador',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'User Processor',
+                            'placeholder' => 'User Processor',
+                            'attributes' => [
+                                'title' => 'User Processor',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    5 => [
+                        'key' => 'user_idCreador',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'User creator',
+                            'placeholder' => 'User creator',
+                            'attributes' => [
+                                'title' => 'User creator',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],                    
+                    6 => [
+                        'key' => 'idTrdDepeUserCreador',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Creative dependence',
+                            'placeholder' => 'Creative dependence',
+                            'attributes' => [
+                                'title' => 'Creative dependence',
+                            ],
+                            'multiple' => true, 
+                            'options' => [],
+                            'changeExpr' => 'this.consultaListChange("idGdTrdDependencia", "idUser", "Usuarios")'
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    7 => [
+                        'key' => 'tipoTramiteRadiRadicado',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Type of service',
+                            'placeholder' => 'Type of service',
+                            'attributes' => [
+                                'title' => 'Type of service',
+                            ],
+                            'options' => [],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    8 => [
+                        'key' => 'NumFacturaRadiRadicado',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Invoice number',
+                            'placeholder' => 'Invoice number',
+                            'attributes' => [
+                                'title' => 'Invoice number',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    9 => [
+                        'key' => 'ValFacturaRadiRadicado',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Invoice value',
+                            'placeholder' => 'Invoice value',
+                            'attributes' => [
+                                'title' => 'Invoice value',
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -7554,18 +8186,40 @@ return [
                 'fieldGroupClassName' => 'row',
                 'fieldGroup' => [
                     0 => [
-                        'key' => 'idTrdDepeUserTramitador',
-                        'type' => 'select',
+                        'key' => 'numeroRadiRadicado',
+                        'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
                         'templateOptions' => [
-                            'label' => 'Processor dependency',
-                            'placeholder' => 'Processor dependency',
+                            'type' => 'text',
+                            'label' => 'Filed Number',
+                            'placeholder' => 'Filed Number',
                             'attributes' => [
-                                'title' => 'Processor dependency',
+                                'title' => 'Filed Number',
                             ],
-                            'options' => [],
-                            'multiple' => true, 
-                            'changeExpr' => 'this.consultaListChange("idTrdDepeUserTramitador", "user_idTramitador", "Usuarios")'
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],                   
+                    // Los campos fecha inicial y final son campos temporales en el App.php para tener un rango de fechas y poder hacer el filtro de fechas en el campo creacionRadiRadicado
+                    2 => [
+                        'key' => 'fechaInicial',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Creation initial date',
+                            'placeholder' => 'Creation initial date',
+                            'attributes' => [
+                                'title' => 'Creation initial datel',
+                            ],
+                            'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
@@ -7573,18 +8227,18 @@ return [
                             ],
                         ],
                     ],
-                    1 => [
-                        'key' => 'user_idTramitador',
-                        'type' => 'select',
+                    3 => [
+                        'key' => 'fechaFinal',
+                        'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
                         'templateOptions' => [
-                            'label' => 'Processing user',
-                            'placeholder' => 'Processing user',
+                            'type' => 'date',
+                            'label' => 'End date creation',
+                            'placeholder' => 'End date creation',
                             'attributes' => [
-                                'title' => 'Processing user',
+                                'title' => 'End date creation',
                             ],
-                            'options' => [],
-                            'multiple' => true, 
                             'changeExpr' => '',
                         ],
                         "validation" => [
@@ -7593,7 +8247,70 @@ return [
                             ],
                         ],
                     ], 
-                    2 => [
+                    4 => [
+                        'key' => 'asuntoRadiRadicado',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-12 col-lg-12',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Affair',
+                            'placeholder' => 'Affair',
+                            'attributes' => [
+                                'title' => 'Affair',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],   
+                    5 => [
+                        'key' => 'idRadiPersona',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Sender recipient',
+                            'placeholder' => 'Sender recipient',
+                            'attributes' => [
+                                'title' => 'Sender recipient',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    6 => [
+                        'key' => 'numeroDocumentoCliente',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Identity document',
+                            'placeholder' => 'Identity document',
+                            'attributes' => [
+                                'title' => 'Identity document',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    7 => [
                         'key' => 'idCgMedioRecepcion',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -7604,7 +8321,6 @@ return [
                                 'title' => 'Reception type',
                             ],
                             'options' => [],
-                            'multiple' => true, 
                             'changeExpr' => '',
                         ],
                         "validation" => [
@@ -7612,20 +8328,21 @@ return [
                                 "required" => "The field is mandatory",
                             ],
                         ],
-                    ],
-                    3 => [
-                        'key' => 'idTrdTipoDocumental',
+                    ],  
+                    9 => [
+                        'key' => 'idTrdDepeUserTramitador',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => "",
                         'templateOptions' => [
-                            'label' => 'Documentary type',
-                            'placeholder' => 'Documentary type',
+                            'label' => 'Responsible Unit',
+                            'placeholder' => 'Responsible Unit',
                             'attributes' => [
-                                'title' => 'Documentary type',
+                                'title' => 'Responsible Unit',
                             ],
                             'options' => [],
-                            'multiple' => true, 
-                            'changeExpr' => '',
+                            'required' => false,
+                            'changeExpr' => 'this.consultaListChange("idGdTrdDependencia", "idResponsable")',
                         ],
                         "validation" => [
                             "messages" => [
@@ -7633,18 +8350,19 @@ return [
                             ],
                         ],
                     ],
-                    4 => [
-                        'key' => 'idTransaccion',
+                    10 => [
+                        'key' => 'user_idTramitador',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => "",
                         'templateOptions' => [
-                            'label' => 'Transaction',
-                            'placeholder' => 'Transaction',
+                            'label' => 'Responsible user',
+                            'placeholder' => 'Responsible user',
                             'attributes' => [
-                                'title' => 'Transaction',
+                                'title' => 'Responsible user',
                             ],
                             'options' => [],
-                            'multiple' => true, 
+                            'required' => false,
                             'changeExpr' => '',
                         ],
                         "validation" => [
@@ -7652,92 +8370,12 @@ return [
                                 "required" => "The field is mandatory",
                             ],
                         ],
-                    ],                   
-                    // Los campos fecha inicial y final son campos temporales en el App.php para tener un rango de fechas y poder hacer el filtro de fechas en el campo creacionRadiRadicado
-                    5 => [
-                        'key' => 'fechaInicial',
-                        'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
-                        'defaultValue' => date("Y-m-d"),
-                        'templateOptions' => [
-                            'type' => 'date',
-                            'label' => 'Creation start date',
-                            'placeholder' => 'Creation start date',
-                            'attributes' => [
-                                'title' => 'Creation start date',
-                            ],
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],
-                    6 => [
-                        'key' => 'fechaFinal',
-                        'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
-                        'defaultValue' => date("Y-m-d"),
-                        'templateOptions' => [
-                            'type' => 'date',
-                            'label' => 'Creation end date',
-                            'placeholder' => 'Creation end date',
-                            'attributes' => [
-                                'title' => 'Creation end date',
-                            ],
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],
-                    7 => [
-                        'key' => 'fechaVenciInicial',
-                        'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
-                        'defaultValue' => date("Y-m-d"),
-                        'templateOptions' => [
-                            'type' => 'date',
-                            'label' => 'Initial expiration date',
-                            'placeholder' => 'Initial expiration date',
-                            'attributes' => [
-                                'title' => 'Initial expiration date',
-                            ],
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],
-                    8 => [
-                        'key' => 'fechaVenciFinal',
-                        'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
-                        'defaultValue' => date("Y-m-d"),
-                        'templateOptions' => [
-                            'type' => 'date',
-                            'label' => 'Final expiration date',
-                            'placeholder' => 'Final expiration date',
-                            'attributes' => [
-                                'title' => 'Final expiration date',
-                            ],
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],                       
+                    ],                     
                 ], // Fin fieldGroup
             ], // Fin fieldArray
         ],
     ],
+
 
     // Index Reporte de distribución de correspondencia
     'indexReporteCorrespondencia' => [
@@ -7882,9 +8520,9 @@ return [
                                 'title' => 'Shipping Status',
                             ],
                             'options' => [                               
-                                0 => ['label' => 'Pending for delivery', 'value' => Yii::$app->params['statusTodoText']['PendienteEntrega']],
-                                1 => ['label' => 'Delivered',            'value' => Yii::$app->params['statusTodoText']['Entregado']],
-                                2 => ['label' => 'Returned',             'value' => Yii::$app->params['statusTodoText']['Devuelto']]
+                                0 => ['label' => 'Pending for delivery', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PendienteEntrega')],
+                                1 => ['label' => 'Delivered',            'value' => CgEstados::getCodigoEstado('statusTodoText', 'Entregado')],
+                                2 => ['label' => 'Returned',             'value' => CgEstados::getCodigoEstado('statusTodoText', 'Devuelto')]
                             ],
                             'multiple' => true, 
                             'changeExpr' => '',
@@ -8043,9 +8681,9 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [                               
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo']],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo']],
-                                2 => ['label' => 'Pending to Transfer', 'value' => Yii::$app->params['statusTodoText']['PendienteTransferir']]
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                                2 => ['label' => 'Pending to Transfer', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir')]
                             ],
                             'changeExpr' => '',
                         ],
@@ -8054,7 +8692,42 @@ return [
                                 "required" => "The field is mandatory",
                             ],
                         ],
-                    ]
+                    ],
+                    7 => [
+                        'key' => 'numeroGdExpediente',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Número expediente',
+                            'placeholder' => 'Ingrese el número del expediente',
+                            'attributes' => [
+                                'title' => 'Número expediente',
+                            ],
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+
+                    8 => [
+                        'key' => 'nombreGdExpediente',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Nombre expediente',
+                            'placeholder' => 'Ingrese el nombre del expediente',
+                            'attributes' => [
+                                'title' => 'Nombre expediente',
+                            ],
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
                 ], // Fin fieldGroup
             ], // Fin fieldArray
         ],
@@ -8121,7 +8794,11 @@ return [
                             'attributes' => [
                                 'title' => 'Type of loan',
                             ],
-                            'options' => [],
+                            'options' => [
+                                0 => ['label' => 'Consulta en Sala', 'value' => 1],
+                                1 => ['label' => 'Préstamo Físico', 'value' => 2],
+                                2 => ['label' => 'Préstamo Digital', 'value' => 3],
+                            ],
                             'multiple' => true,
                             'changeExpr' => '',
                         ],
@@ -8195,10 +8872,10 @@ return [
                         'defaultValue' => "",
                         'templateOptions' => [
                             'type' => 'text',
-                            'label' => 'Name',
-                            'placeholder' => 'Name',
+                            'label' => 'Customer Name',
+                            'placeholder' => 'Customer Name',
                             'attributes' => [
-                                'title' => 'Name',
+                                'title' => 'Customer Name',
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -8210,17 +8887,17 @@ return [
                         ],
                     ],
                     1 => [
-                        'key' => 'correoElectronicoCliente',
+                        'key' => 'numeroRadiRadicado',
                         'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => "",
                         'templateOptions' => [
                             'type' => 'text',
-                            'label' => 'Email',
-                            'placeholder' => 'Email',
+                            'label' => 'Filing Number',
+                            'placeholder' => 'Filing Number',
                             'attributes' => [
-                                'title' => 'Email',
+                                'title' => 'Filing Number',
                             ],
-                            'options' => [],
                             'required' => false,
                             'changeExpr' => '',
                         ],
@@ -8229,16 +8906,16 @@ return [
                                 "required" => "The field is mandatory",
                             ],
                         ],
-                    ],
+                    ], 
                     2 => [
-                        'key' => 'generoClienteCiudadanoDetalle',
+                        'key' => 'idCgTipoRadicado',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
                         'templateOptions' => [
-                            'label' => 'Gender',
-                            'placeholder' => 'Gender',
+                            'label' => 'Type Filing',
+                            'placeholder' => 'Type Filing',
                             'attributes' => [
-                                'title' => 'Gender',
+                                'title' => 'Type Filing',
                             ],
                             'options' => [],
                             'multiple' => true,
@@ -8251,17 +8928,17 @@ return [
                         ],
                     ],
                     3 => [
-                        'key' => 'rangoEdadClienteCiudadanoDetalle',
+                        'key' => 'user_idTramitador',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
                         'templateOptions' => [
-                            'label' => 'Age range',
-                            'placeholder' => 'Age range',
+                            'label' => 'User Processing',
+                            'placeholder' => 'User Processing',
                             'attributes' => [
-                                'title' => 'Age range',
+                                'title' => 'User Processing',
                             ],
                             'options' => [],
-                            'multiple' => true,
+                            'multiple' => true, 
                             'changeExpr' => '',
                         ],
                         "validation" => [
@@ -8271,17 +8948,18 @@ return [
                         ],
                     ],
                     4 => [
-                        'key' => 'vulnerabilidadClienteCiudadanoDetalle',
-                        'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'key' => 'asuntoRadiRadicado',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => "",
                         'templateOptions' => [
-                            'label' => 'Vulnerability',
-                            'placeholder' => 'Vulnerability',
+                            'type' => 'text',
+                            'label' => 'Subject',
+                            'placeholder' => 'Subject',
                             'attributes' => [
-                                'title' => 'Vulnerability',
+                                'title' => 'Subject',
                             ],
-                            'options' => [],
-                            'multiple' => true,
+                            'required' => false,
                             'changeExpr' => '',
                         ],
                         "validation" => [
@@ -8291,14 +8969,14 @@ return [
                         ],
                     ],
                     5 => [
-                        'key' => 'etniaClienteCiudadanoDetalle',
+                        'key' => 'idTrdTipoDocumental',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
                         'templateOptions' => [
-                            'label' => 'Ethnicity',
-                            'placeholder' => 'Ethnicity',
+                            'label' => 'Documentary type',
+                            'placeholder' => 'Documentary type',
                             'attributes' => [
-                                'title' => 'Ethnicity',
+                                'title' => 'Documentary type',
                             ],
                             'options' => [],
                             'multiple' => true,
@@ -8311,17 +8989,19 @@ return [
                         ],
                     ],
                     6 => [
-                        'key' => 'idNivelGeografico1',
-                        'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'key' => 'idRadiPersona',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => "",
                         'templateOptions' => [
-                            'label' => 'Country',
-                            'placeholder' => 'Country',
+                            'type' => 'text',
+                            'label' => 'Sender/Respondent',
+                            'placeholder' => 'Sender/Respondent',
                             'attributes' => [
-                                'title' => 'Country',
+                                'title' => 'Sender/Respondent',
                             ],
-                            'options' => [],
-                            'changeExpr' => 'this.consultaListChange("idNivelGeografico1", "idNivelGeografico2", "Departamentos")',
+                            'required' => false,
+                            'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
@@ -8330,17 +9010,18 @@ return [
                         ],
                     ],
                     7 => [
-                        'key' => 'idNivelGeografico2',
+                        'key' => 'idCgMedioRecepcion',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
                         'templateOptions' => [
-                            'label' => 'Department',
-                            'placeholder' => 'Department',
+                            'label' => 'Reception type',
+                            'placeholder' => 'Reception type',
                             'attributes' => [
-                                'title' => 'Department',
+                                'title' => 'Reception type',
                             ],
                             'options' => [],
-                            'changeExpr' => 'this.consultaListChange("idNivelGeografico2", "idNivelGeografico3", "Municipios")',
+                            'multiple' => true,
+                            'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
@@ -8349,24 +9030,25 @@ return [
                         ],
                     ],
                     8 => [
-                        'key' => 'idNivelGeografico3',
+                        'key' => 'idTrdDepeUserTramitador',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
                         'templateOptions' => [
-                            'label' => 'Municipality',
-                            'placeholder' => 'Municipality',
+                            'label' => 'Processing Unit',
+                            'placeholder' => 'Processing Unit',
                             'attributes' => [
-                                'title' => 'Municipality',
+                                'title' => 'Processing Unit',
                             ],
                             'options' => [],
-                            'changeExpr' => '',
+                            'multiple' => true, 
+                            'changeExpr' => 'this.consultaListChange("idTrdDepeUserTramitador", "user_idTramitador", "Usuarios")'
                         ],
                         "validation" => [
                             "messages" => [
                                 "required" => "The field is mandatory",
                             ],
                         ],
-                    ],                    
+                    ],                   
                     // Los campos fecha inicial y final son campos temporales en el App.php para tener un rango de fechas y poder hacer el filtro de fechas en el campo creacionClienteCiudadanoDetalle
                     9 => [
                         'key' => 'fechaInicial',
@@ -8408,186 +9090,7 @@ return [
                             ],
                         ],
                     ],
-                ], // Fin fieldGroup
-            ], // Fin fieldArray
-        ],
-    ],
-
-    // Index Reporte general
-    'indexReporteGeneral' => [
-        0 => [
-            'key' => 'filterOperation',
-            'type' => 'notrepeat',
-            'templateOptions' => [
-                'addText' => 'Agregar linea',
-            ],
-            'fieldArray' => [
-                'fieldGroupClassName' => 'row',
-                'fieldGroup' => [
-                    0 =>  [
-                        'key' => 'numeroRadiRadicado',
-                        'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
-                        'defaultValue' => "",
-                        'templateOptions' => [
-                            'type' => 'text',
-                            'label' => 'File Number',
-                            'placeholder' => 'File Number',
-                            'attributes' => [
-                                'title' => 'File Number',
-                            ],
-                            'required' => false,
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],                   
-                    1 => [
-                        'key' => 'idRadiPersona',
-                        'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
-                        'defaultValue' => "",
-                        'templateOptions' => [
-                            'type' => 'text',
-                            'label' => 'Sender recipient',
-                            'placeholder' => 'Sender recipient',
-                            'attributes' => [
-                                'title' => 'Sender recipient',
-                            ],
-                            'required' => false,
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],                    
-                    2 => [
-                        'key' => 'idTrdDepeUserTramitador',
-                        'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
-                        'templateOptions' => [
-                            'label' => 'Processing Unit',
-                            'placeholder' => 'Processing Unit',
-                            'attributes' => [
-                                'title' => 'Processing Unit',
-                            ],
-                            'options' => [],
-                            'multiple' => true, 
-                            'changeExpr' => 'this.consultaListChange("idTrdDepeUserTramitador", "user_idTramitador", "Usuarios")'
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],
-                    3 => [
-                        'key' => 'user_idTramitador',
-                        'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
-                        'templateOptions' => [
-                            'label' => 'Processing User',
-                            'placeholder' => 'Processing User',
-                            'attributes' => [
-                                'title' => 'Processing User',
-                            ],
-                            'options' => [],
-                            'multiple' => true, 
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],
-                    4 => [
-                        'key' => 'idCgTipoRadicado',
-                        'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
-                        'templateOptions' => [
-                            'label' => 'Filed Type',
-                            'placeholder' => 'Filed Type',
-                            'attributes' => [
-                                'title' => 'Filed Type',
-                            ],
-                            'options' => [],
-                            'multiple' => true,
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],
-                    5 => [
-                        'key' => 'asuntoRadiRadicado',
-                        'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
-                        'defaultValue' => "",
-                        'templateOptions' => [
-                            'type' => 'text',
-                            'label' => 'Affair',
-                            'placeholder' => 'Affair',
-                            'attributes' => [
-                                'title' => 'Affair',
-                            ],
-                            'required' => false,
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],
-                    6 => [
-                        'key' => 'idTrdTipoDocumental',
-                        'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
-                        'templateOptions' => [
-                            'label' => 'Documentary type',
-                            'placeholder' => 'Documentary type',
-                            'attributes' => [
-                                'title' => 'Documentary type',
-                            ],
-                            'options' => [],
-                            'multiple' => true,
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],                    
-                    7 => [
-                        'key' => 'idCgMedioRecepcion',
-                        'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
-                        'templateOptions' => [
-                            'label' => 'Reception type',
-                            'placeholder' => 'Reception type',
-                            'attributes' => [
-                                'title' => 'Reception type',
-                            ],
-                            'options' => [],
-                            'multiple' => true,
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],
-                    8 => [
+                    11 => [
                         'key' => 'idCgRegional',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
@@ -8607,43 +9110,363 @@ return [
                             ],
                         ],
                     ],
-                    9 => [
-                        'key' => 'isRadicado',
+                    12 => [
+                        'key' => 'idCgGrupoInteresPqrs',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
-                        'defaultValue' => 1,
                         'templateOptions' => [
-                            'label' => '¿Is filing?',
-                            'placeholder' => '¿Is filing?',
+                            'label' => 'Classification of Authority',
+                            'placeholder' => 'Classification of Authority',
                             'attributes' => [
-                                'title' => '¿Is filing?',
+                                'title' => 'Classification of Authority',
                             ],
-                            'options' => [
-                                0 => ['label' => 'No it`s temporary', 'value' => 0],
-                                1 => ['label' => 'Yes, it is filing', 'value' => 1],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    13 => [
+                        'key' => 'idCgCondicionDiscapacidadPqrs',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Characterization and Inclusion Groups',
+                            'placeholder' => 'Characterization and Inclusion Groups',
+                            'attributes' => [
+                                'title' => 'Characterization and Inclusion Groups',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    14 => [
+                        'key' => 'idCgGrupoEtnicoPqrs',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Population Group',
+                            'placeholder' => 'Population Group',
+                            'attributes' => [
+                                'title' => 'Population Group',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                ], // Fin fieldGroup
+            ], // Fin fieldArray
+        ],
+    ],
+
+    // Index Reporte general
+    'indexReporteGeneral' => [
+        0 => [
+            'key' => 'filterOperation',
+            'type' => 'notrepeat',
+            'templateOptions' => [
+                'addText' => 'Agregar linea',
+            ],
+            'fieldArray' => [
+                'fieldGroupClassName' => 'row',
+                'fieldGroup' => [
+                    0 =>  [
+                        'key' => 'numeroRadiRadicado',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Número Radicado',
+                            'placeholder' => 'Número Radicado',
+                            'attributes' => [
+                                'title' => 'Número Radicado',
                             ],
                             'required' => false,
                             'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
-                                "required" => "The field is mandatory",
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],                   
+                    1 => [
+                        'key' => 'idRadiPersona',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Remitente/Destinatario',
+                            'placeholder' => 'Remitente/Destinatario',
+                            'attributes' => [
+                                'title' => 'Remitente/Destinatario',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],  
+                    2 => [
+                        'key' => 'numeroDocumentoCliente',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Documento Identidad',
+                            'placeholder' => 'Documento Identidad',
+                            'attributes' => [
+                                'title' => 'Documento Identidad',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],                  
+                    3 => [
+                        'key' => 'idTrdDepeUserTramitador',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Dependencia Tramitadora',
+                            'placeholder' => 'Dependencia Tramitadora',
+                            'attributes' => [
+                                'title' => 'Dependencia Tramitadora',
+                            ],
+                            'options' => [],
+                            'multiple' => true, 
+                            'changeExpr' => 'this.consultaListChange("idTrdDepeUserTramitador", "user_idTramitador", "Usuarios")'
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    4 => [
+                        'key' => 'user_idTramitador',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Usuario Tramitador',
+                            'placeholder' => 'Usuario Tramitador',
+                            'attributes' => [
+                                'title' => 'Usuario Tramitador',
+                            ],
+                            'options' => [],
+                            'multiple' => true, 
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    5 => [
+                        'key' => 'idCgTipoRadicado',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Tipo Radicado',
+                            'placeholder' => 'Tipo radicado',
+                            'attributes' => [
+                                'title' => 'Tipo radicado',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    6 => [
+                        'key' => 'asuntoRadiRadicado',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-3 col-lg-3',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Asunto',
+                            'placeholder' => 'Asunto',
+                            'attributes' => [
+                                'title' => 'Asunto',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    7 => [
+                        'key' => 'idTrdTipoDocumental',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-3 col-lg-3',
+                        'templateOptions' => [
+                            'label' => 'Tipo documental',
+                            'placeholder' => 'Tipo documental',
+                            'attributes' => [
+                                'title' => 'Tipo documental',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],                    
+                    8 => [
+                        'key' => 'idCgMedioRecepcion',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-3 col-lg-3',
+                        'templateOptions' => [
+                            'label' => 'Tipo recepción',
+                            'placeholder' => 'Tipo recepción',
+                            'attributes' => [
+                                'title' => 'Tipo recepción',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    10 => [
+                        'key' => 'isRadicado',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => 1,
+                        'templateOptions' => [
+                            'label' => '¿Está radicado?',
+                            'placeholder' => '¿Está radicado?',
+                            'attributes' => [
+                                'title' => '¿Está radicado?',
+                            ],
+                            'options' => [
+                                0 => ['label' => 'No it`s temporary', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                                1 => ['label' => 'Yes, it is filing', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
                     ],
                     // Los campos fecha inicial y final son campos temporales en el App.php para tener un rango de fechas y poder hacer el filtro de fechas en el campo creacionRadiRadicado
-                    10 => [
+                    11 => [
                         'key' => 'fechaInicial',
                         'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'defaultValue' => date("Y-m-d"),
                         'templateOptions' => [
                             'type' => 'date',
-                            'label' => 'Creation start date',
-                            'placeholder' => 'Creation start date',
+                            'label' => 'Creación fecha inicial',
+                            'placeholder' => 'Creación fecha inicial',
                             'attributes' => [
-                                'title' => 'Creation start date',
+                                'title' => 'Creación fecha inicial',
                             ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    12 => [
+                        'key' => 'fechaFinal',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Creación fecha final',
+                            'placeholder' => 'Creación fecha final',
+                            'attributes' => [
+                                'title' => 'Creación fecha final',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    13 => [
+                        'key' => 'idTrdDepeUserCreador',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Dependencia Creadora',
+                            'placeholder' => 'Dependencia Creadora',
+                            'attributes' => [
+                                'title' => 'Dependencia Creadora',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => 'this.consultaListChange("idTrdDepeUserCreador", "user_idCreador", "Usuarios")'
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    14 => [
+                        'key' => 'user_idCreador',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Usuario Creador',
+                            'placeholder' => 'Usuario Creador',
+                            'attributes' => [
+                                'title' => 'Usuario Creador',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
                             'changeExpr' => '',
                         ],
                         "validation" => [
@@ -8652,26 +9475,6 @@ return [
                             ],
                         ],
                     ],
-                    11 => [
-                        'key' => 'fechaFinal',
-                        'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
-                        'defaultValue' => date("Y-m-d"),
-                        'templateOptions' => [
-                            'type' => 'date',
-                            'label' => 'Creation end date',
-                            'placeholder' => 'Creation end date',
-                            'attributes' => [
-                                'title' => 'Creation end date',
-                            ],
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],                   
                 ], // Fin fieldGroup
             ], // Fin fieldArray
         ],
@@ -8691,54 +9494,217 @@ return [
                     0 =>  [
                         'key' => 'numeroRadiRadicado',
                         'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'defaultValue' => "",
                         'templateOptions' => [
                             'type' => 'text',
-                            'label' => 'Filing number',
-                            'placeholder' => 'Filing number',
+                            'label' => 'Número Radicado',
+                            'placeholder' => 'Número Radicado',
                             'attributes' => [
-                                'title' => 'Filing number',
+                                'title' => 'Número Radicado',
                             ],
                             'required' => false,
                             'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
-                                "required" => "The field is mandatory",
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
                     ],                   
                     1 => [
                         'key' => 'idRadiPersona',
                         'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'defaultValue' => "",
                         'templateOptions' => [
                             'type' => 'text',
-                            'label' => 'Sender recipient',
-                            'placeholder' => 'Sender recipient',
+                            'label' => 'Remitente/Destinatario',
+                            'placeholder' => 'Remitente/Destinatario',
                             'attributes' => [
-                                'title' => 'Sender recipient',
+                                'title' => 'Remitente/Destinatario',
                             ],
                             'required' => false,
                             'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
-                                "required" => "The field is mandatory",
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
-                    ],   
+                    ],
                     2 => [
+                        'key' => 'numeroDocumentoCliente',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Documento Identidad',
+                            'placeholder' => 'Documento Identidad',
+                            'attributes' => [
+                                'title' => 'Documento Identidad',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],      
+                    3 => [
+                        'key' => 'idDepeRadiResponsables',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Dependencia Tramitadora',
+                            'placeholder' => 'Dependencia Tramitadora',
+                            'attributes' => [
+                                'title' => 'Dependencia Tramitadora',
+                            ],
+                            'options' => [],
+                            'multiple' => true, 
+                            'changeExpr' => 'this.consultaListChange("idDepeRadiResponsables", "idUsersRadiResponsables", "Usuarios")'
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    4 => [
+                        'key' => 'idUsersRadiResponsables',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Usuario Tramitador',
+                            'placeholder' => 'Usuario Tramitador',
+                            'attributes' => [
+                                'title' => 'Usuario Tramitador',
+                            ],
+                            'options' => [],
+                            'multiple' => true, 
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],                    
+                    5 => [
+                        'key' => 'idCgTipoRadicado',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Tipo Radicado',
+                            'placeholder' => 'Tipo radicado',
+                            'attributes' => [
+                                'title' => 'Tipo radicado',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    6 => [
+                        'key' => 'isRadicado',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => 1,
+                        'templateOptions' => [
+                            'label' => '¿Está radicado?',
+                            'placeholder' => '¿Está radicado?',
+                            'attributes' => [
+                                'title' => '¿Está radicado?',
+                            ],
+                            'options' => [
+                                0 => ['label' => 'No it`s temporary', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                                1 => ['label' => 'Yes, it is filing', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    // Los campos fecha inicial y final son campos temporales en el App.php para tener un rango de fechas y poder hacer el filtro de fechas en el campo creacionRadiRadicado
+                    7 => [
+                        'key' => 'fechaInicial',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Creación fecha inicial',
+                            'placeholder' => 'Creación fecha inicial',
+                            'attributes' => [
+                                'title' => 'Creación fecha inicial',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    8 => [
+                        'key' => 'fechaFinal',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Creación fecha final',
+                            'placeholder' => 'Creación fecha final',
+                            'attributes' => [
+                                'title' => 'Creación fecha final',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                                
+                ], // Fin fieldGroup
+            ], // Fin fieldArray
+        ],
+    ],
+
+    // Index Reporte usuarios
+    'indexReporteUsuarios' => [
+        0 => [
+            'key' => 'filterOperation',
+            'type' => 'notrepeat',
+            'templateOptions' => [
+                'addText' => 'Agregar linea',
+            ],
+            'fieldArray' => [
+                'fieldGroupClassName' => 'row',
+                'fieldGroup' => [                    
+                    0 => [
                         'key' => 'idTrdDepeUserTramitador',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
                         'templateOptions' => [
-                            'label' => 'Processing Unit',
-                            'placeholder' => 'Processing Unit',
+                            'label' => 'Processing dependency',
+                            'placeholder' => 'Processing dependency',
                             'attributes' => [
-                                'title' => 'Processing Unit',
+                                'title' => 'Processing dependency',
                             ],
                             'options' => [],
                             'multiple' => true, 
@@ -8750,7 +9716,7 @@ return [
                             ],
                         ],
                     ],
-                    3 => [
+                    1 => [
                         'key' => 'user_idTramitador',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
@@ -8769,92 +9735,7 @@ return [
                                 "required" => "The field is mandatory",
                             ],
                         ],
-                    ],                    
-                    4 => [
-                        'key' => 'idCgTipoRadicado',
-                        'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
-                        'templateOptions' => [
-                            'label' => 'Filed type',
-                            'placeholder' => 'Filed type',
-                            'attributes' => [
-                                'title' => 'Filed type',
-                            ],
-                            'options' => [],
-                            'multiple' => true,
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],
-                    5 => [
-                        'key' => 'isRadicado',
-                        'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
-                        'defaultValue' => 1,
-                        'templateOptions' => [
-                            'label' => '¿Is filing?',
-                            'placeholder' => '¿Is filing?',
-                            'attributes' => [
-                                'title' => '¿Is filing?',
-                            ],
-                            'options' => [
-                                0 => ['label' => 'No it`s temporary', 'value' => 0],
-                                1 => ['label' => 'Yes, it is filing', 'value' => 1],
-                            ],
-                            'required' => false,
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],
-                    // Los campos fecha inicial y final son campos temporales en el App.php para tener un rango de fechas y poder hacer el filtro de fechas en el campo creacionRadiRadicado
-                    6 => [
-                        'key' => 'fechaInicial',
-                        'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
-                        'defaultValue' => date("Y-m-d"),
-                        'templateOptions' => [
-                            'type' => 'date',
-                            'label' => 'Creation start date',
-                            'placeholder' => 'Creation start date',
-                            'attributes' => [
-                                'title' => 'Creation start date',
-                            ],
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],
-                    7 => [
-                        'key' => 'fechaFinal',
-                        'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
-                        'defaultValue' => date("Y-m-d"),
-                        'templateOptions' => [
-                            'type' => 'date',
-                            'label' => 'Creation end date',
-                            'placeholder' => 'Creation end date',
-                            'attributes' => [
-                                'title' => 'Creation end date',
-                            ],
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "The field is mandatory",
-                            ],
-                        ],
-                    ],                   
+                    ],                               
                 ], // Fin fieldGroup
             ], // Fin fieldArray
         ],
@@ -9085,54 +9966,75 @@ return [
                     0 =>  [
                         'key' => 'numeroRadiRadicado',
                         'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'defaultValue' => "",
                         'templateOptions' => [
                             'type' => 'text',
-                            'label' => 'File number',
-                            'placeholder' => 'File number',
+                            'label' => 'Número Radicado',
+                            'placeholder' => 'Número Radicado',
                             'attributes' => [
-                                'title' => 'File number',
+                                'title' => 'Número Radicado',
                             ],
                             'required' => false,
                             'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
-                                "required" => "The field is mandatory",
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
                     ],                   
                     1 => [
                         'key' => 'idRadiPersona',
                         'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'defaultValue' => "",
                         'templateOptions' => [
                             'type' => 'text',
-                            'label' => 'Sender recipient',
-                            'placeholder' => 'Sender recipient',
+                            'label' => 'Remitente/Destinatario',
+                            'placeholder' => 'Remitente/Destinatario',
                             'attributes' => [
-                                'title' => 'Sender recipient',
+                                'title' => 'Remitente/Destinatario',
                             ],
                             'required' => false,
                             'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
-                                "required" => "The field is mandatory",
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    2 => [
+                        'key' => 'numeroDocumentoCliente',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Documento Identidad',
+                            'placeholder' => 'Número Documento Identidad',
+                            'attributes' => [
+                                'title' => 'Número Documento Identidad',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
                     ],   
-                    2 => [
+                    3 => [
                         'key' => 'idTrdDepeUserTramitador',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'templateOptions' => [
-                            'label' => 'Processing dependency',
-                            'placeholder' => 'Processing dependency',
+                            'label' => 'Dependencia Tramitadora',
+                            'placeholder' => 'Dependencia Tramitadora',
                             'attributes' => [
-                                'title' => 'Processing dependency',
+                                'title' => 'Dependencia Tramitadora',
                             ],
                             'options' => [],
                             'multiple' => true, 
@@ -9140,19 +10042,19 @@ return [
                         ],
                         "validation" => [
                             "messages" => [
-                                "required" => "The field is mandatory",
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
                     ],
-                    3 => [
+                    4 => [
                         'key' => 'user_idTramitador',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'templateOptions' => [
-                            'label' => 'Processing user',
-                            'placeholder' => 'Processing user',
+                            'label' => 'Usuario Tramitador',
+                            'placeholder' => 'Usuario Tramitador',
                             'attributes' => [
-                                'title' => 'Processing user',
+                                'title' => 'Usuario Tramitador',
                             ],
                             'options' => [],
                             'multiple' => true, 
@@ -9160,19 +10062,19 @@ return [
                         ],
                         "validation" => [
                             "messages" => [
-                                "required" => "The field is mandatory",
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
                     ],                    
-                    4 => [
+                    5 => [
                         'key' => 'idCgTipoRadicado',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'templateOptions' => [
-                            'label' => 'Filed Type',
-                            'placeholder' => 'Filed Type',
+                            'label' => 'Tipo Radicado',
+                            'placeholder' => 'Tipo radicado',
                             'attributes' => [
-                                'title' => 'Filed Type',
+                                'title' => 'Tipo radicado',
                             ],
                             'options' => [],
                             'multiple' => true,
@@ -9180,75 +10082,252 @@ return [
                         ],
                         "validation" => [
                             "messages" => [
-                                "required" => "The field is mandatory",
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
                     ],
-                    5 => [
+                    6 => [
                         'key' => 'isRadicado',
                         'type' => 'select',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'defaultValue' => 1,
                         'templateOptions' => [
-                            'label' => '¿Is filing?',
-                            'placeholder' => '¿Is filing?',
+                            'label' => '¿Está radicado?',
+                            'placeholder' => '¿Está radicado?',
                             'attributes' => [
-                                'title' => '¿Is filing?',
+                                'title' => '¿Está radicado?',
                             ],
                             'options' => [
-                                0 => ['label' => 'No it`s temporary', 'value' => 0],
-                                1 => ['label' => 'Yes, it is filing', 'value' => 1],
+                                0 => ['label' => 'No it`s temporary', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                                1 => ['label' => 'Yes, it is filing', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
-                                "required" => "The field is mandatory",
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
                     ],
                     // Los campos fecha inicial y final son campos temporales en el App.php para tener un rango de fechas y poder hacer el filtro de fechas en el campo creacionRadiRadicado
-                    6 => [
+                    7 => [
                         'key' => 'fechaInicial',
                         'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'defaultValue' => date("Y-m-d"),
                         'templateOptions' => [
                             'type' => 'date',
-                            'label' => 'Creation start date',
-                            'placeholder' => 'Creation start date',
+                            'label' => 'Creación fecha inicial',
+                            'placeholder' => 'Creación fecha inicial',
                             'attributes' => [
-                                'title' => 'Creation start date',
+                                'title' => 'Creación fecha inicial',
                             ],
                             'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
-                                "required" => "The field is mandatory",
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    8 => [
+                        'key' => 'fechaFinal',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Creación fecha final',
+                            'placeholder' => 'Creación fecha final',
+                            'attributes' => [
+                                'title' => 'Creación fecha final',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                ], // Fin fieldGroup
+            ], // Fin fieldArray
+        ],
+    ],
+
+    // Index Reporte de respuesta parcial
+    'indexReporteRespuestaParcial' => [
+        0 => [
+            'key' => 'filterOperation',
+            'type' => 'notrepeat',
+            'templateOptions' => [
+                'addText' => 'Agregar linea',
+            ],
+            'fieldArray' => [
+                'fieldGroupClassName' => 'row',
+                'fieldGroup' => [
+                    0 => [
+                        'key' => 'idTrdDepeUserTramitador',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Dependencia Tramitadora',
+                            'placeholder' => 'Dependencia Tramitadora',
+                            'attributes' => [
+                                'title' => 'Dependencia Tramitadora',
+                            ],
+                            'options' => [],
+                            'multiple' => true, 
+                            'changeExpr' => 'this.consultaListChange("idTrdDepeUserTramitador", "user_idTramitador", "Usuarios")'
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    1 => [
+                        'key' => 'user_idTramitador',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Usuario Tramitador',
+                            'placeholder' => 'Usuario Tramitador',
+                            'attributes' => [
+                                'title' => 'Usuario Tramitador',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    2 => [
+                        'key' => 'idCgTipoRadicado',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Tipo Radicado',
+                            'placeholder' => 'Tipo radicado',
+                            'attributes' => [
+                                'title' => 'Tipo radicado',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    3 => [
+                        'key' => 'idRadiPersona',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Remitente/Destinatario',
+                            'placeholder' => 'Remitente/Destinatario',
+                            'attributes' => [
+                                'title' => 'Remitente/Destinatario',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    4 => [
+                        'key' => 'numeroDocumentoCliente',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Documento Identidad',
+                            'placeholder' => 'Número Documento Identidad',
+                            'attributes' => [
+                                'title' => 'Número Documento Identidad',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    5 => [
+                        'key' => 'idTrdTipoDocumental',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Tipo documental',
+                            'placeholder' => 'Tipo documental',
+                            'attributes' => [
+                                'title' => 'Tipo documental',
+                            ],
+                            'options' => [],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    6 => [
+                        'key' => 'fechaInicial',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Creación fecha inicial',
+                            'placeholder' => 'Creación fecha inicial',
+                            'attributes' => [
+                                'title' => 'Creación fecha inicial',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
                     ],
                     7 => [
                         'key' => 'fechaFinal',
                         'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
                         'defaultValue' => date("Y-m-d"),
                         'templateOptions' => [
                             'type' => 'date',
-                            'label' => 'Creation end date',
-                            'placeholder' => 'Creation end date',
+                            'label' => 'Creación fecha final',
+                            'placeholder' => 'Creación fecha final',
                             'attributes' => [
-                                'title' => 'Creation end date',
+                                'title' => 'Creación fecha final',
                             ],
                             'changeExpr' => '',
                         ],
                         "validation" => [
                             "messages" => [
-                                "required" => "The field is mandatory",
+                                "required" => "El campo es obligatorio",
                             ],
                         ],
-                    ],                   
+                    ],
                 ], // Fin fieldGroup
             ], // Fin fieldArray
         ],
@@ -9379,8 +10458,8 @@ return [
                                 'title' => '¿Is filing?',
                             ],
                             'options' => [
-                                0 => ['label' => 'No it`s temporary', 'value' => 0],
-                                1 => ['label' => 'Yes, it is filing', 'value' => 1],
+                                0 => ['label' => 'No it`s temporary', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                                1 => ['label' => 'Yes, it is filing', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -9653,8 +10732,8 @@ return [
                                 'title' => '¿Is filing?',
                             ],
                             'options' => [
-                                0 => ['label' => 'No it`s temporary', 'value' => 0],
-                                1 => ['label' => 'Yes, it is filing', 'value' => 1],
+                                0 => ['label' => 'No it`s temporary', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                                1 => ['label' => 'Yes, it is filing', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -9971,8 +11050,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo']],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo']],
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -10281,8 +11360,8 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Active', 'value' => Yii::$app->params['statusTodoText']['Activo']],
-                                1 => ['label' => 'Inactive', 'value' => Yii::$app->params['statusTodoText']['Inactivo']],
+                                0 => ['label' => 'Active', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                1 => ['label' => 'Inactive', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -11179,9 +12258,9 @@ return [
                             ],
                             'options' => [
                                 0 => ['label' => '-- Select an option --', 'value' => null],
-                                1 => ['label' => 'Activo', 'value' => Yii::$app->params['statusTodoText']['Activo']],
-                                2 => ['label' => 'Archivado', 'value' => Yii::$app->params['statusTodoText']['Archivado']],
-                                3 => ['label' => 'Finalizado', 'value' => Yii::$app->params['statusTodoText']['Finalizado']]
+                                1 => ['label' => 'Activo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                2 => ['label' => 'Archivado', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'Archivado')],
+                                3 => ['label' => 'Finalizado', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'finalizado')]
                             ],
                             'changeExpr' => '',
                         ],
@@ -11593,8 +12672,8 @@ return [
                             ],
                             'options' => [
                                 0 => ['label' => '-- Select an option --', 'value' => null],
-                                1 => ['label' => 'No it`s temporary', 'value' => 0],
-                                2 => ['label' => 'Yes, it is filing', 'value' => 1],
+                                1 => ['label' => 'No it`s temporary', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                                2 => ['label' => 'Yes, it is filing', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
                             ],
                             'changeExpr' => '',
                         ],
@@ -12105,15 +13184,15 @@ return [
                                 1 => ['label' => 'Abierto', 'value' => Yii::$app->params['statusExpedienteText']['Abierto']],
                                 2 => ['label' => 'Cerrado', 'value' => Yii::$app->params['statusExpedienteText']['Cerrado']],
                                 3 => ['label' => 'Pendiente por cerrar', 'value' => Yii::$app->params['statusExpedienteText']['PendienteCerrar']],
-                                4 => ['label' => 'Activo', 'value' => Yii::$app->params['statusTodoText']['Activo']],
-                                5 => ['label' => 'Inactivo', 'value' => Yii::$app->params['statusTodoText']['Inactivo']],
-                                6 => ['label' => 'Pendiente por Transferir', 'value' => Yii::$app->params['statusTodoText']['PendienteTransferir']],
-                                7 => ['label' => 'Pendiente por archivar', 'value' => Yii::$app->params['statusTodoText']['Finalizado']],
+                                4 => ['label' => 'Activo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                5 => ['label' => 'Inactivo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                                6 => ['label' => 'Pendiente por Transferir', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir')],
+                                7 => ['label' => 'Pendiente por archivar', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'finalizado')],
                             ],
                             // 'options' => [ //reporte expediente
-                            //     0 => ['label' => 'Activo', 'value' => Yii::$app->params['statusTodoText']['Activo']],
-                            //     1 => ['label' => 'Inactivo', 'value' => Yii::$app->params['statusTodoText']['Inactivo']],
-                            //     2 => ['label' => 'Pendiente por Transferir', 'value' => Yii::$app->params['statusTodoText']['PendienteTransferir']]
+                            //     0 => ['label' => 'Activo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                            //     1 => ['label' => 'Inactivo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                            //     2 => ['label' => 'Pendiente por Transferir', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir')]
                             // ],
                             // 'options' => [ // Expediente
                             //     0 => ['label' => 'Open', 'value' => Yii::$app->params['statusExpedienteText']['Abierto']],
@@ -12121,8 +13200,8 @@ return [
                             //     2 => ['label' => 'Pending to close', 'value' => Yii::$app->params['statusExpedienteText']['PendienteCerrar']]
                             // ],
                             // 'options' => [ // ARCHIVO
-                            //     0 => ['label' => 'Archived','value' => Yii::$app->params['statusTodoText']['Archivado']],
-                            //     1 => ['label' => 'Pending to file', 'value' => Yii::$app->params['statusTodoText']['Finalizado']],
+                            //     0 => ['label' => 'Archived','value' => CgEstados::getCodigoEstado('statusTodoText', 'Archivado')],
+                            //     1 => ['label' => 'Pending to file', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'finalizado')],
                             // ],
                             // ['gdExpedientes.estadoGdExpediente' => Yii::$app->params['statusExpedienteText']['Cerrado']], // index where archivo
                             'changeExpr' => '',
@@ -12375,8 +13454,8 @@ return [
                             ],
                             'options' => [
                                 0 => ['label' => '-- Select an option --', 'value' => null],
-                                1 => ['label' => 'Activo', 'value' => Yii::$app->params['statusTodoText']['Activo']],
-                                2 => ['label' => 'Inactivo', 'value' => Yii::$app->params['statusTodoText']['Inactivo']],
+                                1 => ['label' => 'Activo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                2 => ['label' => 'Inactivo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -12531,8 +13610,8 @@ return [
                             ],
                             'options' => [
                                 0 => ['label' => '-- Select an option --', 'value' => null],
-                                1 => ['label' => 'Carpeta', 'value' => Yii::$app->params['statusLoanRequirementText']['Carpeta']],
-                                2 => ['label' => 'Documento', 'value' => Yii::$app->params['statusLoanRequirementText']['Documento']],
+                                1 => ['label' => 'Carpeta', 'value' => CgEstados::getCodigoEstado('statusLoanRequirementText', 'Carpeta')],
+                                2 => ['label' => 'Documento', 'value' => CgEstados::getCodigoEstado('statusLoanRequirementText', 'Documento')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -12579,12 +13658,12 @@ return [
                             ],
                             'options' => [
                                 0 => ['label' => '-- Select an option --', 'value' => null],
-                                1 => ['label' => 'Solicitud de Préstamo', 'value' => Yii::$app->params['statusTodoText']['SolicitudPrestamo']],
-                                2 => ['label' => 'Préstamo Aprobado', 'value' => Yii::$app->params['statusTodoText']['PrestamoAprobado']],
-                                3 => ['label' => 'Préstamo Cancelado', 'value' => Yii::$app->params['statusTodoText']['PrestamoCancelado']],
-                                4 => ['label' => 'Préstamo Devuelto', 'value' => Yii::$app->params['statusTodoText']['PrestamoDevuelto']],
-                                5 => ['label' => 'Loan to be Authorized', 'value' => Yii::$app->params['statusTodoText']['PrestamoPorAutorizar']],
-                                6 => ['label' => 'Authorized Loan', 'value' => Yii::$app->params['statusTodoText']['PrestamoAutorizado']],
+                                1 => ['label' => 'Solicitud de Préstamo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo')],
+                                2 => ['label' => 'Préstamo Aprobado', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado')],
+                                3 => ['label' => 'Préstamo Cancelado', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoCancelado')],
+                                4 => ['label' => 'Préstamo Devuelto', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto')],
+                                5 => ['label' => 'Loan to be Authorized', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoPorAutorizar')],
+                                6 => ['label' => 'Authorized Loan', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAutorizado')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -12726,12 +13805,12 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Loan Application', 'value' => Yii::$app->params['statusTodoText']['SolicitudPrestamo']],
-                                1 => ['label' => 'Loan to Authorize', 'value' => Yii::$app->params['statusTodoText']['PrestamoPorAutorizar']],
-                                2 => ['label' => 'Approved Loan', 'value' => Yii::$app->params['statusTodoText']['PrestamoAprobado']],
-                                3 => ['label' => 'Loan Canceled', 'value' => Yii::$app->params['statusTodoText']['PrestamoCancelado']],
-                                4 => ['label' => 'Loan Returned', 'value' => Yii::$app->params['statusTodoText']['PrestamoDevuelto']],
-                                5 => ['label' => 'Authorized Loan', 'value' => Yii::$app->params['statusTodoText']['PrestamoAutorizado']],
+                                0 => ['label' => 'Loan Application', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo')],
+                                1 => ['label' => 'Loan to Authorize', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoPorAutorizar')],
+                                2 => ['label' => 'Approved Loan', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado')],
+                                3 => ['label' => 'Loan Canceled', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoCancelado')],
+                                4 => ['label' => 'Loan Returned', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto')],
+                                5 => ['label' => 'Authorized Loan', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAutorizado')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -12889,12 +13968,12 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Solicitud de Préstamo', 'value' => Yii::$app->params['statusTodoText']['SolicitudPrestamo']],
-                                1 => ['label' => 'Préstamo por Autorizar', 'value' => Yii::$app->params['statusTodoText']['PrestamoPorAutorizar']],
-                                2 => ['label' => 'Préstamo Aprobado', 'value' => Yii::$app->params['statusTodoText']['PrestamoAprobado']],
-                                3 => ['label' => 'Préstamo Cancelado', 'value' => Yii::$app->params['statusTodoText']['PrestamoCancelado']],
-                                4 => ['label' => 'Préstamo Devuelto', 'value' => Yii::$app->params['statusTodoText']['PrestamoDevuelto']],
-                                5 => ['label' => 'Authorized Loan', 'value' => Yii::$app->params['statusTodoText']['PrestamoAutorizado']],
+                                0 => ['label' => 'Solicitud de Préstamo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo')],
+                                1 => ['label' => 'Préstamo por Autorizar', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoPorAutorizar')],
+                                2 => ['label' => 'Préstamo Aprobado', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado')],
+                                3 => ['label' => 'Préstamo Cancelado', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoCancelado')],
+                                4 => ['label' => 'Préstamo Devuelto', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto')],
+                                5 => ['label' => 'Authorized Loan', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAutorizado')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -13052,12 +14131,12 @@ return [
                                 'title' => 'Status',
                             ],
                             'options' => [
-                                0 => ['label' => 'Solicitud de Préstamo', 'value' => Yii::$app->params['statusTodoText']['SolicitudPrestamo']],
-                                1 => ['label' => 'Préstamo por Autorizar', 'value' => Yii::$app->params['statusTodoText']['PrestamoPorAutorizar']],
-                                2 => ['label' => 'Préstamo Aprobado', 'value' => Yii::$app->params['statusTodoText']['PrestamoAprobado']],
-                                3 => ['label' => 'Préstamo Cancelado', 'value' => Yii::$app->params['statusTodoText']['PrestamoCancelado']],
-                                4 => ['label' => 'Préstamo Devuelto', 'value' => Yii::$app->params['statusTodoText']['PrestamoDevuelto']],
-                                5 => ['label' => 'Authorized Loan', 'value' => Yii::$app->params['statusTodoText']['PrestamoAutorizado']],
+                                0 => ['label' => 'Solicitud de Préstamo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'SolicitudPrestamo')],
+                                1 => ['label' => 'Préstamo por Autorizar', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoPorAutorizar')],
+                                2 => ['label' => 'Préstamo Aprobado', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAprobado')],
+                                3 => ['label' => 'Préstamo Cancelado', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoCancelado')],
+                                4 => ['label' => 'Préstamo Devuelto', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoDevuelto')],
+                                5 => ['label' => 'Authorized Loan', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'PrestamoAutorizado')],
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -13108,6 +14187,28 @@ return [
                 'fieldGroupClassName' => 'row',
                 'fieldGroup' => [
                     0 => [
+                        'key' => 'orfeo_consultar',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-12 col-lg-12',
+                        'templateOptions' => [
+                            'label' => 'Orfeo a consultar',
+                            'placeholder' => 'Orfeo a consultar',
+                            'attributes' => [
+                                'title' => 'Orfeo a consultar',
+                            ],
+                            'options' => [
+                                0 => ['label' => 'Orfeo 3.8', 'value' => 'cooacueducto'],
+                                1 => ['label' => 'Orfeo 6.0', 'value' => 'orfeodb'],
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    1 => [
                         'key' => 'radi_nume_radi',
                         'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13128,7 +14229,7 @@ return [
                             ],
                         ],
                     ],
-                    1 => [
+                    2 => [
                         'key' => 'fechaInicial',
                         'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13148,7 +14249,7 @@ return [
                             ],
                         ],
                     ],
-                    2 => [
+                    3 => [
                         'key' => 'fechaFinal',
                         'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13168,7 +14269,7 @@ return [
                             ],
                         ],
                     ],
-                    3 => [
+                    4 => [
                         'key' => 'sgd_exp_numero',
                         'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13189,7 +14290,7 @@ return [
                             ],
                         ],
                     ],
-                    4 => [
+                    5 => [
                         'key' => 'sgd_sexp_parexp1',
                         'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13210,7 +14311,7 @@ return [
                             ],
                         ],
                     ],
-                    5 => [
+                    6 => [
                         'key' => 'sgd_dir_nomremdes',
                         'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13231,7 +14332,7 @@ return [
                             ],
                         ],
                     ],
-                    6 => [
+                    7 => [
                         'key' => 'documento',
                         'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13252,7 +14353,7 @@ return [
                             ],
                         ],
                     ],
-                    7 => [
+                    8 => [
                         'key' => 'dependencia_radicadora',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13271,7 +14372,7 @@ return [
                             ],
                         ],
                     ],
-                    8 => [
+                    9 => [
                         'key' => 'usuario_radicador',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13290,7 +14391,7 @@ return [
                             ],
                         ],
                     ],
-                    9 => [
+                    10 => [
                         'key' => 'dependencia_actual',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13309,7 +14410,7 @@ return [
                             ],
                         ],
                     ],
-                    10 => [
+                    11 => [
                         'key' => 'usuario_actual',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13328,7 +14429,7 @@ return [
                             ],
                         ],
                     ],
-                    11 => [
+                    12 => [
                         'key' => 'sgd_tpr_descrip',
                         'type' => 'select',
                         'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
@@ -13347,7 +14448,7 @@ return [
                             ],
                         ],
                     ],
-                    12 => [
+                    13 => [
                         'key' => 'ra_asun',
                         'type' => 'input',
                         'className' => 'col-xs-12 col-sm-12 col-md-12 col-lg-12',
@@ -13358,27 +14459,6 @@ return [
                             'placeholder' => 'Asunto de radicado',
                             'attributes' => [
                                 'title' => 'Asunto de radicado',
-                            ],
-                            'required' => false,
-                            'changeExpr' => '',
-                        ],
-                        "validation" => [
-                            "messages" => [
-                                "required" => "El campo es obligatorio",
-                            ],
-                        ],
-                    ],
-                    13 => [
-                        'key' => 'radi_nume_guia',
-                        'type' => 'input',
-                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
-                        'defaultValue' => "",
-                        'templateOptions' => [
-                            'type' => 'text',
-                            'label' => 'Número guía',
-                            'placeholder' => 'Número guía',
-                            'attributes' => [
-                                'title' => 'Número guía',
                             ],
                             'required' => false,
                             'changeExpr' => '',
@@ -13825,6 +14905,486 @@ return [
                     ],
                 ],
             ],
+        ],
+    ],
+
+    'indexWorkflow' => [
+        0 => [
+            'key' => 'filterOperation',
+            'type' => 'notrepeat',
+            'templateOptions' => [
+                'addText' => 'Agregar linea',
+            ],
+            'fieldArray' => [
+                'fieldGroupClassName' => 'row',
+                'fieldGroup' => [
+                    0 => [
+                        'key' => 'identificadorWfWorkflow',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Workflow tag',
+                            'placeholder' => 'Workflow tag',
+                            'attributes' => [
+                                'title' => 'Workflow tag',
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    1 => [
+                        'key' => 'status',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-3 col-lg-3',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'label' => 'Estado',
+                            'placeholder' => 'Estado',
+                            'attributes' => [
+                                'title' => 'Estado',
+                            ],
+                            'options' => [
+                                0 => ['label' => 'Activo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'activo')],
+                                1 => ['label' => 'Inactivo', 'value' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
+                            ],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    2 => [
+                        'key' => 'fechaInicial',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Start date',
+                            'placeholder' => 'Start date',
+                            'attributes' => [
+                                'title' => 'Start date',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    3 => [
+                        'key' => 'fechaFinal',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'End date',
+                            'placeholder' => 'End date',
+                            'attributes' => [
+                                'title' => 'End date',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+    ],
+
+    'indexInventarios' => [
+        0 => [
+            'key' => 'filterOperation',
+            'type' => 'notrepeat',
+            'templateOptions' => [
+                'addText' => 'Agregar linea',
+            ],
+            'fieldArray' => [
+                'fieldGroupClassName' => 'row',
+                'fieldGroup' => [
+                    0 => [
+                        'key' => 'idGdTrdDependencia',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Unit name',
+                            'placeholder' => 'Unit name',
+                            'attributes' => [
+                                'title' => 'Unit name',
+                            ],
+                            'options' => [],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    1 => [
+                        'key' => 'idGdExpediente',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Files',
+                            'placeholder' => 'Files',
+                            'attributes' => [
+                                'title' => 'Files',
+                            ],
+                            'options' => [],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    2 => [
+                        'key' => 'fechaInicial',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Start date',
+                            'placeholder' => 'Start date',
+                            'attributes' => [
+                                'title' => 'Start date',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    3 => [
+                        'key' => 'fechaFinal',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'End date',
+                            'placeholder' => 'End date',
+                            'attributes' => [
+                                'title' => 'End date',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+    ],
+
+    'indexControlAcceso' => [
+        0 => [
+            'key' => 'filterOperation',
+            'type' => 'notrepeat',
+            'templateOptions' => [
+                'addText' => 'Agregar linea',
+            ],
+            'fieldArray' => [
+                'fieldGroupClassName' => 'row',
+                'fieldGroup' => [
+                    0 => [
+                        'key' => 'idGdTrdDependencia',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => "",
+                        'templateOptions' => [
+                            'type' => 'text',
+                            'label' => 'Unit name',
+                            'placeholder' => 'Unit name',
+                            'attributes' => [
+                                'title' => 'Unit name',
+                            ],
+                            'options' => [],
+                            'required' => false,
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    1 => [
+                        'key' => 'idGdTrdSerie',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Series',
+                            'placeholder' => 'Series',
+                            'attributes' => [
+                                'title' => 'Series',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => 'this.consultaListChange("idGdTrdSerie", "idGdTrdSubserie")'
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    2 => [
+                        'key' => 'idGdTrdSubserie',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Subseries',
+                            'placeholder' => 'Subseries',
+                            'attributes' => [
+                                'title' => 'Subseries',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => ''
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    3 => [
+                        'key' => 'fechaInicial',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => ' ',
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Start date',
+                            'placeholder' => 'Start date',
+                            'attributes' => [
+                                'title' => 'Start date',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                    4 => [
+                        'key' => 'fechaFinal',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => ' ',
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'End date',
+                            'placeholder' => 'End date',
+                            'attributes' => [
+                                'title' => 'End date',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "The field is mandatory",
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+    ],
+    'indexReporteTraslado' => [
+        0 => [
+            'key' => 'filterOperation',
+            'type' => 'notrepeat',
+            'templateOptions' => [
+                'addText' => 'Agregar linea',
+            ],
+            'fieldArray' => [
+                'fieldGroupClassName' => 'row',
+                'fieldGroup' => [
+                    0 => [
+                        'key' => 'idGdTrdDependencia',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Dependencia',
+                            'placeholder' => 'Dependencia',
+                            'attributes' => [
+                                'title' => 'Dependencia',
+                            ],
+                            'options' => [],
+                            'multiple' => true, 
+                            'changeExpr' => 'this.consultaListChange("idGdTrdDependencia", "id", "Usuarios")'
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    1 => [
+                        'key' => 'idCgRegional',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Regional',
+                            'placeholder' => 'Regional',
+                            'attributes' => [
+                                'title' => 'Regional',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => ''
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                    2 => [
+                        'key' => 'idCgEntidadesTrasladoRadicado',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Entidad traslado competencia',
+                            'placeholder' => 'Entidad traslado competencia',
+                            'attributes' => [
+                                'title' => 'Entidad traslado competencia',
+                            ],
+                            'options' => [],
+                            'multiple' => true,
+                            'changeExpr' => ''
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "El campo es obligatorio",
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+    ],
+    // Index Planilla de Radicados
+    'indexPlanillaRadicados' => [
+        0 => [
+            'key' => 'filterOperation',
+            'type' => 'notrepeat',
+            'templateOptions' => [
+                'addText' => 'Agregar linea',
+            ],
+            'fieldArray' => [
+                'fieldGroupClassName' => 'row',
+                'fieldGroup' => [
+                    0 =>  [
+                        'key' => 'fechaInicial',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d", strtotime('-1 month')),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'Creation initial date',
+                            'placeholder' => 'Creation initial date',
+                            'attributes' => [
+                                'title' => 'Creation initial date',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "Required field",
+                            ],
+                        ],
+                    ],
+                    1 => [
+                        'key' => 'fechaFinal',
+                        'type' => 'input',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'defaultValue' => date("Y-m-d"),
+                        'templateOptions' => [
+                            'type' => 'date',
+                            'label' => 'End date creation',
+                            'placeholder' => 'End date creation',
+                            'attributes' => [
+                                'title' => 'End date creation',
+                            ],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "Required field",
+                            ],
+                        ],
+                    ],
+                    2 => [
+                        'key' => 'idCgTipoRadicado',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-4 col-lg-4',
+                        'templateOptions' => [
+                            'label' => 'Type of Filing',
+                            'placeholder' => 'Type of Filing',
+                            'attributes' => [
+                                'title' => 'Type of Filing',
+                            ],
+                            'options' => [],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "Required field",
+                            ],
+                        ],
+                    ],
+                    3 => [
+                        'key' => 'idTrdDepeUserTramitador',
+                        'type' => 'select',
+                        'className' => 'col-xs-12 col-sm-12 col-md-6 col-lg-6',
+                        'templateOptions' => [
+                            'label' => 'Dependency',
+                            'placeholder' => 'Dependency',
+                            'attributes' => [
+                                'title' => 'Dependency',
+                            ],
+                            'options' => [],
+                            'changeExpr' => '',
+                        ],
+                        "validation" => [
+                            "messages" => [
+                                "required" => "Required field",
+                            ],
+                        ],
+                    ],   
+                ], // Fin fieldGroup
+            ], // Fin fieldArray
         ],
     ],
 ];

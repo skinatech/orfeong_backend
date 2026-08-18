@@ -59,6 +59,11 @@ class Alert extends \yii\bootstrap\Widget
             }
 
             foreach ((array) $flash as $i => $message) {
+                // Convert array to string if it's an array
+                if (is_array($message)) {
+                    $message = implode(', ', $message); // Convert array to string
+                }
+                
                 echo \yii\bootstrap\Alert::widget([
                     'body' => $message,
                     'closeButton' => $this->closeButton,

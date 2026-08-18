@@ -51,8 +51,8 @@ class RadiRemitentes extends \yii\db\ActiveRecord
             [['idRadiRadicado', 'idRadiPersona', 'idTipoPersona'], 'required'],
             [['idRadiRadicado', 'idRadiPersona', 'idTipoPersona'], 'integer'],
             [['crearRadiRemitente'], 'safe'],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
-            [['idTipoPersona'], 'exist', 'skipOnError' => true, 'targetClass' => TiposPersonas::className(), 'targetAttribute' => ['idTipoPersona' => 'idTipoPersona']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idTipoPersona'], 'exist', 'skipOnError' => true, 'targetClass' => TiposPersonas::class, 'targetAttribute' => ['idTipoPersona' => 'idTipoPersona']],
         ];
     }
 
@@ -156,7 +156,7 @@ class RadiRemitentes extends \yii\db\ActiveRecord
      */
     public function getIdRadiRadicado0()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -166,6 +166,6 @@ class RadiRemitentes extends \yii\db\ActiveRecord
      */
     public function getIdTipoPersona0()
     {
-        return $this->hasOne(TiposPersonas::className(), ['idTipoPersona' => 'idTipoPersona']);
+        return $this->hasOne(TiposPersonas::class, ['idTipoPersona' => 'idTipoPersona']);
     }
 }

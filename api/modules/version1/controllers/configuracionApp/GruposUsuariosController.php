@@ -41,9 +41,7 @@ use api\models\CgTiposGruposUsuarios;
 use api\models\User;
 use api\models\UserDetalles;
 use api\models\GdTrdDependencias;
-
-use api\modules\version1\controllers\correo\CorreoController;
-use yii\data\ActiveDataProvider;
+use api\models\CgEstados;
 
 /**
  * ClientesController implements the CRUD actions for Clientes model.
@@ -63,7 +61,7 @@ class GruposUsuariosController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -71,15 +69,15 @@ class GruposUsuariosController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index' => ['GET'],
                     'index-one' => ['GET'],
@@ -144,7 +142,7 @@ class GruposUsuariosController extends Controller
             }
 
             $modelGruposUsuarios = CgGruposUsuarios::find();
-                //->where(['estadoCgGrupoUsuarios' => Yii::$app->params['statusTodoText']['Activo']]);
+                //->where(['estadoCgGrupoUsuarios' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
             
 
             //Se reitera $dataWhere para solo obtener los campos con datos
@@ -187,7 +185,7 @@ class GruposUsuariosController extends Controller
                     'id' => $grupoUsuarios->idCgGrupoUsuarios,                
                     'nombreCgGrupoUsuarios' => $grupoUsuarios->nombreCgGrupoUsuarios,
                     'creacion' => $grupoUsuarios->creacionCgGrupoUsuarios,               
-                    'statusText' => Yii::$app->params['statusTodoNumber'][$grupoUsuarios->estadoCgGrupoUsuarios],
+                    'statusText' => CgEstados::getTextoEstado('statusTodoText', $grupoUsuarios->estadoCgGrupoUsuarios),
                     'status' => $grupoUsuarios->estadoCgGrupoUsuarios,
                     'rowSelect' => false,
                     'idInitialList' => 0
@@ -248,6 +246,16 @@ class GruposUsuariosController extends Controller
         $usuariosArray = [];
         
         foreach($modelTiposGrupoUsuarios as $tipoGrupoUsuarios){
+
+            if ($tipoGrupoUsuarios->user === null) {
+                Yii::error('No se encontró usuario en tipoGrupoUsuarios id: ' . $tipoGrupoUsuarios->idCgGrupoUsuarios, __METHOD__);
+                continue;
+            }
+
+            if ($tipoGrupoUsuarios->user->gdTrdDependencia === null) {
+                Yii::error('Usuario id ' . $tipoGrupoUsuarios->user->id . ' no tiene dependencia asignada', __METHOD__);
+                continue;
+            }
 
             $idDependencia = $tipoGrupoUsuarios->user->gdTrdDependencia->idGdTrdDependencia;
             if(!in_array($idDependencia, $dependenciasArray)){
@@ -430,7 +438,7 @@ class GruposUsuariosController extends Controller
 
                 $modelGrupoUsuarios = new CgGruposUsuarios();
                 $modelGrupoUsuarios->attributes = $request;
-                $modelGrupoUsuarios->estadoCgGrupoUsuarios = Yii::$app->params['statusTodoText']['Activo'];
+                $modelGrupoUsuarios->estadoCgGrupoUsuarios = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 $modelGrupoUsuarios->creacionCgGrupoUsuarios = date('Y-m-d H:i:s');
 
                 //Validar si el nombre esta repetido
@@ -472,25 +480,45 @@ class GruposUsuariosController extends Controller
                     ];
                     return HelperEncryptAes::encrypt($response, true);
                 }*/
-                
+
                 if ($modelGrupoUsuarios->save()) {
 
                     $datoIdGrupoArray = []; // Guarda los ids de los usuarios que se asocian al grupo
-                    
-                    foreach ($request['idUsers'] as $key => $idUser) {
-                        $modelTipoGrupoUsuarios = new CgTiposGruposUsuarios();
+                    //return $request['idUsers'];
+                    if($request['idUsers'][0] == 'todos'){
+                        $users = User::find()->where(['in', 'idGdTrdDependencia', $request['idDependencia']])->all();
+                        foreach ($users as $user) {
+                            $modelTipoGrupoUsuarios = new CgTiposGruposUsuarios();
 
-                        $modelTipoGrupoUsuarios->idCgGrupoUsuarios = $modelGrupoUsuarios->idCgGrupoUsuarios;
-                        $modelTipoGrupoUsuarios->idUser = $idUser;
+                            $modelTipoGrupoUsuarios->idCgGrupoUsuarios = $modelGrupoUsuarios->idCgGrupoUsuarios;
+                            $modelTipoGrupoUsuarios->idUser = $user->id;
 
-                        if($modelTipoGrupoUsuarios->save()){
+                            if($modelTipoGrupoUsuarios->save()){
 
-                            $datoIdGrupoArray[] = $modelTipoGrupoUsuarios->idUser;
+                                $datoIdGrupoArray[] = $modelTipoGrupoUsuarios->idUser;
 
-                        }else{
-                            $saveDataValid = false;
-                            $errors = array_merge($errors, $modelTipoGrupoUsuarios->getErrors());
-                            break;
+                            }else{
+                                $saveDataValid = false;
+                                $errors = array_merge($errors, $modelTipoGrupoUsuarios->getErrors());
+                                break;
+                            }
+                        }
+                    }else{
+                        foreach ($request['idUsers'] as $key => $idUser) {
+                            $modelTipoGrupoUsuarios = new CgTiposGruposUsuarios();
+
+                            $modelTipoGrupoUsuarios->idCgGrupoUsuarios = $modelGrupoUsuarios->idCgGrupoUsuarios;
+                            $modelTipoGrupoUsuarios->idUser = $idUser;
+
+                            if($modelTipoGrupoUsuarios->save()){
+
+                                $datoIdGrupoArray[] = $modelTipoGrupoUsuarios->idUser;
+
+                            }else{
+                                $saveDataValid = false;
+                                $errors = array_merge($errors, $modelTipoGrupoUsuarios->getErrors());
+                                break;
+                            }
                         }
                     }
                 }else{
@@ -512,7 +540,7 @@ class GruposUsuariosController extends Controller
                     $dataGrupoUsuarios .= ', Ids Usuarios: '.implode(', ', $datoIdGrupoArray);
                     $dataGrupoUsuarios .= ', Nombres Usuarios: '.implode(', ', $nombresUsuariosArray);
                     $dataGrupoUsuarios .= ', Fecha creación: '.$modelGrupoUsuarios->creacionCgGrupoUsuarios;
-                    $dataGrupoUsuarios .= ', Estado: '.Yii::$app->params['statusTodoNumber'][$modelGrupoUsuarios->estadoCgGrupoUsuarios];
+                    $dataGrupoUsuarios .= ', Estado: '.CgEstados::getTextoEstado('statusTodoNumber', $modelGrupoUsuarios->estadoCgGrupoUsuarios);
 
                     $transaction->commit();  
 
@@ -626,7 +654,7 @@ class GruposUsuariosController extends Controller
                 $dataGrupoUsuariosOld .= ', Nombre Grupo: '.$modelGrupoUsuarios->nombreCgGrupoUsuarios;
                 $dataGrupoUsuariosOld .= ', Ids Usuarios: '.$idUsuarios;
                 $dataGrupoUsuariosOld .= ', Nombres Usuarios: '.implode(', ', $nombresUsuariosArray);
-                $dataGrupoUsuariosOld .= ', Estado: '.Yii::$app->params['statusTodoNumber'][$modelGrupoUsuarios->estadoCgGrupoUsuarios];
+                $dataGrupoUsuariosOld .= ', Estado: '.CgEstados::getTextoEstado('statusTodoText', $modelGrupoUsuarios->estadoCgGrupoUsuarios);
 
                 $modelGrupoUsuariosOld = clone $modelGrupoUsuarios;
                 $modelGrupoUsuarios->attributes = $request;
@@ -722,7 +750,7 @@ class GruposUsuariosController extends Controller
                     $dataGrupoUsuarios .= ', Ids usuarios: '.implode(', ', $datoIdGrupoArray);
                     $dataGrupoUsuarios .= ', Nombres de usuarios: '.implode(', ', $nombresUsuariosArray);
                     $dataGrupoUsuarios .= ', Fecha creación: '.$modelGrupoUsuarios->creacionCgGrupoUsuarios;
-                    $dataGrupoUsuarios .= ', Estado: '.Yii::$app->params['statusTodoNumber'][$modelGrupoUsuarios->estadoCgGrupoUsuarios];
+                    $dataGrupoUsuarios .= ', Estado: '.CgEstados::getTextoEstado('statusTodoText', $modelGrupoUsuarios->estadoCgGrupoUsuarios);
 
                     $transaction->commit(); 
 
@@ -810,10 +838,10 @@ class GruposUsuariosController extends Controller
 
                 $model = $this->findModel($dataExplode[0]);
                 $modelOld = clone $model;
-                if ($model->estadoCgGrupoUsuarios == yii::$app->params['statusTodoText']['Activo']) {
-                    $model->estadoCgGrupoUsuarios = yii::$app->params['statusTodoText']['Inactivo'];
+                if ($model->estadoCgGrupoUsuarios == CgEstados::getCodigoEstado('statustodoText', 'activo')) {
+                    $model->estadoCgGrupoUsuarios = CgEstados::getCodigoEstado('statustodoText', 'inactivo');
                 } else {
-                    $model->estadoCgGrupoUsuarios = yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoCgGrupoUsuarios = CgEstados::getCodigoEstado('statustodoText', 'activo');
                 }
 
                 if ($model->save()) {
@@ -824,14 +852,14 @@ class GruposUsuariosController extends Controller
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->username, //username
                         Yii::$app->controller->route, //Modulo
-                        Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$model->estadoCgGrupoUsuarios] . ', id: '. $model->idCgGrupoUsuarios.' de Grupo usuarios: '.$model->nombreCgGrupoUsuarios,
+                        Yii::$app->params['eventosLogText']['ChangeStatus'] . CgEstados::getTextoEstado('statusTodoText',$model->estadoCgGrupoUsuarios) . ', id: '. $model->idCgGrupoUsuarios.' de Grupo usuarios: '.$model->nombreCgGrupoUsuarios,
                         [],
                         [], //Data
                         array() //No validar estos campos
                     );                  
                     /***    Fin log Auditoria   ***/   
 
-                    $dataResponse[] = array('id' => $model->idCgGrupoUsuarios, 'status' => $model->estadoCgGrupoUsuarios, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgGrupoUsuarios], 'idInitialList' => $dataExplode[1] * 1);
+                    $dataResponse[] = array('id' => $model->idCgGrupoUsuarios, 'status' => $model->estadoCgGrupoUsuarios, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgGrupoUsuarios), 'idInitialList' => $dataExplode[1] * 1);
                 } else {
                     $errors[] = $model->getErrors();
                     $saveDataValid = false;

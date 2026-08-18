@@ -55,7 +55,7 @@ class ReportesPersonalizados extends \yii\db\ActiveRecord
             [['nombreReportePersonalizado'], 'string', 'max' => 100],
             [['descripcionReportePersonalizado'], 'string', 'max' => 500],
             [['nombreReportePersonalizado'], 'unique'],
-            [['idUserCreadorReportePersonalizado'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUserCreadorReportePersonalizado' => 'id']],
+            [['idUserCreadorReportePersonalizado'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUserCreadorReportePersonalizado' => 'id']],
         ];
     }
 
@@ -82,6 +82,6 @@ class ReportesPersonalizados extends \yii\db\ActiveRecord
      */
     public function getIdUserCreadorReportePersonalizado0()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUserCreadorReportePersonalizado']);
+        return $this->hasOne(User::class, ['id' => 'idUserCreadorReportePersonalizado']);
     }
 }

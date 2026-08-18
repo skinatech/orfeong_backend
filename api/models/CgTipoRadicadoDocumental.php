@@ -51,8 +51,8 @@ class CgTipoRadicadoDocumental extends \yii\db\ActiveRecord
             [['idCgTipoRadicado', 'idGdTrdTipoDocumental'], 'required'],
             [['idCgTipoRadicado', 'idGdTrdTipoDocumental', 'estadoCgTipoRadicadoDocumental'], 'integer'],
             [['creacionCgTipoRadicadoDocumental'], 'safe'],
-            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::className(), 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
-            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::className(), 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
+            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::class, 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
+            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::class, 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
         ];
     }
 
@@ -77,7 +77,7 @@ class CgTipoRadicadoDocumental extends \yii\db\ActiveRecord
      */
     public function getIdGdTrdTipoDocumental0()
     {
-        return $this->hasOne(GdTrdTiposDocumentales::className(), ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
+        return $this->hasOne(GdTrdTiposDocumentales::class, ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
     }
 
     /**
@@ -87,6 +87,6 @@ class CgTipoRadicadoDocumental extends \yii\db\ActiveRecord
      */
     public function getIdCgTipoRadicado0()
     {
-        return $this->hasOne(CgTiposRadicados::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasOne(CgTiposRadicados::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 }

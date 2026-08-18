@@ -27,6 +27,7 @@ use api\components\HelperDynamicForms;
 use api\models\CgProveedoresExternos;
 use common\models\User;
 use api\models\UserDetalles;
+use api\models\CgEstados;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 
@@ -56,7 +57,7 @@ class CgProveedoresExternosController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -64,15 +65,15 @@ class CgProveedoresExternosController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -198,7 +199,7 @@ class CgProveedoresExternosController extends Controller
                     'tokenCgProveedorExterno'  => $infoRelation->tokenCgProveedorExterno,
                     'emailCgProveedorExterno'  => isset($infoRelation->userCgProveedorExterno0->email) ? $infoRelation->userCgProveedorExterno0->email : '',
                     'creacion'                 => $infoRelation->creacionCgProveedorExterno,
-                    'statusText'               => Yii::t('app', 'statusTodoNumber')[$infoRelation->estadoCgProveedorExterno],
+                    'statusText'               => cgEstados::getTextoEstado('statusTodoText', $infoRelation->estadoCgProveedorExterno),
                     'status'                   => $infoRelation->estadoCgProveedorExterno,
                     'rowSelect'                => false,
                     'idInitialList'            => 0
@@ -399,7 +400,7 @@ class CgProveedoresExternosController extends Controller
                 $user->generateAuthKey();
                 $user->accessToken = $user->generateAccessToken();
                 $user->fechaVenceToken = date("Y-m-d",strtotime($fecha_actual."+ ".Yii::$app->params['TimeExpireToken']." days"));
-                $user->status = Yii::$app->params['statusTodoText']['Activo'];
+                $user->status = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 $user->idRol = Yii::$app->params['idRoles']['Externo'];
                 $user->idUserTipo = Yii::$app->params['tipoUsuario']['Externo'];
 
@@ -546,7 +547,7 @@ class CgProveedoresExternosController extends Controller
 
                 $proveedorExterno = CgProveedoresExternos::findOne(['idCgProveedorExterno' => $id]);
 
-                $proveedorExterno->estadoCgProveedorExterno == yii::$app->params['statusTodoText']['Activo'] ? $estado = 'Activo' : $estado = 'Inactivo';
+                $proveedorExterno->estadoCgProveedorExterno == CgEstados::getCodigoEstado('statusTodoText', 'activo') ? $estado = 'Activo' : $estado = 'Inactivo';
 
                 $dataOld = 'Id proveedor: '.$proveedorExterno->idCgProveedorExterno;
                 $dataOld .= ', Nombre del proveedor externo: '.$proveedorExterno->nombreCgProveedorExterno;
@@ -690,11 +691,11 @@ class CgProveedoresExternosController extends Controller
 
                 $model = $this->findModel($dataExplode[0]);
 
-                if ($model->estadoCgProveedorExterno == yii::$app->params['statusTodoText']['Activo']) {
-                    $model->estadoCgProveedorExterno = yii::$app->params['statusTodoText']['Inactivo'];
+                if ($model->estadoCgProveedorExterno == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                    $model->estadoCgProveedorExterno = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
 
                 } else {
-                    $model->estadoCgProveedorExterno = yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoCgProveedorExterno = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 }
 
                 if ($model->save()) {
@@ -712,7 +713,7 @@ class CgProveedoresExternosController extends Controller
                     );
                     /***    Fin log Auditoria   ***/
 
-                    $dataResponse[] = array('id' => $model->idCgProveedorExterno, 'status' => $model->estadoCgProveedorExterno, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgProveedorExterno], 'idInitialList' => $dataExplode[1] * 1);
+                    $dataResponse[] = array('id' => $model->idCgProveedorExterno, 'status' => $model->estadoCgProveedorExterno, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgProveedorExterno), 'idInitialList' => $dataExplode[1] * 1);
 
                 } else {
                     $errors[] = $model->getErrors();
@@ -782,9 +783,7 @@ class CgProveedoresExternosController extends Controller
         #Consulta para obtener los datos del estado y fecha del proveedor
         $proveedorExterno = CgProveedoresExternos::findOne(['idCgProveedorExterno' => $request['idCgProveedorExterno']]);
 
-        $proveedorExterno->estadoCgProveedorExterno == yii::$app->params['statusTodoText']['Activo'] ? $estado = 'Activo' : $estado = 'Inactivo';
-
-        $data = 'Id proveedor: '.$proveedorExterno->idCgProveedorExterno;
+        $proveedorExterno->estadoCgProveedorExterno == cgEstados::getCodigoEstado('statusTodoText', 'activo') ? $estado = 'Activo' : $estado = 'Inactivo';        $data = 'Id proveedor: '.$proveedorExterno->idCgProveedorExterno;
         $data .= ', Nombre del proveedor externo: '.$proveedorExterno->nombreCgProveedorExterno;
         $data .= ', Token creación proveedor externo: '.$proveedorExterno->tokenCgProveedorExterno;
         $data .= ', Fecha creación proveedor externo: '.$proveedorExterno->creacionCgProveedorExterno;

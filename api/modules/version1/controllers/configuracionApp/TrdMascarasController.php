@@ -34,6 +34,7 @@ use yii\filters\auth\QueryParamAuth;
 use yii\filters\auth\CompositeAuth;
 
 use api\models\CgTrdMascaras;
+use api\models\CgEstados;
 
 
 /**
@@ -55,7 +56,7 @@ class TrdMascarasController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -63,15 +64,15 @@ class TrdMascarasController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index-list'  => ['GET'],                  
                 ],
@@ -90,7 +91,7 @@ class TrdMascarasController extends Controller
     {
         $dataList = [];
 
-        $modelMascaras = CgTrdMascaras::find()->where(['estadoCgTrdMascara' => Yii::$app->params['statusTodoText']['Activo']])->orderBy(['nombreCgTrdMascara' => SORT_ASC])->all();
+        $modelMascaras = CgTrdMascaras::find()->where(['estadoCgTrdMascara' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->orderBy(['nombreCgTrdMascara' => SORT_ASC])->all();
 
 
         foreach ($modelMascaras as $row) {

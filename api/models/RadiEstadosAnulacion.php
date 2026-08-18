@@ -73,6 +73,6 @@ class RadiEstadosAnulacion extends \yii\db\ActiveRecord
      */
     public function getRadiRadicadoAnulados()
     {
-        return $this->hasMany(RadiRadicadoAnulado::className(), ['idEstado' => 'idRadiEstadoAnulacion']);
+        return $this->hasMany(RadiRadicadoAnulado::class, ['idEstado' => 'idRadiEstadoAnulacion']);
     }
 }

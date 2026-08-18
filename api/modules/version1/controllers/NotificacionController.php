@@ -17,6 +17,7 @@
  */
 namespace api\modules\version1\controllers;
 
+use api\models\UserDetalles;
 use Yii;
 use api\components\HelperLanguageSelector;
 use api\components\HelperEncryptAes;
@@ -24,6 +25,7 @@ use api\components\HelperDynamicForms;
 use api\components\HelperLog;
 use api\components\HelperNotification;
 use api\models\Notificacion;
+use api\models\CgEstados;
 
 use yii\web\Controller;
 
@@ -49,7 +51,7 @@ class NotificacionController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -57,15 +59,15 @@ class NotificacionController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],   
                     'change-status'  => ['PUT'],        
@@ -81,77 +83,88 @@ class NotificacionController extends Controller
         HelperLanguageSelector::getPreferredLanguage();
     }
 
-
     /**
      * Lists all model notificacion.
      * @return mixed
      */
     public function actionIndex($request)
-    {    
-        if (!empty($request)) {
+    {
+        try {
+            if (!empty($request)) {
 
-            //*** Inicio desencriptación GET ***//
-            $decrypted = HelperEncryptAes::decryptGET($request, true);
-            if ($decrypted['status'] == true) {
-                $request = $decrypted['request'];
-            } else {
-                $request = '';
+                //*** Inicio desencriptación GET ***//
+                $decrypted = HelperEncryptAes::decryptGET($request, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+                } else {
+                    $request = '';
+                }
+                //*** Fin desencriptación GET ***//          
             }
-            //*** Fin desencriptación GET ***//          
-        }   
 
-        //Lista de campos de la configuracion
-        $dataList = [];
-        $dataBase64Params = "";
+            //Lista de campos de la configuracion
+            $dataList = [];
+            $dataBase64Params = "";
 
-        # Consulta todas las notificaciones activas
-        $relationNotification =  Notificacion::find()
-            ->where(['estadoNotificacion' => Yii::$app->params['statusTodoText']['Activo']])
-            ->andWhere(['idUserNotificado' => Yii::$app->user->identity->id]);
+            # Consulta todas las notificaciones activas
+            $relationNotification = Notificacion::find()
+                ->where(['estadoNotificacion' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+                ->andWhere(['idUserNotificado' => Yii::$app->user->identity->id]);
 
-        # Orden descendente para ver los últimos registros creados
-        $relationNotification->orderBy(['notificacion.idNotificacion' => SORT_ASC]);
+            $conteoNotification = $relationNotification->count();
 
-        # Limite de la consulta
-        // $relationNotification->limit(Yii::$app->params['limitDashboardRecords']);
-        $modelRelation = $relationNotification->all();
+            # Orden descendente para ver los últimos registros creados
+            $relationNotification->orderBy(['notificacion.idNotificacion' => SORT_DESC]);
 
-        /** Ordenando array de forma reversa para que el initial-list lo maneje con el mismo estandar actual */
-        $modelRelation = array_reverse($modelRelation);
+            # Limite de la consulta
+            $relationNotification->limit(10);
+            $modelRelation = $relationNotification->all();
 
-        foreach($modelRelation as $dataRelation) { 
+            foreach ($modelRelation as $dataRelation) {
 
-            $dataBase64Params = array(
-                str_replace(array('/', '+'), array('_', '-'), base64_encode($dataRelation->idNotificacion)),
-            );
-            
-            # Listado de informacion
-            $dataList[] = array(
-                'data'              => $dataBase64Params,
-                'id'                => $dataRelation->idNotificacion,
-                'creatorUser'       => $dataRelation->idUserCreador0->userDetalles->nombreUserDetalles.' '.$dataRelation->idUserCreador0->userDetalles->apellidoUserDetalles,
-                'notification'      => $dataRelation->notificacion,
-                'url'               => $dataRelation->urlNotificacion,                   
-                'date'              => $dataRelation->creacionNotificacion,
-                'rowSelect'         => false,
-                'idInitialList'     => 0
-            );                
+                $userDetalles = UserDetalles::find()->where(['idUser' => $dataRelation->idUserCreador])->one();
+                $nombreUserDetalles = $userDetalles->nombreUserDetalles ?? '';
+                $apellidoUserDetalles = $userDetalles->apellidoUserDetalles ?? '';
+
+                $dataBase64Params = array(
+                    str_replace(array('/', '+'), array('_', '-'), base64_encode($dataRelation->idNotificacion)),
+                );
+
+                # Listado de informacion
+                $dataList[] = array(
+                    'data'              => $dataBase64Params,
+                    'id'                => $dataRelation->idNotificacion,
+                    'creatorUser'       => $nombreUserDetalles . ' ' . $apellidoUserDetalles,
+                    'notification'      => $dataRelation->notificacion,
+                    'url'               => $dataRelation->urlNotificacion,
+                    'date'              => $dataRelation->creacionNotificacion,
+                    'rowSelect'         => false,
+                    'idInitialList'     => 0
+                );
+            }
+
+            // Validar que el formulario exista 
+            $formType = HelperDynamicForms::createDataForForm('indexNotificacion');
+
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => 'Ok',
+                'data' => $dataList,
+                'count' => $conteoNotification,
+                'filtersData' => $formType,
+                'status' => 200,
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        } catch (\Exception $e) {
+            Yii::error("Error en actionIndex: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
+            ];
         }
-
-        // Validar que el formulario exista 
-        $formType = HelperDynamicForms::createDataForForm('indexNotificacion');
-        
-        Yii::$app->response->statusCode = 200;
-        $response = [
-            'message' => 'Ok',
-            'data' => $dataList,
-            'filtersData' => $formType,       
-            'status' => 200,
-        ];
-        return HelperEncryptAes::encrypt($response, true);
-
     }
-
 
     /* Cambio de estado de las notificaciones */
     public function actionChangeStatus()
@@ -187,11 +200,11 @@ class NotificacionController extends Controller
                 $dataExplode = explode('|', $value);
                 $model = $this->findModel($dataExplode[0]);
 
-                if ($model->estadoNotificacion == Yii::$app->params['statusTodoText']['Activo']) {
-                    $model->estadoNotificacion = Yii::$app->params['statusTodoText']['Inactivo'];
+                if ($model->estadoNotificacion == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                    $model->estadoNotificacion = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
 
                 } else {
-                    $model->estadoNotificacion = Yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoNotificacion = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 }
 
                 if ($model->save()) {
@@ -202,14 +215,14 @@ class NotificacionController extends Controller
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->username, //username
                         Yii::$app->controller->route, //Modulo
-                        Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$model->estadoNotificacion] . ', id: '. $model->idNotificacion.' de la notificación: '.$model->notificacion,// texto para almacenar en el evento
+                        Yii::$app->params['eventosLogText']['ChangeStatus'] . CgEstados::getTextoEstado('statusTodoText', $model->estadoNotificacion) . ', id: '. $model->idNotificacion.' de la notificación: '.$model->notificacion,// texto para almacenar en el evento
                         [], //Data old
                         [], //data
                         array() //No validar estos campos
                     );
                     /***    Fin log Auditoria   ***/
 
-                    $dataResponse[] = array('id' => $model->idNotificacion, 'status' => $model->estadoNotificacion, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoNotificacion], 'idInitialList' => $dataExplode[1] * 1);
+                    $dataResponse[] = array('id' => $model->idNotificacion, 'status' => $model->estadoNotificacion, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoNotificacion), 'idInitialList' => $dataExplode[1] * 1);
                     
                 } else {
                     $errors[] = $model->getErrors();
@@ -290,8 +303,8 @@ class NotificacionController extends Controller
                 $dataExplode = explode('|', $value);
                 $model = $this->findModel($dataExplode[0]);
 
-                if ($model->estadoNotificacion == Yii::$app->params['statusTodoText']['Activo']) {
-                    $model->estadoNotificacion = Yii::$app->params['statusTodoText']['Inactivo'];
+                if ($model->estadoNotificacion == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                    $model->estadoNotificacion = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                 } 
 
                 if ($model->save()) {
@@ -302,14 +315,14 @@ class NotificacionController extends Controller
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->username, //username
                         Yii::$app->controller->route, //Modulo
-                        Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$model->estadoNotificacion] . ', id: '. $model->idNotificacion.' de la notificación: '.$model->notificacion,// texto para almacenar en el evento
+                        Yii::$app->params['eventosLogText']['ChangeStatus'] . CgEstados::getTextoEstado('statusTodoText', $model->estadoNotificacion) . ', id: '. $model->idNotificacion.' de la notificación: '.$model->notificacion,// texto para almacenar en el evento
                         [], //Data old
                         [], //data
                         array() //No validar estos campos
                     );
                     /***    Fin log Auditoria   ***/
 
-                    $dataResponse[] = array('id' => $model->idNotificacion, 'status' => $model->estadoNotificacion, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoNotificacion], 'idInitialList' => $dataExplode[1] * 1);
+                    $dataResponse[] = array('id' => $model->idNotificacion, 'status' => $model->estadoNotificacion, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoNotificacion), 'idInitialList' => $dataExplode[1] * 1);
                     
                 } else {
                     $errors[] = $model->getErrors();

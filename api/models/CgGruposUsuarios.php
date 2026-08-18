@@ -74,6 +74,6 @@ class CgGruposUsuarios extends \yii\db\ActiveRecord
      */
     public function getCgtiposGruposUsuarios()
     {
-        return $this->hasMany(CgTiposGruposUsuarios::className(), ['idGrupoUsuarios' => 'idCgGrupoUsuarios']);
+        return $this->hasMany(CgTiposGruposUsuarios::class, ['idGrupoUsuarios' => 'idCgGrupoUsuarios']);
     }
 }

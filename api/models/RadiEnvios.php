@@ -59,17 +59,18 @@ class RadiEnvios extends \yii\db\ActiveRecord
     public function rules()
     {
         return [
-            [['observacionRadiEnvio', 'idUser', 'idRadiRadicado', 'idCgRegional', 'idCgProveedores', 'idCgEnvioServicio'], 'required'],
+            [['idUser', 'idRadiRadicado', 'idCgRegional', 'idCgProveedores', 'idCgEnvioServicio'], 'required'],
             [['idUser', 'idRadiRadicado', 'idCgRegional', 'idCgProveedores', 'idCgEnvioServicio', 'estadoRadiEnvio'], 'integer'],
             [['creacionRadiEnvio'], 'safe'],
-            [['numeroGuiaRadiEnvio', 'extensionRadiEnvio'], 'string', 'max' => 20],
+            [['numeroGuiaRadiEnvio', 'extensionRadiEnvio', 'destino'], 'string', 'max' => 20],
+            [['direccionCliente'], 'string', 'max' => 150],
             [['observacionRadiEnvio'], 'string', 'max' => 500],
             [['rutaRadiEnvio'], 'string', 'max' => 250],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
-            [['idCgEnvioServicio'], 'exist', 'skipOnError' => true, 'targetClass' => CgEnvioServicios::className(), 'targetAttribute' => ['idCgEnvioServicio' => 'idCgEnvioServicio']],
-            [['idCgProveedores'], 'exist', 'skipOnError' => true, 'targetClass' => CgProveedores::className(), 'targetAttribute' => ['idCgProveedores' => 'idCgProveedor']],
-            [['idCgRegional'], 'exist', 'skipOnError' => true, 'targetClass' => CgRegionales::className(), 'targetAttribute' => ['idCgRegional' => 'idCgRegional']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            //[['idCgEnvioServicio'], 'exist', 'skipOnError' => true, 'targetClass' => CgEnvioServicios::class, 'targetAttribute' => ['idCgEnvioServicio' => 'idCgEnvioServicio']],
+            //[['idCgProveedores'], 'exist', 'skipOnError' => true, 'targetClass' => CgProveedores::class, 'targetAttribute' => ['idCgProveedores' => 'idCgProveedor']],
+            [['idCgRegional'], 'exist', 'skipOnError' => true, 'targetClass' => CgRegionales::class, 'targetAttribute' => ['idCgRegional' => 'idCgRegional']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
         ];
     }
 
@@ -81,6 +82,10 @@ class RadiEnvios extends \yii\db\ActiveRecord
         return [
             'idRadiEnvio' => 'Id envío',
             'numeroGuiaRadiEnvio' => 'Número guía de envío',
+            'pesoEnvio' => 'peso total del envio',
+            'medidasEnvioAt' => 'medidas del ennvio Alto',
+            'medidasEnvioAc' => 'medidas del ennvio Ancho',
+            'medidasEnvioLg' => 'medidas del ennvio Largo',
             'observacionRadiEnvio' => 'Observación',
             'idUser' => 'Usuario',
             'idRadiRadicado' => 'Radicado',
@@ -91,6 +96,12 @@ class RadiEnvios extends \yii\db\ActiveRecord
             'extensionRadiEnvio' => 'Extensión',
             'estadoRadiEnvio' => 'Estado envío',
             'creacionRadiEnvio' => 'Creación envío',
+            'tarifaEnvio' => 'Tarifa de envío',
+            'destino' => 'Tipo de destino',
+            'direccionCliente' => 'Dirección de destino',
+            'idNivelGeografico3' => 'Municipio de destino',
+            'idNivelGeografico2' => 'Departamento de destino',
+            'idNivelGeografico1' => 'País de destino'
         ];
     }
 
@@ -101,7 +112,7 @@ class RadiEnvios extends \yii\db\ActiveRecord
      */
     public function getIdRadiRadicado0()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -111,7 +122,7 @@ class RadiEnvios extends \yii\db\ActiveRecord
      */
     public function getIdCgEnvioServicio0()
     {
-        return $this->hasOne(CgEnvioServicios::className(), ['idCgEnvioServicio' => 'idCgEnvioServicio']);
+        return $this->hasOne(CgEnvioServicios::class, ['idCgEnvioServicio' => 'idCgEnvioServicio']);
     }
 
     /**
@@ -121,7 +132,7 @@ class RadiEnvios extends \yii\db\ActiveRecord
      */
     public function getIdCgProveedores0()
     {
-        return $this->hasOne(CgProveedores::className(), ['idCgProveedor' => 'idCgProveedores']);
+        return $this->hasOne(CgProveedores::class, ['idCgProveedor' => 'idCgProveedores']);
     }
 
     /**
@@ -131,7 +142,7 @@ class RadiEnvios extends \yii\db\ActiveRecord
      */
     public function getIdCgRegional0()
     {
-        return $this->hasOne(CgRegionales::className(), ['idCgRegional' => 'idCgRegional']);
+        return $this->hasOne(CgRegionales::class, ['idCgRegional' => 'idCgRegional']);
     }
 
     /**
@@ -141,7 +152,7 @@ class RadiEnvios extends \yii\db\ActiveRecord
      */
     public function getIdUser0()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 
     /**
@@ -151,6 +162,45 @@ class RadiEnvios extends \yii\db\ActiveRecord
      */
     public function getRadiEnviosDevolucions()
     {
-        return $this->hasMany(RadiEnviosDevolucion::className(), ['idRadiEnvio' => 'idRadiEnvio']);
+        return $this->hasMany(RadiEnviosDevolucion::class, ['idRadiEnvio' => 'idRadiEnvio']);
+    }
+
+    /**
+     * Gets query for [[IdNivelGeografico20]].
+     *
+     * @return \yii\db\ActiveQuery
+     */
+    public function getIdNivelGeografico20()
+    {
+        return $this->hasOne(NivelGeografico2::class, ['nivelGeografico2' => 'idNivelGeografico2']);
+    }
+
+    /**
+     * Gets query for [[IdNivelGeografico10]].
+     *
+     * @return \yii\db\ActiveQuery
+     */
+    public function getIdNivelGeografico10()
+    {
+        return $this->hasOne(NivelGeografico1::class, ['nivelGeografico1' => 'idNivelGeografico1']);
+    }
+
+    /**
+     * Gets query for [[IdNivelGeografico30]].
+     *
+     * @return \yii\db\ActiveQuery
+     */
+    public function getIdNivelGeografico30()
+    {
+        return $this->hasOne(NivelGeografico3::class, ['nivelGeografico3' => 'idNivelGeografico3']);
+    }
+
+    /**
+     * Devuelve el código de estado
+     * @return int
+     */
+    public function getEstadoCode(): int
+    {
+        return $this->estadoRadiEnvio;
     }
 }

@@ -29,6 +29,7 @@ use api\models\CgProveedores;
 use api\models\CgProveedoresRegional;
 use api\models\CgProveedoresServicios;
 use api\models\CgRegionales;
+use api\models\CgEstados;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 
@@ -59,7 +60,7 @@ class CgProveedoresController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -67,15 +68,15 @@ class CgProveedoresController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -156,7 +157,7 @@ class CgProveedoresController extends Controller
                 $relationProveedores = HelperQueryDb::getQuery('leftJoin', $relationProveedores, 'cgProveedoresRegional', ['cgProveedores' => 'idCgProveedor', 'cgProveedoresRegional' => 'idCgProveedor']); 
                 //->leftJoin('cgProveedoresServicios', ' cgProveedoresServicios . idCgProveedor  =  cgProveedores . idCgProveedor ');
                 $relationProveedores = HelperQueryDb::getQuery('leftJoin', $relationProveedores, 'cgProveedoresServicios', ['cgProveedores' => 'idCgProveedor', 'cgProveedoresServicios' => 'idCgProveedor']);     
-                // ->where(["cgProveedores.estadoCgProveedor" => Yii::$app->params['statusTodoText']['Activo']]);
+                // ->where(["cgProveedores.estadoCgProveedor" => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
                 
             # Se reitera $dataWhere para solo obtener los campos con datos
             foreach ($dataWhere as $field => $value) {
@@ -224,7 +225,7 @@ class CgProveedoresController extends Controller
                     'nombreServicio'        => $nombreServicio,
                     'nombreRegional'        => $nombreRegional,
                     'creacion'              => $infoRelation->creacionCgProveedor,
-                    'statusText'            => Yii::t('app', 'statusTodoNumber')[$infoRelation->estadoCgProveedor],
+                    'statusText'            => CgEstados::getTextoEstado('statusTodoText', $infoRelation->estadoCgProveedor),
                     'status'                => $infoRelation->estadoCgProveedor,
                     'rowSelect'             => false,
                     'idInitialList'         => 0
@@ -586,6 +587,8 @@ class CgProveedoresController extends Controller
                 $data = '';
                 $dataOld = '';
 
+                // dd($request);
+
                 $transaction = Yii::$app->db->beginTransaction();                
 
                 # Consulta de relación de proveedores
@@ -618,22 +621,33 @@ class CgProveedoresController extends Controller
 
                         $modelRegional = CgProveedoresRegional::findOne(['idCgProveedor' => $id]);
                         $modelServicios = CgProveedoresServicios::findOne(['idCgProveedor' => $id]);
-
-                        if(isset($idRegion['region'])) {
-                            if(!in_array($modelRegional->idCgRegional, $idRegion['region'])){
+                     
+                        if(isset($modelRegional)){
+                            if(isset($idRegion['region'])) {
+                                if(!in_array($modelRegional->idCgRegional, $idRegion['region'])){
+                                    $idRegion['region'][] = $modelRegional->idCgRegional;
+                                }
+                            } else {
                                 $idRegion['region'][] = $modelRegional->idCgRegional;
                             }
-                        } else {
-                            $idRegion['region'][] = $modelRegional->idCgRegional;
                         }
-
-                        if(isset($idServi['servicio'])) {
-                            if(!in_array($modelServicios->idCgEnvioServicios, $idServi['servicio'])){
+                        else{
+                            $idRegion['region'][] = $request['idCgRegional'][0];
+                        }
+                        
+                        if($modelServicios){
+                            if(isset($idServi['servicio'])) {
+                                if(!in_array($modelServicios->idCgEnvioServicios, $idServi['servicio'])){
+                                    $idServi['servicio'][] = $modelServicios->idCgEnvioServicios;
+                                }
+                            } else {
                                 $idServi['servicio'][] = $modelServicios->idCgEnvioServicios;
-                            }
-                        } else {
-                            $idServi['servicio'][] = $modelServicios->idCgEnvioServicios;
-                        }                                  
+                            } 
+                        }
+                        else{
+                            $idServi['servicio'][] = $request['idServicioCgProveedor'][0];
+                        }
+                                                         
                     }    
                     #Para obtener nombre servicio
                     $servicios = CgEnvioServicios::findAll(['idCgEnvioServicio' => $idServi['servicio']]);
@@ -656,7 +670,7 @@ class CgProveedoresController extends Controller
                     }
 
                     if( isset($idRegion['region']) && isset($idServi['servicio'])){
-                        $estado == yii::$app->params['statusTodoText']['Activo'] ? $estado = 'Activo' : $estado = 'Inactivo';
+                        $estado == CgEstados::getCodigoEstado('statusTodoText', 'activo') ? $estado = 'Activo' : $estado = 'Inactivo';
 
                         $dataOld = 'Id proveedor: '.$idProv; 
                         $dataOld .= ', Nombre de la empresa que hace el envío de correspondencia: '.$name;
@@ -833,11 +847,11 @@ class CgProveedoresController extends Controller
 
                 $model = $this->findModel($dataExplode[0]);
                 
-                if ($model->estadoCgProveedor == yii::$app->params['statusTodoText']['Activo']) {
-                    $model->estadoCgProveedor = yii::$app->params['statusTodoText']['Inactivo'];
+                if ($model->estadoCgProveedor == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                    $model->estadoCgProveedor = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
 
                 } else {
-                    $model->estadoCgProveedor = yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoCgProveedor = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 }
 
                 if ($model->save()) {
@@ -848,14 +862,14 @@ class CgProveedoresController extends Controller
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->username, //username
                         Yii::$app->controller->route, //Modulo
-                        Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$model->estadoCgProveedor] . ', id: '. $model->idCgProveedor.' del proveedor: '.$model->nombreCgProveedor,// texto para almacenar en el evento
+                        Yii::$app->params['eventosLogText']['ChangeStatus'] . CgEstados::getTextoEstado('statusTodoText', $model->estadoCgProveedor) . ', id: '. $model->idCgProveedor.' del proveedor: '.$model->nombreCgProveedor,// texto para almacenar en el evento
                         [], //DataOld
                         [], //Data en string
                         array() //No validar estos campos
                     );
                     /***    Fin log Auditoria   ***/
 
-                    $dataResponse[] = array('id' => $model->idCgProveedor, 'status' => $model->estadoCgProveedor, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgProveedor], 'idInitialList' => $dataExplode[1] * 1);
+                    $dataResponse[] = array('id' => $model->idCgProveedor, 'status' => $model->estadoCgProveedor, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgProveedor), 'idInitialList' => $dataExplode[1] * 1);
 
                 } else {
                     $errors[] = $model->getErrors();
@@ -920,7 +934,7 @@ class CgProveedoresController extends Controller
     {
         $dataList = [];
         $servicios = CgEnvioServicios::find()
-            ->where(['estadoCgEnvioServicio' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoCgEnvioServicio' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->orderBy(['nombreCgEnvioServicio' => SORT_ASC])
             ->all();
 
@@ -954,7 +968,7 @@ class CgProveedoresController extends Controller
         #Consulta para obtener los datos del estado y fecha del proveedor
         $proveedor = CgProveedores::findOne(['nombreCgProveedor' => $request['nombreCgProveedor']]);
 
-        $proveedor->estadoCgProveedor == yii::$app->params['statusTodoText']['Activo'] ? $estado = 'Activo' : $estado = 'Inactivo';
+        $proveedor->estadoCgProveedor == CgEstados::getCodigoEstado('statusTodoText', 'activo') ? $estado = 'Activo' : $estado = 'Inactivo';
 
         $data = 'Id proveedor: '.$proveedor->idCgProveedor;
         $data .= ', Nombre de la empresa que hace el envío de correspondencia: '.$proveedor->nombreCgProveedor;

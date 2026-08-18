@@ -75,6 +75,6 @@ class GdTrdTiposDocumentalesTmp extends \yii\db\ActiveRecord
      */
     public function getGdTrdTmps()
     {
-        return $this->hasMany(GdTrdTmp::className(), ['idGdTrdTipoDocumentalTmp' => 'idGdTrdTipoDocumentalTmp']);
+        return $this->hasMany(GdTrdTmp::class, ['idGdTrdTipoDocumentalTmp' => 'idGdTrdTipoDocumentalTmp']);
     }
 }

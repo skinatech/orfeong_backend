@@ -73,7 +73,7 @@ class TiposPersonas extends \yii\db\ActiveRecord
      */
     public function getClientes()
     {
-        return $this->hasMany(Clientes::className(), ['idTipoPersona' => 'idTipoPersona']);
+        return $this->hasMany(Clientes::class, ['idTipoPersona' => 'idTipoPersona']);
     }
 
     /**
@@ -83,7 +83,7 @@ class TiposPersonas extends \yii\db\ActiveRecord
         $return = [];
         $model = TiposPersonas::find()
             ->select(['idTipoPersona', 'tipoPersona'])
-            ->where(['estadoPersona' => yii::$app->params['statusTodoText']['Activo']]);
+            ->where(['estadoPersona' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
         if ($id != null) {
             $model->orWhere(['idTipoPersona' => $id]);

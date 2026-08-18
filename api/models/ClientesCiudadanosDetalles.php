@@ -71,9 +71,9 @@ class ClientesCiudadanosDetalles extends \yii\db\ActiveRecord
             [['representanteCliente'], 'string', 'max' => 120],
             [['barrioClientesCiudadanoDetalle'], 'string', 'max' => 80],   
             [['telefonoFijoClienteCiudadanoDetalle'], 'string', 'max' => 25],  
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
-            [['idTipoIdentificacion'], 'exist', 'skipOnError' => true, 'targetClass' => TiposIdentificacion::className(), 'targetAttribute' => ['idTipoIdentificacion' => 'idTipoIdentificacion']],
-            [['idCliente'], 'exist', 'skipOnError' => true, 'targetClass' => Clientes::className(), 'targetAttribute' => ['idCliente' => 'idCliente']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
+            [['idTipoIdentificacion'], 'exist', 'skipOnError' => true, 'targetClass' => TiposIdentificacion::class, 'targetAttribute' => ['idTipoIdentificacion' => 'idTipoIdentificacion']],
+            [['idCliente'], 'exist', 'skipOnError' => true, 'targetClass' => Clientes::class, 'targetAttribute' => ['idCliente' => 'idCliente']],
         ];
     }
 
@@ -98,7 +98,7 @@ class ClientesCiudadanosDetalles extends \yii\db\ActiveRecord
             'grupoSisbenClienteCiudadanoDetalle' => '',
             'escolaridadClienteCiudadanoDetalle' => '',
             'estadoClienteCiudadanoDetalle' => 'Estado',
-            'creacionClienteCiudadanoDetalle' => 'Fecha creación',
+            'creacionClienteCiudadanoDetalle' => 'Fecha creación'
         ];
     }
 
@@ -109,7 +109,7 @@ class ClientesCiudadanosDetalles extends \yii\db\ActiveRecord
      */
     public function getUser()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 
     /**
@@ -119,7 +119,7 @@ class ClientesCiudadanosDetalles extends \yii\db\ActiveRecord
      */
     public function getTipoIdentificacion()
     {
-        return $this->hasOne(TiposIdentificacion::className(), ['idTipoIdentificacion' => 'idTipoIdentificacion']);
+        return $this->hasOne(TiposIdentificacion::class, ['idTipoIdentificacion' => 'idTipoIdentificacion']);
     }
 
     /**
@@ -129,6 +129,6 @@ class ClientesCiudadanosDetalles extends \yii\db\ActiveRecord
      */
     public function getCliente()
     {
-        return $this->hasOne(Clientes::className(), ['idCliente' => 'idCliente']);
+        return $this->hasOne(Clientes::class, ['idCliente' => 'idCliente']);
     }
 }

@@ -18,6 +18,7 @@
 namespace api\components;
 
 use Yii;
+use api\models\CgEstados;
 
 use api\models\CgGeneralBasesDatos;
 
@@ -32,7 +33,27 @@ class HelperOtherConnectionsDb {
     public static function otherConnectionsDB($newConnection) {
         $modelCgGeneralBasesDatos = CgGeneralBasesDatos::find()
             ->where(['nombreCgGeneralBasesDatos' => $newConnection])
-            ->andWhere(['estadoCgGeneralBasesDatos' => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(['estadoCgGeneralBasesDatos' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+            ->andWhere(['tipoCgGeneralBasesDatos' => Yii::$app->params['tipoCgGeneralBasesDatos']['migracion']])
+            ->one();
+        $otherConnection = new \yii\db\Connection([
+            'dsn' => ''. $modelCgGeneralBasesDatos->dnsCgGeneralBasesDatos .':host='. $modelCgGeneralBasesDatos->hostCgGeneralBasesDatos .';port='. $modelCgGeneralBasesDatos->portCgGeneralBasesDatos .';dbname='. $modelCgGeneralBasesDatos->dbnameCgGeneralBasesDatos .'',
+            'username' => $modelCgGeneralBasesDatos->usernameCgGeneralBasesDatos,
+            'password' => $modelCgGeneralBasesDatos->passCgGeneralBasesDatos,
+        ]);
+        // dd($otherConnection);
+        return $otherConnection;
+    }
+
+    /**
+     * Funcion de conexion con otras bases de datos
+     */
+    public static function otherConnectionsDBVisor($newConnection) {
+        $modelCgGeneralBasesDatos = CgGeneralBasesDatos::find()
+            ->where(['nombreCgGeneralBasesDatos' => $newConnection])
+            ->andWhere(['estadoCgGeneralBasesDatos' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+            ->andWhere(['tipoCgGeneralBasesDatos' => Yii::$app->params['tipoCgGeneralBasesDatos']['visor']])
+            ->andWhere(['nombreCgGeneralBasesDatos' => $newConnection])
             ->one();
         $otherConnection = new \yii\db\Connection([
             'dsn' => ''. $modelCgGeneralBasesDatos->dnsCgGeneralBasesDatos .':host='. $modelCgGeneralBasesDatos->hostCgGeneralBasesDatos .';port='. $modelCgGeneralBasesDatos->portCgGeneralBasesDatos .';dbname='. $modelCgGeneralBasesDatos->dbnameCgGeneralBasesDatos .'',

@@ -78,6 +78,6 @@ class GdTrdDependenciasTmp extends \yii\db\ActiveRecord
      */
     public function getGdTrdTmps()
     {
-        return $this->hasMany(GdTrdTmp::className(), ['idGdTrdDependenciaTmp' => 'idGdTrdDependenciaTmp']);
+        return $this->hasMany(GdTrdTmp::class, ['idGdTrdDependenciaTmp' => 'idGdTrdDependenciaTmp']);
     }
 }

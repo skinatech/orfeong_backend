@@ -19,6 +19,9 @@
 namespace api\models;
 
 use Yii;
+use api\models\CgEstados;
+use api\models\CgTiposRadicados;
+
 
 /**
  * This is the model class for table "radiRadicados".
@@ -49,12 +52,8 @@ use Yii;
  * @property int $numeroCuenta nuemero de cuenta
  * @property int|null $idGdTrdSerie Serie
  * @property int|null $idGdTrdSubserie Subserie
- * @property string $cargoFonpreconFormRadiRadicado
- * @property string medioRespuestaFonpreconFormRadiRadicado
- * @property string $calidadCausanteFonpreconFormRadiRadicado
- * @property string $empleadorFonpreconFormRadiRadicado
- * @property string $categoriaPrestacionFonpreconFormRadiRadicado
- * @property string $categoriaBeneficiarioFonpreconFormRadiRadicado
+ * 
+ * @property int|null $clasificacionRadiRadicado Clasificación del radicado: 0=Sin clasificación, 1=Reservado, 2=Clasificado
  *
  * @property RadiAgendaRadicados[] $radiAgendaRadicados
  * @property RadiDocumentos[] $radiDocumentos
@@ -72,7 +71,7 @@ use Yii;
  * @property idTrdDepeUserCreador $idTrdDepeUserCreador
  * @property RadiRadicadoAnulado[] $radiRadicadoAnulados
  * @property RadiRadicadosAsociados[] $radiRadicadosAsociados
- * @property RadiRemitentes[] $radiRemitentes
+ * @property RadiRemitentes $radiRemitentes
  * @property GdExpedientesInclusion $GdExpedienteInclusion
  * @property autorizacionRadiRadicados $autorizacionRadiRadicados
  * @property int|null $idRadiRadicadoPadre Radicado padre en la combinación de correspondencia
@@ -93,25 +92,26 @@ class RadiRadicados extends \yii\db\ActiveRecord
     public function rules()
     {
         return [
-            [['numeroRadiRadicado', 'asuntoRadiRadicado', 'fechaVencimientoRadiRadicados', 'idTrdTipoDocumental', 'user_idCreador', 'idTrdDepeUserTramitador', 'user_idTramitador', 'idCgTipoRadicado', 'idCgMedioRecepcion'], 'required'],
+            [['numeroRadiRadicado', 'asuntoRadiRadicado', 'fechaVencimientoRadiRadicados', 'idTrdTipoDocumental', 'user_idCreador', 'idCgTipoRadicado', 'idCgMedioRecepcion'], 'required'],
             [['fechaVencimientoRadiRadicados', 'creacionRadiRadicado', 'fechaDocumentoRadiRadicado'], 'safe'],
-            [['estadoRadiRadicado', 'idTrdTipoDocumental', 'user_idCreador', 'idTrdDepeUserTramitador', 'user_idTramitador', 'user_idTramitadorOld', 'PrioridadRadiRadicados', 'idCgTipoRadicado', 'idCgMedioRecepcion', 'idTrdDepeUserCreador', 'cantidadCorreosRadicado', 'idGdTrdSerie', 'idGdTrdSubserie', 'autorizacionRadiRadicados', 'idRadiRadicadoPadre'], 'integer'],
+            [['estadoRadiRadicado', 'idTrdTipoDocumental', 'user_idCreador', 'idTrdDepeUserTramitador', 'user_idTramitador', 'user_idTramitadorOld', 'PrioridadRadiRadicados', 'idCgTipoRadicado', 'idCgMedioRecepcion', 'idTrdDepeUserCreador', 'cantidadCorreosRadicado', 'idGdTrdSerie', 'idGdTrdSubserie', 'autorizacionRadiRadicados', 'idRadiRadicadoPadre', 'tipoPermisoRadiRadicado', 'clasificacionRadiRadicado'], 'integer'],
             [['isRadicado', 'firmaDigital'], 'integer'],
-            [['numeroRadiRadicado', 'descripcionAnexoRadiRadicado', 'radicadoOrigen' ], 'string', 'max' => 80],
+            [['numeroRadiRadicado', 'radicadoOrigen' ], 'string', 'max' => 80],
+            [['descripcionAnexoRadiRadicado'], 'string', 'max' => 255],
             [['asuntoRadiRadicado'], 'string', 'max' => 4000],
             [['foliosRadiRadicado'], 'string', 'max' => 20],
-            [['observacionRadiRadicado', 'cargoFonpreconFormRadiRadicado', 'calidadCausanteFonpreconFormRadiRadicado', 'empleadorFonpreconFormRadiRadicado', 'categoriaPrestacionFonpreconFormRadiRadicado', 'categoriaBeneficiarioFonpreconFormRadiRadicado', 'medioRespuestaFonpreconFormRadiRadicado'], 'string'],
+            [['observacionRadiRadicado'], 'string'],
             [['numeroRadiRadicado'], 'unique'],
-            [['idGdTrdSerie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSeries::className(), 'targetAttribute' => ['idGdTrdSerie' => 'idGdTrdSerie']],
-            [['idGdTrdSubserie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSubseries::className(), 'targetAttribute' => ['idGdTrdSubserie' => 'idGdTrdSubserie']],
-            [['idCgMedioRecepcion'], 'exist', 'skipOnError' => true, 'targetClass' => CgMediosRecepcion::className(), 'targetAttribute' => ['idCgMedioRecepcion' => 'idCgMedioRecepcion']],
-            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::className(), 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
-            [['idTrdDepeUserCreador'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::className(), 'targetAttribute' => ['idTrdDepeUserCreador' => 'idGdTrdDependencia']], 
-            [['idTrdDepeUserTramitador'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::className(), 'targetAttribute' => ['idTrdDepeUserTramitador' => 'idGdTrdDependencia']],
-            [['idTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::className(), 'targetAttribute' => ['idTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
-            [['user_idCreador'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['user_idCreador' => 'id']],
+            [['idGdTrdSerie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSeries::class, 'targetAttribute' => ['idGdTrdSerie' => 'idGdTrdSerie']],
+            [['idGdTrdSubserie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSubseries::class, 'targetAttribute' => ['idGdTrdSubserie' => 'idGdTrdSubserie']],
+            [['idCgMedioRecepcion'], 'exist', 'skipOnError' => true, 'targetClass' => CgMediosRecepcion::class, 'targetAttribute' => ['idCgMedioRecepcion' => 'idCgMedioRecepcion']],
+            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::class, 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
+            [['idTrdDepeUserCreador'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::class, 'targetAttribute' => ['idTrdDepeUserCreador' => 'idGdTrdDependencia']], 
+            [['idTrdDepeUserTramitador'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::class, 'targetAttribute' => ['idTrdDepeUserTramitador' => 'idGdTrdDependencia']],
+            [['idTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::class, 'targetAttribute' => ['idTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
+            [['user_idCreador'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['user_idCreador' => 'id']],
             [['numeroFactura', 'numeroContrato'], 'string', 'max' => 100],
-            [['valorFactura','numeroCuenta'], 'number'],
+            [['valorFactura','numeroCuenta', 'esMasivoRadiRadicado'], 'number'],
         ];
     }
 
@@ -152,12 +152,11 @@ class RadiRadicados extends \yii\db\ActiveRecord
             'numeroContrato' => 'Número de contrato',
             'valorFactura' => 'Valor factura',
             'numeroCuenta' => 'Numero Cuenta',
-            'cargoFonpreconFormRadiRadicado' => 'Cargo',
-            'medioRespuestaFonpreconFormRadiRadicado' => 'Medio Respuesta',
-            'calidadCausanteFonpreconFormRadiRadicado' => 'Calidad Causante',
-            'empleadorFonpreconFormRadiRadicado' => 'Empleador',
-            'categoriaPrestacionFonpreconFormRadiRadicado' => 'Categoria Prestacion',
-            'categoriaBeneficiarioFonpreconFormRadiRadicado' => 'Categoria Beneficiario',
+            'datoAutoridadRadiradicados' => 'Dato Autoridad',
+            'esMasivoRadiRadicado' => 'Es masivo',
+            'tipoPermisoRadiRadicado' => 'Tipo Permiso Radicado',
+            'aplicaTerminosRadiRadicado' => 'Aplica Terminos',
+            'clasificacionRadiRadicado' => 'Clasificación del radicado',
         ];
     }
 
@@ -166,12 +165,18 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function beforeSave($insert)
     {
-        if ($insert) {
-            # Se valida si el parametro "activateRadiTmp" está inactivo o el tipo de radicado es de entrada o pqrs para guardar el registro como un radicado y no un temporal
-            if (Yii::$app->params['activateRadiTmp'] == false || $this->idCgTipoRadicado == Yii::$app->params['idCgTipoRadicado']['radiEntrada'] || $this->idCgTipoRadicado == Yii::$app->params['idCgTipoRadicado']['radiPqrs']) {
-                $this->isRadicado = 1; // 0 (false): temporal, 1 (true): radicado
-            }
+        if($insert){
+            // anadir validacion para evaluar si el tipo de radicado es definitivo o temporal
+            $cgTiposRadicados = CgTiposRadicados::findOne(['idCgTipoRadicado' => $this->idCgTipoRadicado]);
+            if(!empty($cgTiposRadicados)){
+                if($cgTiposRadicados->radicadoDefinitivo ==  CgEstados::getCodigoEstado('statusTodoText', 'activo')){
+                    $this->isRadicado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                }else{
+                    $this->isRadicado = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+                }
+            }    
         }
+
         return true;
     }
 
@@ -188,6 +193,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
             /** Espacio para personalizacion del cliente */
             'numeroFactura' => 'LIKE', 'numeroContrato' => 'LIKE', 'valorFactura' => 'LIKE', 'numeroCuenta' => 'LIKE',
             /** Fin Espacio para personalizacion del cliente */
+            'tipoPermisoRadiRadicado' => 'IN',
         ];
 
         $inputsRelation = [
@@ -287,6 +293,12 @@ class RadiRadicados extends \yii\db\ActiveRecord
                 'alias' => $alias,
                 'key' => 'isRadicado',
             ],
+            'tipoPermisoRadiRadicado' => [
+                'type' => 'params',
+                'foreingModel' => 'tipoPermisoRadicado',
+                'alias' => $alias,
+                'key' => 'tipoPermisoRadiRadicado',
+            ],
             // 'idTipoPersona' => [
             //     'type' => 'modelRemitente',
             //     // Remitentes
@@ -351,7 +363,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiAgendaRadicados()
     {
-        return $this->hasMany(RadiAgendaRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasMany(RadiAgendaRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -361,7 +373,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiDocumentos()
     {
-        return $this->hasMany(RadiDocumentos::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasMany(RadiDocumentos::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
      /**
@@ -371,7 +383,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiEnvios()
     {
-        return $this->hasMany(RadiEnvios::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasMany(RadiEnvios::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -381,7 +393,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiInformados()
     {
-        return $this->hasMany(RadiInformados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasMany(RadiInformados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -391,7 +403,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiLogRadicados()
     {
-        return $this->hasMany(RadiLogRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasMany(RadiLogRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -401,7 +413,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getCgMedioRecepcion()
     {
-        return $this->hasOne(CgMediosRecepcion::className(), ['idCgMedioRecepcion' => 'idCgMedioRecepcion']);
+        return $this->hasOne(CgMediosRecepcion::class, ['idCgMedioRecepcion' => 'idCgMedioRecepcion']);
     }
 
     /**
@@ -411,7 +423,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getCgTipoRadicado()
     {
-        return $this->hasOne(CgTiposRadicados::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasOne(CgTiposRadicados::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 
     /**
@@ -421,7 +433,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getTrdTipoDocumental()
     {
-        return $this->hasOne(GdTrdTiposDocumentales::className(), ['idGdTrdTipoDocumental' => 'idTrdTipoDocumental']);
+        return $this->hasOne(GdTrdTiposDocumentales::class, ['idGdTrdTipoDocumental' => 'idTrdTipoDocumental']);
     }
 
     /**
@@ -431,7 +443,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getUserIdCreador()
     {
-        return $this->hasOne(User::className(), ['id' => 'user_idCreador']);
+        return $this->hasOne(User::class, ['id' => 'user_idCreador']);
     }
 
         /**
@@ -441,7 +453,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getUserIdTramitador()
     {
-        return $this->hasOne(User::className(), ['id' => 'user_idTramitador']);
+        return $this->hasOne(User::class, ['id' => 'user_idTramitador']);
     }
 
     /** 
@@ -451,7 +463,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
     */ 
     public function getUserIdTramitadorOld() 
     { 
-       return $this->hasOne(User::className(), ['id' => 'user_idTramitadorOld']); 
+       return $this->hasOne(User::class, ['id' => 'user_idTramitadorOld']); 
     }
 
     /**
@@ -461,7 +473,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getIdGdTrdSerie0()
     {
-        return $this->hasOne(GdTrdSeries::className(), ['idGdTrdSerie' => 'idGdTrdSerie']);
+        return $this->hasOne(GdTrdSeries::class, ['idGdTrdSerie' => 'idGdTrdSerie']);
     }
 
     /**
@@ -471,7 +483,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getIdGdTrdSubserie0()
     {
-        return $this->hasOne(GdTrdSubseries::className(), ['idGdTrdSubserie' => 'idGdTrdSubserie']);
+        return $this->hasOne(GdTrdSubseries::class, ['idGdTrdSubserie' => 'idGdTrdSubserie']);
     }
 
 
@@ -482,7 +494,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiRemitentes()
     {
-        return $this->hasOne(RadiRemitentes::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRemitentes::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
 
@@ -493,7 +505,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiRadicadoAnulados()
     {
-        return $this->hasMany(RadiRadicadoAnulado::className(), ['idRadicado' => 'idRadiRadicado']);
+        return $this->hasMany(RadiRadicadoAnulado::class, ['idRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -503,7 +515,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */ 
     public function getIdTrdDepeUserCreador0() 
     { 
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'idTrdDepeUserCreador']); 
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'idTrdDepeUserCreador']); 
     } 
 
     /** 
@@ -513,7 +525,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
     */ 
     public function getIdTrdDepeUserTramitador0() 
     { 
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'idTrdDepeUserTramitador']); 
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'idTrdDepeUserTramitador']); 
     } 
 
     /**
@@ -523,7 +535,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiRadicadosAsociados()
     {
-        return $this->hasMany(RadiRadicadosAsociados::className(), ['idRadiAsociado' => 'idRadiRadicado']);
+        return $this->hasMany(RadiRadicadosAsociados::class, ['idRadiAsociado' => 'idRadiRadicado']);
     }
 
     /**
@@ -533,7 +545,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiDocumentosPrincipales()
     {
-        return $this->hasMany(RadiDocumentosPrincipales::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasMany(RadiDocumentosPrincipales::class, ['idRadiRadicado' => 'idRadiRadicado']);
     
     }
 
@@ -544,7 +556,7 @@ class RadiRadicados extends \yii\db\ActiveRecord
     */
     public function getRadiDocumentosPrincipales0()
     {
-        return $this->hasMany(RadiDocumentosPrincipales::className(), ['idRadiRespuesta' => 'idRadiRadicado']);
+        return $this->hasMany(RadiDocumentosPrincipales::class, ['idRadiRespuesta' => 'idRadiRadicado']);
     }
     
     /** Gets query for [[GdExpedienteInclusion]].
@@ -553,11 +565,66 @@ class RadiRadicados extends \yii\db\ActiveRecord
      */
     public function getGdExpedienteInclusion()
     {
-        return $this->hasOne(GdExpedientesInclusion::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(GdExpedientesInclusion::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     public function getRadiRadicadosResoluciones()
     {
-        return $this->hasOne(RadiRadicadosResoluciones::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicadosResoluciones::class, ['idRadiRadicado' => 'idRadiRadicado']);
+    }
+
+    /**
+    * Gets query for [[RadiRadicadosDetalle;]]
+    *
+    * @return \yii\db\ActiveQuery
+    */
+    public function getRadiRadicadosDetalle0()
+    {
+        return $this->hasOne(RadiRadicadosDetalle::class, ['idRadiRadicado' => 'idRadiRadicado']);
+    }
+
+    /**
+     * Obtener dias de antiguedad del radicado
+     * 
+     * @return int
+     */
+    public function getDiasAntiguedad()
+    {
+        $fechaCreacion = new \DateTime($this->creacionRadiRadicado);
+        $fechaActual = new \DateTime(); // Fecha y hora actuales
+
+        $diferencia = $fechaActual->diff($fechaCreacion);
+        $diasAntiguedad = $diferencia->days;
+        return $diasAntiguedad;
+    }
+
+    /**
+     * Obtener dias que faltan para el vencimiento en el contexto de actos administrativos (5 dias)
+     * 
+     * @return int
+     */
+    public function getActosAdministrativosPlazoExpiracion()
+    {
+        return 5 - $this->getDiasAntiguedad();
+    }
+
+    /**
+     * Funcion que retorna si el radicado ya vencio en el contexto de actos administrativos
+     * 
+     * @return bool
+     */
+    public function getActosAdministrativosVencido()
+    {
+        $diasParaExpirar = $this->getActosAdministrativosPlazoExpiracion();
+        return ($diasParaExpirar < 0) ? true : false ;
+    }
+
+    /**
+     * Metodo que indica si el radicado es de tipo "Actos Administrativos"
+     * 
+     */
+    public function isTipoActosAdministrativos()
+    {
+        return ($this->cgTipoRadicado->nombreCgTipoRadicado == "ACTOS ADMINISTRATIVOS") ? true : false;
     }
 }

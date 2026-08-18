@@ -59,9 +59,9 @@ class RadiRadicadoAnulado extends \yii\db\ActiveRecord
             [['fechaRadiRadicadoAnulado', 'creacionRadiRadicadoAnulado'], 'safe'],
             [['rutaActaRadiRadicadoAnulado'], 'string', 'max' => 255],
             [['observacionRadiRadicadoAnulado'], 'string', 'max' => 255],
-            [['idEstado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiEstadosAnulacion::className(), 'targetAttribute' => ['idEstado' => 'idRadiEstadoAnulacion']],
-            [['idRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadicado' => 'idRadiRadicado']],
-            [['idResponsable'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idResponsable' => 'id']],
+            [['idEstado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiEstadosAnulacion::class, 'targetAttribute' => ['idEstado' => 'idRadiEstadoAnulacion']],
+            [['idRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadicado' => 'idRadiRadicado']],
+            [['idResponsable'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idResponsable' => 'id']],
         ];
     }
 
@@ -81,6 +81,7 @@ class RadiRadicadoAnulado extends \yii\db\ActiveRecord
             'idEstado' => 'Id estado radicado',
             'estadoRadiRadicadoAnulado' => 'Estado', 
             'creacionRadiRadicadoAnulado' => 'Fecha de creación de la anulación', 
+            'homologacionIdAnulado' => 'Homologación del número de anulación del radicado', 
         ];
     }
 
@@ -91,7 +92,7 @@ class RadiRadicadoAnulado extends \yii\db\ActiveRecord
      */
     public function getIdEstado0()
     {
-        return $this->hasOne(RadiEstadosAnulacion::className(), ['idRadiEstadoAnulacion' => 'idEstado']);
+        return $this->hasOne(RadiEstadosAnulacion::class, ['idRadiEstadoAnulacion' => 'idEstado']);
     }
 
     /**
@@ -101,7 +102,7 @@ class RadiRadicadoAnulado extends \yii\db\ActiveRecord
      */
     public function getIdRadicado0()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadicado']);
     }
 
     /**
@@ -111,6 +112,6 @@ class RadiRadicadoAnulado extends \yii\db\ActiveRecord
      */
     public function getIdResponsable0()
     {
-        return $this->hasOne(User::className(), ['id' => 'idResponsable']);
+        return $this->hasOne(User::class, ['id' => 'idResponsable']);
     }
 }

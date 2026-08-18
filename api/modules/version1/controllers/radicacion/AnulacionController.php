@@ -18,6 +18,7 @@
 
 namespace api\modules\version1\controllers\radicacion;
 
+use api\components\correo\HelperCorreoAsync;
 use api\components\HelperDynamicForms;
 use api\components\HelperEncryptAes;
 use api\components\HelperLanguageSelector;
@@ -30,13 +31,14 @@ use api\models\GdTrdDependencias;
 use api\models\RadiRadicadoAnulado;
 use api\models\RadiRadicados;
 use api\models\User;
-use api\models\UserDetalles;
-use api\modules\version1\controllers\correo\CorreoController;
+use api\models\RadiResponsables;
 use api\modules\version1\controllers\pdf\PdfController;
+use api\models\CgEstados;
+
 use Yii;
 use yii\filters\auth\CompositeAuth;
 use yii\filters\auth\HttpBasicAuth;
-
+use api\models\ngConfigs;
 use yii\filters\auth\HttpBearerAuth;
 use yii\filters\auth\QueryParamAuth;
 use yii\filters\VerbFilter;
@@ -63,7 +65,7 @@ class AnulacionController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -71,15 +73,15 @@ class AnulacionController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index' => ['GET'],
                     'acepta-anulacion' => ['PUT'],
@@ -328,7 +330,7 @@ class AnulacionController extends Controller
 
                     # Datos para almacenar en el modelo de anulación
                     $modelRadicadoAnulado->observacionRadiRadicadoAnulado = $observacionRadicadoAnulado;
-                    $modelRadicadoAnulado->idEstado = Yii::$app->params['statusAnnulationText']['AceptacionAnulacion'];
+                    $modelRadicadoAnulado->idEstado =CgEstados::getCodigoEstado('statusAnnulationText', 'AceptacionAnulacion');
                     $modelRadicadoAnulado->codigoActaRadiRadicadoAnulado = $numeroActa; 
 
                     # Se agrupa todos los radicados seleccionados
@@ -345,11 +347,11 @@ class AnulacionController extends Controller
                     }        
                     
                     $modelRadicado = RadiRadicados::findOne(['idRadiRadicado' => $modelRadicadoAnulado->idRadicado]);
-                    $modelRadicado->estadoRadiRadicado = Yii::$app->params['statusTodoText']['Inactivo'];
+                    $modelRadicado->estadoRadiRadicado = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                     $modelRadicado->save();
 
                     /***    Log de Radicados  ***/
-                    HelperLog::logAddFiling(
+                    $workflowResponse = HelperLog::logAddFiling(
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $modelRadicadoAnulado->idRadicado, //Id radicado
@@ -358,6 +360,18 @@ class AnulacionController extends Controller
                         $modelRadicadoAnulado,
                         array() //No validar estos campos
                     );
+                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     /***    Fin log Radicados   ***/
 
                     // Se retorna el estado de cada registro
@@ -396,19 +410,13 @@ class AnulacionController extends Controller
 
                 $tablaRadicado = RadiRadicados::tableName() . ' AS RD';
                 $tablaUser = User::tableName() . ' AS US';
-        
-                /* $modelRadicado = (new \yii\db\Query())
-                    ->select(['rd.numeroRadiRadicado','rd.user_idTramitador', 'us.email'])
-                    ->from($tablaRadicado)
-                    ->innerJoin($tablaUser, '`us`.`id` = `rd`.`user_idTramitador`')
-                    ->where(['rd.idRadiRadicado' => $idRadiAnulados])
-                ->all(); */
+                $tablaResponsables = RadiResponsables::tableName() . ' AS TR';
 
                 $modelRadicado = (new \yii\db\Query())
-                    ->select(['RD.idRadiRadicado', 'RD.numeroRadiRadicado','RD.user_idTramitador', 'US.email'])
+                    ->select(['RD.idRadiRadicado', 'RD.numeroRadiRadicado', 'US.email'])
                     ->from($tablaRadicado);
-                    //->innerJoin($tablaUser, '`us`.`id` = `rd`.`user_idTramitador`')
-                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'RD' => 'user_idTramitador']);
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaResponsables, ['TR' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'TR' => 'idUsersRadiResponsables']);
                     $modelRadicado = $modelRadicado->where(['RD.idRadiRadicado' => $idRadiAnulados])
                 ->all();
 
@@ -418,15 +426,15 @@ class AnulacionController extends Controller
                     
                     # Iteración de la información agrupada del radicado
                     foreach($modelRadicado as $infoRadicado){               
-
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]])){
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['idRadicado'] = $infoRadicado['idRadiRadicado'];
+                        $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado['idRadiRadicado']]);
+                        if(isset($arrayDatos[$userresponsable->idUsersRadiResponsables])){
+                            $arrayDatos[$userresponsable->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userresponsable->idUsersRadiResponsables]['idRadicado'] = $infoRadicado['idRadiRadicado'];
 
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['email'] = $infoRadicado['email'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado']; 
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['idRadicado'] = $infoRadicado['idRadiRadicado']; 
+                            $arrayDatos[$userresponsable->idUsersRadiResponsables]['email'] = $infoRadicado['email'];
+                            $arrayDatos[$userresponsable->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado']; 
+                            $arrayDatos[$userresponsable->idUsersRadiResponsables]['idRadicado'] = $infoRadicado['idRadiRadicado']; 
                         }
                     }
                 }
@@ -467,13 +475,12 @@ class AnulacionController extends Controller
                         ]);
 
                         $subject = Yii::t('app', $subjectText);
-                        $bodyMail = 'radicacion-html';                    
+                        $bodyMail = 'radicacion-html';
 
                         # Envia la notificación de correo electronico al usuario de tramitar
-                        $envioCorreo = CorreoController::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-
-                    }     
-                    # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos 
+                        HelperCorreoAsync::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                    }
+                    # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos
                 }                    
 
                 # Margenes del pdf
@@ -488,7 +495,7 @@ class AnulacionController extends Controller
                 ];
 
                 # Se construye el pdf con mpdf
-                $generatePdf = PdfController::generatePdf($createPdf, 'actas', $fileName, $style, 'P', $margin, TRUE);
+                $generatePdf = PdfController::generatePdf($createPdf, 'actas', $fileName, $style, 'P', null, $margin, TRUE);
             
                 if($generatePdf['status'] == false){
 
@@ -702,7 +709,7 @@ class AnulacionController extends Controller
                     $dataOld = self::dataLog($modelRadicadoAnulado);
 
                     $modelRadicadoAnulado->observacionRadiRadicadoAnulado = $observacionRadicadoAnulado;
-                    $modelRadicadoAnulado->idEstado = Yii::$app->params['statusAnnulationText']['RechazoAnulacion'];
+                    $modelRadicadoAnulado->idEstado = CgEstados::getCodigoEstado('statusAnnulationText', 'RechazoAnulacion');
 
                     # Se agrupa todos los radicados seleccionados
                     $idRadiAnulados[] = $modelRadicadoAnulado->idRadicado;                    
@@ -734,7 +741,7 @@ class AnulacionController extends Controller
                     /***    Fin log Auditoria   ***/
 
                     /***    Log de Radicados  ***/
-                     HelperLog::logAddFiling(
+                    $workflowResponse = HelperLog::logAddFiling(
                         Yii::$app->user->identity->id, //Id user
                         Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                         $modelRadicadoAnulado->idRadicado, //Id radicado
@@ -743,6 +750,18 @@ class AnulacionController extends Controller
                         $modelRadicadoAnulado,
                         array() //No validar estos campos
                     );
+                     if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $workflowResponse['workflow']['message'],
+                            'data'    => ['error' => $workflowResponse['workflow']['message']],
+                            'status'  => Yii::$app->params['statusErrorValidacion']
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
                     /***    Fin log Radicados   ***/ 
                     
                     // Se retorna el estado de cada registro
@@ -763,13 +782,14 @@ class AnulacionController extends Controller
 
                 # Consulta de datos del radicado
                 $tablaRadicado = RadiRadicados::tableName() . ' AS RD';
-                $tablaUser = User::tableName() . ' AS US';            
+                $tablaUser = User::tableName() . ' AS US';        
+                $tablaResponsables = RadiResponsables::tableName() . ' AS TR';    
 
                 $modelRadicado = (new \yii\db\Query())
-                    ->select(['RD.idRadiRadicado', 'RD.numeroRadiRadicado','RD.user_idTramitador', 'US.email'])
+                    ->select(['RD.idRadiRadicado', 'RD.numeroRadiRadicado', 'US.email'])
                     ->from($tablaRadicado);
-                    //->innerJoin($tablaUser, '`us`.`id` = `rd`.`user_idTramitador`')
-                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'RD' => 'user_idTramitador']);
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaResponsables, ['TR' => 'idRadiRadicado', 'RD' => 'idRadiRadicado']);
+                    $modelRadicado = HelperQueryDb::getQuery('innerJoinAlias', $modelRadicado, $tablaUser, ['US' => 'id', 'TR' => 'idUsersRadiResponsables']);
                     $modelRadicado = $modelRadicado->where(['RD.idRadiRadicado' => $idRadiAnulados])
                 ->all();
 
@@ -779,15 +799,15 @@ class AnulacionController extends Controller
 
                     # Iteración de la información agrupada del radicado
                     foreach($modelRadicado as $infoRadicado) {
-
-                        if(isset($arrayDatos[$infoRadicado["user_idTramitador"]])){
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['idRadicado'] = $infoRadicado['idRadiRadicado'];
+                        $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $infoRadicado['idRadiRadicado']]);
+                        if(isset($arrayDatos[$userresponsable->idUsersRadiResponsables])){
+                            $arrayDatos[$userresponsable->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userresponsable->idUsersRadiResponsables]['idRadicado'] = $infoRadicado['idRadiRadicado'];
 
                         } else {
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['email'] = $infoRadicado['email'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
-                            $arrayDatos[$infoRadicado["user_idTramitador"]]['idRadicado'] = $infoRadicado['idRadiRadicado'];
+                            $arrayDatos[$userresponsable->idUsersRadiResponsables]['email'] = $infoRadicado['email'];
+                            $arrayDatos[$userresponsable->idUsersRadiResponsables]['radicados'][] = $infoRadicado['numeroRadiRadicado'];
+                            $arrayDatos[$userresponsable->idUsersRadiResponsables]['idRadicado'] = $infoRadicado['idRadiRadicado'];
                         }
                     }
                 }
@@ -830,11 +850,11 @@ class AnulacionController extends Controller
                         ]);
 
                         $subject = Yii::t('app', $subjectText);
-                        $bodyMail = 'radicacion-html';                    
+                        $bodyMail = 'radicacion-html';
 
-                        $envioCorreo = CorreoController::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
-                    } 
-                    # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos    
+                        HelperCorreoAsync::sendEmail($radicadosUsuario['email'], $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                    }
+                    # Fin Iteración para el envio del correo, por usuario con sus radicados respectivos
                 }
                
                 # Evaluar respuesta de datos guardados #
@@ -916,6 +936,11 @@ class AnulacionController extends Controller
                         }
                     break;
                     case 'codigoActaRadiRadicadoAnulado':
+                        if(!is_null($value)) {
+                            $dataLog .= $labelModel[$key].': '.$value.', ';
+                        }
+                    break;  
+                    case 'homologacionIdAnulado':
                         if(!is_null($value)) {
                             $dataLog .= $labelModel[$key].': '.$value.', ';
                         }
@@ -1052,8 +1077,8 @@ class AnulacionController extends Controller
     {
 
         //$cantidadRadicados = implode(', ', $idRadicado);
-        $nombreCliente = Yii::$app->params['cliente'];
-        $nitCliente = Yii::$app->params['nit'];
+        $nombreCliente = ngConfigs::findOne(['name' => 'ConfigNombreCliente'])->value;
+        $nitCliente = ngConfigs::findOne(['name' => 'ConfigNitCliente'])->value;
 
         # Fecha de la solicitud de anulación
         //$modelRadicadoAnulado = RadiRadicadoAnulado::findOne(['idRadicado' => $idRadicado]);
@@ -1143,7 +1168,7 @@ class AnulacionController extends Controller
                 <tr>
                     <td colspan="6">
                         <p>
-                            Para constancia de la anulación, se firma el acta en Sesquilé, el día :fechaHoy
+                            Para constancia de la anulación, se firma el acta en '.Yii::$app->params['regionalDefaul'].', el día :fechaHoy
                         </p>
                     </td>
                 </tr>

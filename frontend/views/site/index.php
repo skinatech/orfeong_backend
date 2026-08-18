@@ -99,7 +99,7 @@ $this->title = 'Página Pública de Pqrs';
                 <div class="row">
                     <div class="col-xl-5 offset-xl-1 col-lg-5">
                         <div class="slider-content">
-                            <i class="fas fa-map-marker-alt IconLocation"></i> <?php echo Yii::$app->params['cliente']; ?>
+                            <i class="fas fa-map-marker-alt IconLocation"></i> <?php echo $configNombreCliente; ?>
                             <h3>Consulta pública de documentos y PQR's </h3>
                         </div>
                     </div>
@@ -110,6 +110,46 @@ $this->title = 'Página Pública de Pqrs';
     <!-- slider-area-end -->
 </div>
 
+<div class="DivPrincipal-Dos">
+
+    <div id="carouselExampleIndicators" class="carousel slide" data-ride="carousel">
+        <div class="carousel-inner">
+            <div class="carousel-item active">
+                <?php echo Html::img('@web/img/aero/foto1.jpg', ['class' => 'd-block w-100 ImgCarousel', 'style' => 'max-width:400px; height:200px', 'alt' => 'Primer slide']); ?>
+            </div>
+            <div class="carousel-item">
+                <?php echo Html::img('@web/img/aero/foto2.jpg', ['class' => 'd-block w-100 ImgCarousel', 'style' => 'max-width:400px; height:200px', 'alt' => 'Segundo slide']); ?>
+            </div>
+            <div class="carousel-item">
+                <?php echo Html::img('@web/img/aero/foto3.jpg', ['class' => 'd-block w-100 ImgCarousel', 'style' => 'max-width:400px; height:200px', 'alt' => 'Tercero slide']); ?>
+            </div>
+            <div class="carousel-item">
+                <?php echo Html::img('@web/img/aero/foto4.jpg', ['class' => 'd-block w-100 ImgCarousel', 'style' => 'max-width:400px; height:200px', 'alt' => 'Cuarto slide']); ?>
+            </div>
+            <div class="carousel-item">
+                <?php echo Html::img('@web/img/aero/foto5.jpg', ['class' => 'd-block w-100 ImgCarousel', 'style' => 'max-width:400px; height:200px', 'alt' => 'Quinto slide']); ?>
+            </div>
+            <div class="carousel-item">
+                <?php echo Html::img('@web/img/aero/foto6.jpg', ['class' => 'd-block w-100 ImgCarousel', 'style' => 'max-width:400px; height:200px', 'alt' => 'Sexto slide']); ?>
+            </div>
+        </div>
+    </div>
+
+    <div class="div-mensaje" >
+        <div class="div-mensaje interno">
+            <div class="container-login100" style="height: 150px;">
+                <div class="row">
+                    <div class="col-xl-5 offset-xl-1 col-lg-5">
+                        <div class="slider-content">
+                            <i class="fas fa-map-marker-alt IconLocation"></i> <?php echo $configNombreCliente; ?>
+                            <h3>Consulta y Registro de PQRs </h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- Documentos Publicos -->
 <!--

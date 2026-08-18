@@ -35,7 +35,7 @@ use yii\filters\auth\QueryParamAuth;
 use api\components\HelperValidatePermits;
 use yii\web\UploadedFile;
 
-
+use api\models\CgEstados;
 use api\models\Roles;
 use api\models\RolesTiposOperaciones;
 
@@ -57,7 +57,7 @@ class ArchivosController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -65,15 +65,15 @@ class ArchivosController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -114,7 +114,7 @@ class ArchivosController extends Controller
                     'id' => $rol->idRol,
                     'nombreRol' => $rol->nombreRol,
                     'creacionRol' => $rol->creacionRol,
-                    'statusText' => Yii::$app->params['statusTodoNumber'][$rol->estadoRol],
+                    'statusText' => CgEstados::getTextoEstado('statusTodoText', $rol->estadoRol),
                     'status' => $rol->estadoRol,
                     'rowSelect' => false,
                     'idInitialList' => 0
@@ -187,7 +187,7 @@ class ArchivosController extends Controller
 
     public function actionIndexList() {
         $dataList = [];
-        $roles = Roles::find()->where(['estadoRol' => Yii::$app->params['statusTodoText']['Activo']])->all();
+        $roles = Roles::find()->where(['estadoRol' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
         foreach($roles as $key => $rol)
         {
             $dataList[] = array(
@@ -632,15 +632,15 @@ class ArchivosController extends Controller
                 $dataExplode = explode('|', $value);
 
                 $model = $this->findModel($dataExplode[0]);
-                if($model->estadoRol == yii::$app->params['statusTodoText']['Activo'])
+                if($model->estadoRol == CgEstados::getCodigoEstado('statusTodoText', 'activo'))
                 {
-                    $model->estadoRol = yii::$app->params['statusTodoText']['Inactivo'];
+                    $model->estadoRol = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                 } else {
-                    $model->estadoRol = yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoRol = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 }
 
                 if($model->save()) {
-                    $dataResponse[] = array('id' => $model->idRol, 'status' => $model->estadoRol, 'statusText' => Yii::t('app','statusTodoNumber')[$model->estadoRol], 'idInitialList' => $dataExplode[1] * 1);
+                    $dataResponse[] = array('id' => $model->idRol, 'status' => $model->estadoRol, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoRol), 'idInitialList' => $dataExplode[1] * 1);
                     
                     /***  log Auditoria ***/       
                     if(!Yii::$app->user->isGuest) {

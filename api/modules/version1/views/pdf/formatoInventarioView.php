@@ -21,7 +21,7 @@
   <tbody>
 
     <tr>
-        <td rowspan="3"  style="text-align: center;"> <img style="margin-top:15px;" height="100" width="100" src="<?=  Yii::getAlias('@api/web/img/logo.png') ?>"></td>
+        <td rowspan="3"  style="text-align: center;"> <img style="margin-top:15px;" height="100" width="100" src="<?=  Yii::getAlias('@api/web/img/logoEntidad.png') ?>"></td>
     </tr>
 
     <tr>

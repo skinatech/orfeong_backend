@@ -44,6 +44,8 @@ use api\models\OcrDatos;
 use api\models\RadiDocumentos;
 use api\models\RadiDocumentosPrincipales;
 use api\models\RadiRadicados;
+use api\models\RadiResponsables;
+use api\models\CgEstados;
 
 require __DIR__ . '/../sphinx/sphinxapi.php';
 use SphinxClient;
@@ -68,7 +70,7 @@ class ConsultasController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -76,15 +78,15 @@ class ConsultasController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -164,7 +166,7 @@ class ConsultasController extends Controller
                 $cl->SetMatchMode(SPH_MATCH_ANY); 
                 $cl->SetMaxQueryTime(Yii::$app->params['SetMaxQueryTime']); 
                 $cl->SetLimits(Yii::$app->params['SetLimitsMin'], Yii::$app->params['SetLimitsMax']); 
-                $SphinxClient = $cl->Query($dataWhere['textoExtraidoOcrDatos'], Yii::$app->params['IndexerSphinx']);
+                $SphinxClient = $cl->Query($dataWhere['textoExtraidoOcrDatos']);
    
                 if ($SphinxClient === false) {
                     Yii::$app->response->statusCode = 200;
@@ -191,7 +193,7 @@ class ConsultasController extends Controller
                     if (!empty($SphinxClient["matches"])) {
 
                         foreach ($SphinxClient["matches"] as $doc => $docinfo ) {
-                            $idSphinx[] = $docinfo['attrs'][Yii::$app->params['idIndexerSphinx']];
+                            $idSphinx[] = $docinfo['attrs']['id_radicado'];
                         }
                     }
                 }
@@ -224,7 +226,7 @@ class ConsultasController extends Controller
              **/
 
             # Buscar en la tabla ocrDatos
-            $ocrDatos = OcrDatos::find(); // ->andWhere(['estadoOcrDatos' => Yii::$app->params['statusTodoText']['Activo']]);
+            $ocrDatos = OcrDatos::find(); // ->andWhere(['estadoOcrDatos' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
 
              # Se reitera $dataWhere para solo obtener los campos con datos
@@ -243,7 +245,7 @@ class ConsultasController extends Controller
 
 
             if(!empty($idSphinx)){
-                $ocrDatos = $ocrDatos->where(['IN','idOcrDatos', $idSphinx]);
+                $ocrDatos = $ocrDatos->andwhere(['IN','idOcrDatos', $idSphinx]);
             }
 
             $modelocrDatos = $ocrDatos->limit($limitRecords)->all();
@@ -263,50 +265,44 @@ class ConsultasController extends Controller
                 # Buscar por Expedientes
                 if($tableOcrDatos == Yii::$app->params['tablaOcrDatos']['gdExpedienteDoc']){
 
-                    // joinWith
-                    $gdExpDocumento = GdExpedientes::find(); //->select(['gdExpedienteDocumentos.*']);
-
-                        /*->joinWith('gdExpedientesInclusion', '`gdExpedientesInclusion`.`idGdExpediente` = `gdExpedientes`.`idGdExpediente`')
-                        ->innerJoin('gdExpedienteDocumentos', '`gdExpedienteDocumentos`.`idGdExpediente` = `gdExpedientes`.`idGdExpediente`')
-                        ->innerJoin('userDetalles', '`userDetalles`.`idUser` = `gdExpedientes`.`idUser`')*/
-
-                    $gdExpDocumento = HelperQueryDb::getQuery('leftJoin', $gdExpDocumento, 'gdExpedientesInclusion', ['gdExpedientes' => 'idGdExpediente', 'gdExpedientesInclusion' => 'idGdExpediente']);
-                    $gdExpDocumento = HelperQueryDb::getQuery('leftJoin', $gdExpDocumento, 'gdExpedienteDocumentos', ['gdExpedientes' => 'idGdExpediente', 'gdExpedienteDocumentos' => 'idGdExpediente']);
-                    $gdExpDocumento = HelperQueryDb::getQuery('innerJoin', $gdExpDocumento, 'userDetalles', ['gdExpedientes' => 'idUser', 'userDetalles' => 'idUser']);
-
-                    $gdExpDocumento = $gdExpDocumento->where(['IN','gdExpedienteDocumentos.idGdExpedienteDocumento', $arrayIdDocumento]);
-                        
-                    # Se reitera $dataWhere para solo obtener los campos con datos
-                    foreach ($dataWhere as $field => $value) {
-                        switch ($field) {
-                            case 'numero':
-                                $gdExpDocumento->andWhere([Yii::$app->params['like'], 'gdExpedientes.numeroGdExpediente', $value]);
+                    $gdExpDocumento = GdExpedientes::find()
+                    ->alias('ge')
+                    ->leftJoin(['gei' => 'gdExpedientesInclusion'], 'ge.idGdExpediente = gei.idGdExpediente')
+                    ->leftJoin(['ged' => 'gdExpedienteDocumentos'], 'ge.idGdExpediente = ged.idGdExpediente')
+                    ->innerJoin(['ud' => 'userDetalles'], 'ge.idUser = ud.idUser')
+                    ->where(['IN', 'ged.idGdExpedienteDocumento', $arrayIdDocumento]);
+                
+                # Aplicar filtros dinámicos según los campos de $dataWhere
+                foreach ($dataWhere as $field => $value) {
+                    switch ($field) {
+                        case 'numero':
+                            $gdExpDocumento->andWhere([Yii::$app->params['like'], 'ge.numeroGdExpediente', $value]);
                             break;
-                            case 'nombreGdExpediente':
-                                $gdExpDocumento->andWhere([Yii::$app->params['like'], 'gdExpedientes.nombreGdExpediente' , $value]);
+                        case 'nombreGdExpediente':
+                            $gdExpDocumento->andWhere([Yii::$app->params['like'], 'ge.nombreGdExpediente', $value]);
                             break;
-                            case 'asunto':
-                                $gdExpDocumento->andWhere([Yii::$app->params['like'], 'gdExpedientes.descripcionGdExpediente' , $value]);
+                        case 'asunto':
+                            $gdExpDocumento->andWhere([Yii::$app->params['like'], 'ge.descripcionGdExpediente', $value]);
                             break;
-                            case 'dependenciaCrador':
+                        case 'creador': 
+                            $gdExpDocumento->andWhere(['ud.idUser' => $value]);
                             break;
-                            case 'creador': 
-                                $gdExpDocumento->andWhere(['userDetalles.idUser' => $value]);
+                        case 'dependencia':
+                            $gdExpDocumento->andWhere(['IN', 'ge.idGdTrdDependencia', $value]);
                             break;
-                            case 'dependencia':
-                                $gdExpDocumento->andWhere(['IN', 'gdExpedientes.idGdTrdDependencia', $value]);
+                        # Filtros sobre los documentos del expediente
+                        case 'nombreDocumento':
+                            $gdExpDocumento->andWhere([Yii::$app->params['like'], 'ged.nombreGdExpedienteDocumento', $value]);
                             break;
-                            # filter radicados
-                            case 'nombreDocumento':
-                                $gdExpDocumento->andWhere([Yii::$app->params['like'], 'gdExpedienteDocumentos.' . 'nombreGdExpedienteDocumento', $value]);
+                        case 'extensionDocumento':
+                            $gdExpDocumento->andWhere(['IN', 'ged.extensionGdExpedienteDocumento', $value]);
                             break;
-                            case 'extensionDocumento':
-                                $gdExpDocumento->andWhere(['IN', 'gdExpedienteDocumentos.' . 'extensionGdExpedienteDocumento', $value]);
-                            break;
-                        }
-                    } 
-                    
-                    $modelGdExpDocumento = $gdExpDocumento->all();//->groupBy(['gdExpedienteDocumentos.idGdExpedienteDocumento'])
+                    }
+                }
+                
+                # Obtener resultados
+                $modelGdExpDocumento = $gdExpDocumento->all();
+                
 
                     foreach($modelGdExpDocumento as $key => $gdExpedientes){
                         if(isset($modelGdExpDocumento[$key]->gdExpedienteDocumentos)){
@@ -324,7 +320,16 @@ class ConsultasController extends Controller
     
                                     # Expedientes que estan asociados a radicados tabla -> gdExpedientesInclusion
                                     foreach($gdExpedientes->gdExpedientesInclusion as $gdExpedientesInclusion){
-                
+                                        $modeluser = ''; $modeldependencia = ''; $idDepe = 0;
+                                        $userresponsables = RadiResponsables::find()->where(['idRadiRadicado'=> $gdExpedientesInclusion->idRadiRadicado])->all();
+                                        foreach($userresponsables as $userresponsable){
+                                            $modeluser .= $userresponsable->userIdTramitador->userDetalles->nombreUserDetalles.' '.$userresponsable->userIdTramitador->userDetalles->apellidoUserDetalles. ', ';
+                                            if($userresponsable->idDepeRadiResponsables != $idDepe){
+                                                $modeldependencia .= $userresponsable->idTrdDepeUserTramitador0->nombreGdTrdDependencia. ', ';
+                                                $idDepe = $userresponsable->idDepeRadiResponsables;
+                                            }
+                                        }
+ 
                                         $dataList[] = array(
                                             'tipo'                  => 'expediente-radicado',
                                             'data'                  => $dataBase64Params,
@@ -332,8 +337,8 @@ class ConsultasController extends Controller
                                             'fechaCarga'            => $gdExpedienteDocumentos->creacionGdExpedienteDocumento,
                                             'numero'                => $gdExpedientesInclusion->radiRadicado->numeroRadiRadicado,
                                             'asunto'                => $gdExpedientesInclusion->radiRadicado->asuntoRadiRadicado,
-                                            'usuario'               => $gdExpedientesInclusion->radiRadicado->userIdTramitador->userDetalles->nombreUserDetalles.' '.$gdExpedientesInclusion->radiRadicado->userIdTramitador->userDetalles->apellidoUserDetalles,
-                                            'dependencia'           => $gdExpedientesInclusion->radiRadicado->idTrdDepeUserTramitador0->nombreGdTrdDependencia,
+                                            'usuario'               => $modeluser,
+                                            'dependencia'           => $modeldependencia,
                                             'tipodocumental'        => $gdExpedienteDocumentos->gdTrdTipoDocumental->nombreTipoDocumental,
                                             'status'                => $gdExpedientesInclusion->radiRadicado->estadoRadiRadicado,
                                             'statusText'            => Yii::t('app', 'statusTodoNumber')[$gdExpedientesInclusion->radiRadicado->estadoRadiRadicado], 
@@ -381,64 +386,70 @@ class ConsultasController extends Controller
 
                 # Buscar por RadiDocumentos
                 }else if($tableOcrDatos == Yii::$app->params['tablaOcrDatos']['radiDocumentos']){
-
-                    $relacionRadicados = RadiDocumentos::find();
-                        //->innerJoin('radiRadicados', '`radiRadicados`.`idRadiRadicado` = `radiDocumentos`.`idRadiRadicado`')
-                        $relacionRadicados = HelperQueryDb::getQuery('innerJoin', $relacionRadicados, 'radiRadicados', ['radiDocumentos' => 'idRadiRadicado', 'radiRadicados' => 'idRadiRadicado']);
-                        $relacionRadicados = $relacionRadicados->where(['IN','radiDocumentos.idRadiDocumento', $arrayIdDocumento]);
-
-                        # Se reitera $dataWhere para solo obtener los campos con datos
-                        foreach ($dataWhere as $field => $value) {
-                            switch ($field) {
-                                case 'numero':
-                                    $relacionRadicados->andWhere([Yii::$app->params['like'], 'radiRadicados.numeroRadiRadicado', $value]);
-                                break;
-                                case 'asuntoRadiRadicado':
-                                    $relacionRadicados->andWhere([Yii::$app->params['like'], 'radiRadicados.asuntoRadiRadicado', $value]);
-                                break;
-                                case 'idCgTipoRadicado':
-                                    $relacionRadicados->andWhere(['IN', 'radiRadicados.' . 'idCgTipoRadicado', $value]);
-                                break;
-                                case 'dependenciaCrador':
-                                break;
-                                case 'creador': 
-                                    $relacionRadicados->andWhere(['IN', 'radiRadicados.user_idCreador' , $value]);
-                                break;
-                                case 'tramitador':
-                                    $relacionRadicados->andWhere(['IN', 'radiRadicados.user_idTramitador' , $value]);
-                                break;
-                                case 'dependencia':
-                                    $relacionRadicados->andWhere(['IN', 'radiRadicados.idTrdDepeUserTramitador', $value]);
-                                break;
-                                # filters radicados Documentos
-                                case 'nombreDocumento':
-                                    $relacionRadicados->andWhere([Yii::$app->params['like'], 'radiDocumentos.' . 'nombreRadiDocumento', $value]);
-                                break;
-
-                                case 'extensionDocumento':
-                                    $relacionRadicados->andWhere(['IN', 'radiDocumentos.' . 'extencionRadiDocumento', $value]);
-                                break;
-
-                            }
-                        } 
-                        
-                    $modelRadiRadicados = $relacionRadicados->all();
+                    $relacionRadicados = RadiDocumentos::find()
+                    ->alias('rd')  // Alias para radiDocumentos
+                    ->innerJoin(['rr' => 'radiRadicados'], 'rd.idRadiRadicado = rr.idRadiRadicado')  // Alias para radiRadicados
+                    ->innerJoin(['rs' => 'radiResponsables'], 'rr.idRadiRadicado = rs.idRadiRadicado')  // Alias para radiResponsables
+                    ->where(['IN', 'rd.idRadiDocumento', $arrayIdDocumento]);
+                
+                # Aplicar filtros dinámicos según los campos de $dataWhere
+                foreach ($dataWhere as $field => $value) {
+                    switch ($field) {
+                        case 'numero':
+                            $relacionRadicados->andWhere([Yii::$app->params['like'], 'rr.numeroRadiRadicado', $value]);
+                            break;
+                        case 'asuntoRadiRadicado':
+                            $relacionRadicados->andWhere([Yii::$app->params['like'], 'rr.asuntoRadiRadicado', $value]);
+                            break;
+                        case 'idCgTipoRadicado':
+                            $relacionRadicados->andWhere(['IN', 'rr.idCgTipoRadicado', $value]);
+                            break;
+                        case 'creador': 
+                            $relacionRadicados->andWhere(['IN', 'rr.user_idCreador', $value]);
+                            break;
+                        case 'tramitador':
+                            $relacionRadicados->andWhere(['IN', 'rs.idUsersRadiResponsables', $value]);
+                            break;
+                        case 'dependencia':
+                            $relacionRadicados->andWhere(['IN', 'rs.idDepeRadiResponsables', $value]);
+                            break;
+                        # Filtros sobre los documentos
+                        case 'nombreDocumento':
+                            $relacionRadicados->andWhere([Yii::$app->params['like'], 'rd.nombreRadiDocumento', $value]);
+                            break;
+                        case 'extensionDocumento':
+                            $relacionRadicados->andWhere(['IN', 'rd.extencionRadiDocumento', $value]);
+                            break;
+                    }
+                }
+                
+                # Obtener resultados
+                $modelRadiRadicados = $relacionRadicados->all();
+                
                     
                     foreach($modelRadiRadicados as $key => $radiDocumentos){ 
-
+                        $modeluser = ''; $modeldependencia = ''; $idDepe = 0;
+                        $userresponsables = RadiResponsables::find()->where(['idRadiRadicado'=> $radiDocumentos->idRadiRadicado])->all();
+                        foreach($userresponsables as $userresponsable){
+                            $modeluser .= $userresponsable->userIdTramitador->userDetalles->nombreUserDetalles.' '.$userresponsable->userIdTramitador->userDetalles->apellidoUserDetalles. ', ';
+                            if($userresponsable->idDepeRadiResponsables != $idDepe){
+                                $modeldependencia .= $userresponsable->idTrdDepeUserTramitador0->nombreGdTrdDependencia. ', ';
+                                $idDepe = $userresponsable->idDepeRadiResponsables;
+                            }
+                        }
                         # Agregar datos a datalist
                         $dataBase64Params = array(
                             str_replace(array('/', '+'), array('_', '-'), base64_encode($radiDocumentos->idRadiDocumento))
                         );
-
+                        $userresponsable = RadiResponsables::findOne(['idRadiRadicado'=> $radiDocumentos->idRadiDocumento, 'idUsersRadiResponsables' => Yii::$app->user->identity->id]);
                         $dataList[] = array(
                             'tipo'                  => 'radidocumentos',
                             'data'                  => $dataBase64Params,
                             'id'                    => $radiDocumentos->idRadiDocumento,
                             'numero'                => $radiDocumentos->idRadiRadicado0->numeroRadiRadicado,
                             'asunto'                => $radiDocumentos->idRadiRadicado0->asuntoRadiRadicado,
-                            'usuario'               => $radiDocumentos->idRadiRadicado0->userIdTramitador->userDetalles->nombreUserDetalles.' '.$radiDocumentos->idRadiRadicado0->userIdTramitador->userDetalles->apellidoUserDetalles,
-                            'dependencia'           => $radiDocumentos->idRadiRadicado0->idTrdDepeUserTramitador0->nombreGdTrdDependencia,
+                            'usuario'               => $modeluser,
+                            'dependencia'           => $modeldependencia,
                             'tipodocumental'        => $radiDocumentos->idGdTrdTipoDocumental0->nombreTipoDocumental,
                             'status'                => $radiDocumentos->idRadiRadicado0->estadoRadiRadicado,
                             'statusText'            => Yii::t('app', 'statusTodoNumber')[$radiDocumentos->estadoRadiDocumento], 
@@ -457,62 +468,70 @@ class ConsultasController extends Controller
                 # Buscar por RadiDocumentosPrincipales
                 }else if($tableOcrDatos == Yii::$app->params['tablaOcrDatos']['radiDocPrincipales']){
 
-                    $relacionRadicados = RadiDocumentosPrincipales::find();
-                        //->innerJoin('radiRadicados', '`radiRadicados`.`idRadiRadicado` = `radiDocumentosPrincipales`.`idRadiRadicado`')
-                        $relacionRadicados = HelperQueryDb::getQuery('innerJoin', $relacionRadicados, 'radiRadicados', ['radiDocumentosPrincipales' => 'idRadiRadicado', 'radiRadicados' => 'idRadiRadicado']);
-                        $relacionRadicados = $relacionRadicados->where(['IN','radiDocumentosPrincipales.idradiDocumentoPrincipal', $arrayIdDocumento]);
-
-                        # Se reitera $dataWhere para solo obtener los campos con datos
-                        foreach ($dataWhere as $field => $value) {
-                            switch ($field) {
-                                case 'numero':
-                                    $relacionRadicados->andWhere([Yii::$app->params['like'], 'radiRadicados.' . 'numeroRadiRadicado', $value]);
-                                break;
-                                case 'asuntoRadiRadicado':
-                                    $relacionRadicados->andWhere([Yii::$app->params['like'], 'radiRadicados.asuntoRadiRadicado', $value]);
-                                break;
-                                case 'idCgTipoRadicado':
-                                    $relacionRadicados->andWhere(['IN', 'radiRadicados.' . 'idCgTipoRadicado', $value]);
-                                break;
-                                case 'dependenciaCrador':
-                                break;
-                                case 'creador': 
-                                    $relacionRadicados->andWhere(['IN', 'radiRadicados.user_idCreador' , $value]);
-                                break;
-                                case 'tramitador':
-                                    $relacionRadicados->andWhere(['IN', 'radiRadicados.user_idTramitador' , $value]);
-                                break;
-                                case 'dependencia':
-                                    $relacionRadicados->andWhere(['IN', 'radiRadicados.idTrdDepeUserTramitador', $value]);
-                                break;
-                                # filters radicados Documentos Principales
-                                case 'nombreDocumento':
-                                    $relacionRadicados->andWhere([Yii::$app->params['like'], 'radiDocumentosPrincipales.' . 'nombreRadiDocumentoPrincipal', $value]);
-                                break;
-                                case 'extensionDocumento':
-                                    $relacionRadicados->andWhere(['IN', 'radiDocumentosPrincipales.' . 'extensionRadiDocumentoPrincipal', $value]);
-                                break;
-
-                            }
-                        }
-
-                    $modelRadiRadicados = $relacionRadicados->all(); 
+                    $relacionRadicados = RadiDocumentosPrincipales::find()
+                    ->alias('rdp')  // Alias para radiDocumentosPrincipales
+                    ->innerJoin(['rr' => 'radiRadicados'], 'rdp.idRadiRadicado = rr.idRadiRadicado')  // Alias para radiRadicados
+                    ->innerJoin(['rs' => 'radiResponsables'], 'rs.idRadiRadicado = rr.idRadiRadicado')  // Alias para radiResponsables
+                    ->where(['IN', 'rdp.idradiDocumentoPrincipal', $arrayIdDocumento]);
+                
+                # Aplicar filtros dinámicos según los campos de $dataWhere
+                foreach ($dataWhere as $field => $value) {
+                    switch ($field) {
+                        case 'numero':
+                            $relacionRadicados->andWhere([Yii::$app->params['like'], 'rr.numeroRadiRadicado', $value]);
+                            break;
+                        case 'asuntoRadiRadicado':
+                            $relacionRadicados->andWhere([Yii::$app->params['like'], 'rr.asuntoRadiRadicado', $value]);
+                            break;
+                        case 'idCgTipoRadicado':
+                            $relacionRadicados->andWhere(['IN', 'rr.idCgTipoRadicado', $value]);
+                            break;
+                        case 'creador': 
+                            $relacionRadicados->andWhere(['IN', 'rr.user_idCreador', $value]);
+                            break;
+                        case 'tramitador':
+                            $relacionRadicados->andWhere(['IN', 'rs.idUsersRadiResponsables', $value]);
+                            break;
+                        case 'dependencia':
+                            $relacionRadicados->andWhere(['IN', 'rs.idDepeRadiResponsables', $value]);
+                            break;
+                        # Filtros sobre los documentos principales
+                        case 'nombreDocumento':
+                            $relacionRadicados->andWhere([Yii::$app->params['like'], 'rdp.nombreRadiDocumentoPrincipal', $value]);
+                            break;
+                        case 'extensionDocumento':
+                            $relacionRadicados->andWhere(['IN', 'rdp.extensionRadiDocumentoPrincipal', $value]);
+                            break;
+                    }
+                }
+                
+                # Obtener resultados
+                $modelRadiRadicados = $relacionRadicados->all();
+                
 
                     foreach($modelRadiRadicados as $key => $radiDocPrincipales){ 
-                      
+                    
                         # Agregar datos a datalist
                         $dataBase64Params = array(
                             str_replace(array('/', '+'), array('_', '-'), base64_encode($radiDocPrincipales->idradiDocumentoPrincipal))
                         );
-
+                        $modeluser = ''; $modeldependencia = ''; $idDepe = 0;
+                        $userresponsables = RadiResponsables::find()->where(['idRadiRadicado'=> $radiDocPrincipales->idRadiRadicado])->all();
+                        foreach($userresponsables as $userresponsable){
+                            $modeluser .= $userresponsable->userIdTramitador->userDetalles->nombreUserDetalles.' '.$userresponsable->userIdTramitador->userDetalles->apellidoUserDetalles. ', ';
+                            if($userresponsable->idDepeRadiResponsables != $idDepe){
+                                $modeldependencia .= $userresponsable->idTrdDepeUserTramitador0->nombreGdTrdDependencia. ', ';
+                                $idDepe = $userresponsable->idDepeRadiResponsables;
+                            }
+                        }
                         $dataList[] = array(
                             'tipo'                  => 'radidocumentosPrincipales',
                             'data'                  => $dataBase64Params,
                             'id'                    => $radiDocPrincipales->idradiDocumentoPrincipal,
                             'numero'                => $radiDocPrincipales->idRadiRadicado0->numeroRadiRadicado,
                             'asunto'                => $radiDocPrincipales->idRadiRadicado0->asuntoRadiRadicado,
-                            'usuario'               => $radiDocPrincipales->idRadiRadicado0->userIdTramitador->userDetalles->nombreUserDetalles.' '.$radiDocPrincipales->idRadiRadicado0->userIdTramitador->userDetalles->apellidoUserDetalles,
-                            'dependencia'           => $radiDocPrincipales->idRadiRadicado0->idTrdDepeUserTramitador0->nombreGdTrdDependencia,
+                            'usuario'               => $modeluser,
+                            'dependencia'           => $modeldependencia,
                             'tipodocumental'        => $radiDocPrincipales->idRadiRadicado0->trdTipoDocumental->nombreTipoDocumental,
                             'status'                => $radiDocPrincipales->idRadiRadicado0->estadoRadiRadicado,
                             'statusText'            => Yii::t('app', 'statusTodoNumber')[$radiDocPrincipales->estadoRadiDocumentoPrincipal], 
@@ -552,7 +571,7 @@ class ConsultasController extends Controller
                 'status' => 200,
             ];
             return HelperEncryptAes::encrypt($response, true);
-           
+        
         } else {
             Yii::$app->response->statusCode = 200;
             $response = [

@@ -39,6 +39,7 @@ use api\models\CgEncuestas;
 use api\models\CgEncuestaPreguntas;
 use api\models\Log;
 use api\models\UserDetalles;
+use api\models\CgEstados;
 
 use api\modules\version1\controllers\correo\CorreoController;
 use yii\data\ActiveDataProvider;
@@ -100,7 +101,7 @@ class EncuestasController extends Controller
         $data = [];
             
         $modelEncuesta = CgEncuestas::find()
-            ->where(['estadoCgEncuesta' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoCgEncuesta' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->one()
         ;
             

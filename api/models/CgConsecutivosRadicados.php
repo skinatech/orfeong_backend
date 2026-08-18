@@ -53,8 +53,8 @@ class CgConsecutivosRadicados extends \yii\db\ActiveRecord
             [['anioCgConsecutivoRadicado', 'cgConsecutivoRadicado'], 'required'],
             [['creacionCgConsecutivoRadicado'], 'safe'],
             [['idCgConsecutivoRadicado'], 'unique'],
-            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::className(), 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
-            [['idCgRegional'], 'exist', 'skipOnError' => true, 'targetClass' => CgRegionales::className(), 'targetAttribute' => ['idCgRegional' => 'idCgRegional']],
+            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::class, 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
+            [['idCgRegional'], 'exist', 'skipOnError' => true, 'targetClass' => CgRegionales::class, 'targetAttribute' => ['idCgRegional' => 'idCgRegional']],
         ];
     }
 
@@ -81,7 +81,7 @@ class CgConsecutivosRadicados extends \yii\db\ActiveRecord
      */
     public function getIdCgTipoRadicado0()
     {
-        return $this->hasOne(CgTiposRadicados::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasOne(CgTiposRadicados::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 }
 

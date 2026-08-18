@@ -25,8 +25,8 @@ use api\components\HelperDynamicForms;
 use api\components\HelperValidatePermits;
 use api\models\GdTrdDependencias;
 use api\models\RadiAgendaRadicados;
-use unyii2\imap\ImapConnection;
-use unyii2\imap\Mailbox;
+use Carbon\Carbon;
+use Throwable;
 use yii\web\UploadedFile;
 use yii\helpers\FileHelper;
 
@@ -45,9 +45,20 @@ use api\models\RadiDocumentos;
 use api\models\RadiCorreosRadicados;
 use api\models\User;
 use api\models\Clientes;
+use api\models\ngConfigs;
+use api\models\CgEstados;
 
 use api\modules\version1\controllers\pdf\PdfController;
 use api\modules\version1\controllers\radicacion\RadicadosController;
+
+use Webklex\PHPIMAP\ClientManager;
+use Webklex\PHPIMAP\Client;
+use Webklex\PHPIMAP\Folder;
+use Webklex\PHPIMAP\Message;
+use Webklex\PHPIMAP\Query\WhereQuery;
+use DateTime;
+use DateTimeZone;
+
 
 /**
  * RadiAgendaController implements the CRUD actions for RadiAgendaRadicados model.
@@ -67,7 +78,7 @@ class RadicacionEmailController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -75,15 +86,15 @@ class RadicacionEmailController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index' => ['GET'],
                     'view' => ['GET'],
@@ -92,7 +103,8 @@ class RadicacionEmailController extends Controller
                     'delete' => ['PUT'],
                     'change-status' => ['PUT'],
                     'send-reply-mail' => ['PUT'],
-                    'login-email' =>['POST']
+                    'login-email' =>['POST'],
+                    'login-email-oauth' =>['POST']
                 ],
             ],
         ];
@@ -126,27 +138,30 @@ class RadicacionEmailController extends Controller
                 }
 
                 try {
-
-                    /***** Validacion datos de conexion Imap y dominio *****/
-                    $domainNamesAccepted = Yii::$app->params['domainNamesAccepted']; // Listado de dominios aceptados por el sistema y su valor clave para buscar la informacion de conexion imap
-                    $arrayHostnameImap = Yii::$app->params['arrayHostnameImap']; // Informacion para la conexion imap segun el dominio
-
-                    $dominio = trim(substr(strtolower($request['username']), strpos($request['username'],'@')+1));
-
-                    /** Validar si el dominio es aceptado por el sistema */
-                    if (array_key_exists($dominio, $domainNamesAccepted) && isset($arrayHostnameImap[ $domainNamesAccepted[$dominio] ])) {
-
-                        $hostnameImap = $arrayHostnameImap[ $domainNamesAccepted[$dominio] ]['hostnameImap'];
-                        $imapPathDefault = $arrayHostnameImap[ $domainNamesAccepted[$dominio] ]['imapPathDefault'];
+                    /***** Validacion datos de configuracion imap *****/
+                    $total = ngConfigs::find()->where(['module' =>  'radicacion'])->count();
+                    $type = ngConfigs::findOne(['name' =>  'ImapTypeAuthentication'])->value;
+                    
+                    if ($total == 6 && !is_null($type)) {
+                        if ($type == "plain" && ngConfigs::findOne(['name' =>  'ImapAuthenticationOnP'])->value == 'true'){
+                            $hostnameImap = "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}";
+                            $imapPathDefault = "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}INBOX";
+                        }
+                        else {
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app', 'verificar configuracion de Imap'),
+                                'data' => ['error' => [ Yii::t('app', 'la configuracion esta determinada por Oauth2')]],
+                                'status'  => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
 
                     } else {
-                        $domainNamesAccepted = Yii::$app->params['domainNamesAccepted'];
-                        $domainNamesAccepted = implode(', ', array_keys($domainNamesAccepted));
-
                         Yii::$app->response->statusCode = 200;
                         $response = [
-                            'message' => Yii::t('app', 'errorValidacion'),
-                            'data' => ['error' => [ Yii::t('app', 'domainNotAccepted') . '(' . $domainNamesAccepted . ')' ]],
+                            'message' => Yii::t('app', 'verificar configuracion de Imap'),
+                            'data' => ['error' => [ Yii::t('app', 'verificar configuracion de Imap')]],
                             'status'  => Yii::$app->params['statusErrorValidacion'],
                         ];
                         return HelperEncryptAes::encrypt($response, true);
@@ -154,7 +169,25 @@ class RadicacionEmailController extends Controller
                     /** Fin Validar si el dominio es aceptado por el sistema */
                     /***** Fin Validacion datos de conexion Imap y dominio *****/
 
-                    $mbox = imap_open($hostnameImap, $request['username'], $request['password']);
+                    //$mbox = imap_open($hostnameImap, $request['username'], $request['password']);
+                    //error_log('Parametros conexión IMAP: Host: '.$request['password'].' Usuario: '.$request['username']);
+                    ['client' => $mbox, 'debug' => $imapDebug] = $this->makeImapClient($request['username'], $request['password']);
+
+                    try {
+                        $mbox->connect();
+                    } catch (\Throwable $th) {
+                        Yii::error("Error de conexión IMAP para el usuario {$request['username']}: " . $th->getMessage(), 'imap_connection');
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => 'No se pudo realizar la conexión IMAP. Vuelva iniciar sesión ** ' . $th->getMessage(),
+                            'data' => [
+                                'error' => 'No se pudo realizar la conexión IMAP. Vuelva a iniciar sesión ** ' . $th->getMessage(),
+                                'imap_params' => $imapDebug,
+                            ],
+                            'status' => 401,
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
 
                     /***    Log de Auditoria  ***/
                     HelperLog::logAdd(
@@ -169,6 +202,7 @@ class RadicacionEmailController extends Controller
                     );
                     /***    Fin log Auditoria   ***/
 
+                    $mbox->disconnect();
                     $dataEmail = [
                         'username' => $request['username'],
                         'password' => $request['password'],
@@ -183,22 +217,22 @@ class RadicacionEmailController extends Controller
                         'mailBox' => Yii::$app->params['bandejaPrincipal'],
                         'connection' =>  true,
                         'status'  => 200,
+                        'dataEmail'  => $dataEmail,
                     ];
+
                     return HelperEncryptAes::encrypt($response, true);
 
                 } catch (\Throwable $th) {
-                    
+
                     Yii::$app->response->statusCode = 200;
                     $response = [
                         'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => ['error' => [Yii::t('app', 'AuthenticationFailed')]], 
-                        'connection' =>  false,
-                        // 'imap_errors'=> imap_errors(),
-                        // 'imap_alerts' => imap_alerts(),
-                        // '$th' => $th->getMessage(),
-                        'status'  => Yii::$app->params['statusErrorValidacion'],  
+                        'data' => ['error' => [$th->getMessage()]],
+                        'connection' => false,
+                        'status' => 401,
                     ];
                     return HelperEncryptAes::encrypt($response, true);
+                    
                 }
 
             } else {
@@ -221,35 +255,44 @@ class RadicacionEmailController extends Controller
         }
 
     }
-
     
     /** 
      * Action que muestra todos los correos electronicos de la cuanta con la que se autenticaron 
      * @param username = 'corro@correo';
      * @param password = 'password del correo';
     */
-    public function actionReceivingMail($request)
+    public function actionReceivingMail()
     {
         $tiempoInicial = microtime(true);
         $maxExecutionTimeEmail = Yii::$app->params['maxExecutionTimeEmail'];
         ini_set('max_execution_time', $maxExecutionTimeEmail);
-        //ini_set('memory_limit', '3073741824');
-        //set_time_limit($maxExecutionTimeEmail);
+        ini_set('memory_limit', '3073741824');
+        set_time_limit($maxExecutionTimeEmail);
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->params['permissionsRadicacionEmail'], Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
-            if (!empty($request)) {
-                //*** Inicio desencriptación POST ***//
-                $decrypted = HelperEncryptAes::decryptGET($request, true);
-                if ($decrypted['status'] == true) {
-                    $request = $decrypted['request'];
-                } else {
-                    $request = '';
+            //$jsonSend = Yii::$app->request->getBodyParam('jsonSend');
+            $requestRaw = Yii::$app->request->get('request');
+            $jsonSend = HelperEncryptAes::decryptGET($requestRaw, true);
+
+            if (!empty($requestRaw)) {
+                //*** Inicio desencriptación POST, PUT ***//
+                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                if ($jsonSend['status'] == true) {
+                    //$request = $decrypted['request'];
+                    $request = $jsonSend['request'];
+                }else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
                 }
-                //*** Fin desencriptación POST ***//
+                //*** Fin desencriptación POST, PUT ***//
             }
 
-            if(isset($request['dataEmail'])){
-                
+            if(isset($request['dataEmail'])){                
                 $dataEmailDecrypted = HelperEncryptAes::decrypt($request['dataEmail']['data'], false);
                 if ($dataEmailDecrypted['status'] == false) {
                     Yii::$app->response->statusCode = 200;
@@ -265,9 +308,7 @@ class RadicacionEmailController extends Controller
                     'username' => $dataEmailDecrypted['request']['username'],
                     'password' => $dataEmailDecrypted['request']['password'],
                 ];
-            
-            }else{
-                
+            }else{                
                 Yii::$app->response->statusCode = 200;
                 $response = [
                     'message' => Yii::t('app', 'emptyJsonSend'),
@@ -275,28 +316,34 @@ class RadicacionEmailController extends Controller
                     'status' => Yii::$app->params['statusErrorValidacion'],
                 ];
                 return HelperEncryptAes::encrypt($response, true);
-
             }
 
-            /***** Validacion datos de conexion Imap y dominio *****/
-            $domainNamesAccepted = Yii::$app->params['domainNamesAccepted']; // Listado de dominios aceptados por el sistema y su valor clave para buscar la informacion de conexion imap
-            $arrayHostnameImap = Yii::$app->params['arrayHostnameImap']; // Informacion para la conexion imap segun el dominio
+            /***** Validacion datos de configuracion imap *****/
+            $total = ngConfigs::find()->where(['module' =>  'radicacion'])->count();
+            $type = ngConfigs::findOne(['name' =>  'ImapTypeAuthentication'])->value;
 
-            $dominio = trim(substr(strtolower($authUser['username']), strpos($authUser['username'],'@')+1));
+            if ($total == 6 && !is_null($type)) {
+                if ($type == "plain" && ngConfigs::findOne(['name' =>  'ImapAuthenticationOnP'])->value == 'true'){
+                    $hostnameImap = "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}";
+                    $imapPathDefault = "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}INBOX";
+                    
 
-            /** Validar si el dominio es aceptado por el sistema */
-            if (array_key_exists($dominio, $domainNamesAccepted) && isset($arrayHostnameImap[ $domainNamesAccepted[$dominio] ])) {
-
-                $hostnameImap = $arrayHostnameImap[ $domainNamesAccepted[$dominio] ]['hostnameImap'];
-                $imapPathDefault = $arrayHostnameImap[ $domainNamesAccepted[$dominio] ]['imapPathDefault'];
-                $isServerEncoding = $arrayHostnameImap[ $domainNamesAccepted[$dominio] ]['isServerEncoding'];
-                $imapPathExceptions = $arrayHostnameImap[ $domainNamesAccepted[$dominio] ]['imapPathExceptions'];
+                }
+                else {
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'verificar configuracion de Imap'),
+                        'data' => ['error' => [ Yii::t('app', 'la configuracion esta determinada por Oauth2')]],
+                        'status'  => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
 
             } else {
                 Yii::$app->response->statusCode = 200;
                 $response = [
-                    'message' => Yii::t('app', 'errorValidacion'),
-                    'data' => ['error' => ['Dominio no aceptado']],
+                    'message' => Yii::t('app', 'verificar configuracion de Imap'),
+                    'data' => ['error' => [ Yii::t('app', 'verificar configuracion de Imap')]],
                     'status'  => Yii::$app->params['statusErrorValidacion'],
                 ];
                 return HelperEncryptAes::encrypt($response, true);
@@ -334,8 +381,9 @@ class RadicacionEmailController extends Controller
 
             /** Obtener el nombre de la bandeja consultada */
             $arrayMailBoxNames = Yii::t('app', 'arrayMailBoxNames');
-            if (isset($request['mailBox']) && trim($request['mailBox']) != '') {
-                $imapPath = $request['mailBox'];
+            if (isset($request['mailBox']) && !empty($request['mailBox'])) {
+                $imapPath = is_array($request['mailBox']) ? ($request['mailBox']['path'] ?? reset($request['mailBox'])) : $request['mailBox'];
+                $imapPath = trim($imapPath);
                 if ($imapPath == $imapPathDefault) {
                     $mailBoxName = 'Entrada';
                 } else {
@@ -355,27 +403,50 @@ class RadicacionEmailController extends Controller
             }
 
             /** Conexion inicial para obtener el listado de bandejas */
-            $mbox = imap_open($hostnameImap, $authUser['username'], $authUser['password']);            
-            $folders = imap_listmailbox($mbox, $hostnameImap, '*');
+            //$mbox = imap_open($hostnameImap, $authUser['username'], $authUser['password']);            
+            //$folders = imap_listmailbox($mbox, $hostnameImap, '*');
+
+            ['client' => $mbox, 'debug' => $imapDebug] = $this->makeImapClient($authUser['username'], $authUser['password']);
+            
+            try {
+                $mbox->connect();
+
+            } catch (Throwable $th) {
+                
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => 'No se pudo realizar la conexión IMAP. Vuelva iniciar sesión -+-+ '  . $th->getMessage(),
+                    'data' => [
+                        'error' => 'No se pudo realizar la conexión IMAP. Vuelva a iniciar sesión ' . $th->getMessage(),
+                        'imap_params' => $imapDebug,
+                    ],
+                    'status' => 401,
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+            try{
+                $folders = $mbox->getFolders(false);
+            }catch(\Error $e){
+                error_log('error para obtener los folders'.$e->getMessage());
+            }
             
             $foldersList = [];
             foreach ($folders as $folder) {
-                if (!in_array($folder, $imapPathExceptions)) {
-                    if ($folder == $imapPathDefault) {
-                        $folderName = $arrayMailBoxNames['Entrada'];
+                $folderPath = $folder->path;
+                if ($folderPath == $imapPathDefault) {
+                    $folderName = $arrayMailBoxNames['Entrada'];
+                } else {
+                    if (strpos($folderPath, $hostnameImap) === false) {
+                        $folderName = $folderPath;
+                        $folderName = $arrayMailBoxNames[$folderName] ?? $folderName;
                     } else {
-                        if (strpos($folder, $hostnameImap) === false) {
-                            $folderName = explode('/', $folder);
-                            $folderName = end($folderName);
-                            $folderName = $arrayMailBoxNames[$folderName] ?? $folderName;
-                        } else {
-                            $folderName = explode($hostnameImap, $folder);
-                            $folderName = end($folderName);
-                            $folderName = $arrayMailBoxNames[$folderName] ?? $folderName;
-                        }
+                        $folderName = explode($hostnameImap, $folderPath);
+                        $folderName = end($folderName);
+                        $folderName = $arrayMailBoxNames[$folderName] ?? $folderName;
                     }
-                    $foldersList[] = ['label' => $folderName, 'value' => $folder ];
                 }
+                $foldersList[] = ['label' => $folderName, 'value' => $folder ];
             }
 
             $formType = HelperDynamicForms::createDataForForm('indexRadicacionEmail');
@@ -393,86 +464,108 @@ class RadicacionEmailController extends Controller
             }
             /** Fin Consulta de correos radicados con la bandeja y el usuario actual */
     
-            $criterioBusqueda = '';
-
+            $criterioBusqueda = [];
+            $criterioBusquedaString = '';
             // Si no llegan criterios de busqueda, por defecto se pasa SINCE para que muestre los correos que llegaron desde la fecha predeterminada.
-            $dateInitDefault = date( "d M Y", strToTime( "-1 days" ) ); //Fecha inicial por defecto
-            if(count($dataWhere) > 0){
-                
+            $dateInitDefault = Carbon::now()->subDays(1);
+
+            if (count($dataWhere) > 0) {
+
                 if (!array_key_exists('SINCE', $dataWhere)) {
-                    $criterioBusqueda .= " SINCE \"$dateInitDefault\""; //Fecha inicial
+                    $criterioBusquedaString .= " SINCE \"$dateInitDefault\""; //Fecha inicial
+                    $criterioBusqueda[] = ['SINCE' => $dateInitDefault];
                 }
 
                 //Se reitera $dataWhere criterios por los que se puede buscar en la bandeja de correos
                 foreach ($dataWhere as $field => $value) {
                     if ($field == 'BEFORE') {
-                        $value = date( "d M Y", strToTime( $value . " +2 days" ) ); // Sumar un dia a la fecha hasta porque el correo toma las fechas anteriores a la establecida
+                        $value = Carbon::createFromFormat('d M Y', $value)->addDay();
                     }
-                    $criterioBusqueda .= $field .' "'.$value.'" ';
+                    if ($field == 'SINCE') {
+                        $value = Carbon::createFromFormat('d M Y', $value);
+                    }
+                    $criterioBusquedaString .= $field . ' "' . $value . '" ';
+                    $criterioBusqueda[] = [$field => $value];
                 }
-                
-            }else{
-                $criterioBusqueda .= " SINCE \"$dateInitDefault\" "; //Fecha inicial
+
+            } else {
+                $criterioBusquedaString .= " SINCE \"$dateInitDefault\" "; //Fecha inicial
+                $criterioBusqueda[] = ['SINCE' => $dateInitDefault];
             }
 
-            $email = imap_search($mbox, $criterioBusqueda);
-
             /** Rango de fecha consultadas */
-            $fechaActual =date('d-m-Y H:i:s');
-            $desde = ( isset($dataWhere['SINCE']) )  ? date( "d-m-Y", strToTime($dataWhere['SINCE']) )  : date( "d-m-Y", strToTime( $dateInitDefault) );
-            $hasta = ( isset($dataWhere['BEFORE']) ) ? date( "d-m-Y", strToTime($dataWhere['BEFORE']) ) : date( "d-m-Y");
-            $initCardHeaderTitle =  Yii::t('app', 'Listado de correos (Desde') . ': ' . $desde . ', ' . Yii::t('app', 'Hasta') . ': ' . $hasta . ')'; 
-            $initCardHeaderTitle.= Yii::t('app', ', fecha y hora de consulta: (') . $fechaActual . ')';
+            $fechaActual = date('d-m-Y H:i:s');
+            $desde = (isset($dataWhere['SINCE'])) ? date("d-m-Y", strtotime($dataWhere['SINCE'])) : date("d-m-Y", strtotime($dateInitDefault));
+            $hasta = (isset($dataWhere['BEFORE'])) ? date("d-m-Y", strtotime($dataWhere['BEFORE'])) : date("d-m-Y");
+            $initCardHeaderTitle = Yii::t('app', 'Listado de correos (Desde') . ': ' . $desde . ', ' . Yii::t('app', 'Hasta') . ': ' . $hasta . ')';
+            $initCardHeaderTitle .= Yii::t('app', ', fecha y hora de consulta: (') . $fechaActual . ')';
 
-            // lee el contenido de la bandeja de correo electronico
-            $criterioBusqueda = trim($criterioBusqueda);
+            $criterioBusquedaString = trim($criterioBusquedaString);
 
-            if($email){
+            $mailBoxParts = explode('}', $imapPath);
+            $mailBoxFolderName = end($mailBoxParts);
 
-                $mails = imap_fetch_overview($mbox, implode(',', $email), 0);
+            $folder = $mbox->getFolderByPath($imapPath)
+                ?? $mbox->getFolderByName($mailBoxFolderName)
+                ?? $mbox->getFolderByName(strtoupper($mailBoxFolderName))
+                ?? $mbox->getFolderByPath($mailBoxFolderName);
 
-                $countMailIds = count($email); // Cantidad de correos según criteria
-                $countMailProcessed = 0; // Cantidad de correos procesados
-                $countMailNoProcessed = 0; // Cantidad de correos NO procesados
+            if ($folder === null) {
+                Yii::$app->response->statusCode = 200;
+                return HelperEncryptAes::encrypt([
+                    'message' => 'Error en validación',
+                    'data'    => ['error' => ["La bandeja de correo '{$mailBoxFolderName}' no fue encontrada."]],
+                    'status'  => 322,
+                ], true);
+            }
 
-                $mailsInfo = array_reverse($mails); // Orden descendente para comenzar por el mas reciente
+            $query = $folder->query()->setFetchBody(true)->setFetchOrder("desc")->softFail();
 
-                foreach ($mailsInfo as $mailInfo) {
-                    $attachment = $this->getValidateAttachment($mbox, $mailInfo->uid);
-                    if(stristr($mailInfo->from, '<') === false) {
-                        $fromAddressExplode = explode('<', $mailInfo->from);
-                        $fromAddress = $fromAddressExplode[0];
-                    } else {
-                        $fromAddressExplode = explode('<', $mailInfo->from);
-                        $fromAddress = substr($fromAddressExplode[1], 0, -1);
-                    }
+            if (!empty($criterioBusqueda)) {
+                $mails = $query->where($criterioBusqueda)->get();
+            } else {
+                $mails = $query->since(Carbon::now()->subDays(1))->get();
+            }
 
-                    if($fromAddress !== "" && !empty($fromAddress)) {
-                        $countMailProcessed++;
+            $countMailIds = count($mails);
+            $countMailProcessed = 0;
+            $countMailNoProcessed = 0;
 
-                        $dataList[] = array(
-                            'id' => $mailInfo->uid,
-                            'fromName' => $mailInfo->from,
-                            'fromAddress' => $fromAddress,
-                            'subject' => (isset($mailInfo->subject) ? imap_utf8($mailInfo->subject) : ''),
-                            'date' => date('Y-m-d H:i:s', isset($mailInfo->date) ? strtotime(preg_replace('/\(.*?\)/', '', $mailInfo->date)) : time()),
-                            'attachment' => [],
-                            'hasAttachment' => ($attachment) ? 'Si': 'No',
-                            'isCorreoRadicado' => (in_array($mailInfo->uid, $arrayRadiCorreosRadicados)) ? 'Si' : 'No',
-                            'NameAndAddress' => imap_utf8($mailInfo->from),
-                            'status' => 10,
-                            'statusText' => 'Activo',
-                            'rowSelect' => false,
-                            'idInitialList' => 0,
-                            'mailBoxName' => $mailBoxName,
-                        );
-                    }
+            foreach ($mails as $mailInfo) {
+                if ($mailInfo->hasAttachments() || str_contains($mailInfo->getAttributes()['content_type'][0], 'multipart/mixed')) {
+                    $attachments = 'Si';
+                } else {
+                    $attachments = 'No';
+                }
+
+                $fromAddress = trim($mailInfo->getAttributes()['uid']);
+                if ($fromAddress !== "" && !empty($fromAddress)) {
+                    $countMailProcessed++;
+
+                    $mailDate = static::getReceivedDate($mailInfo);
+
+                    $dataList[] = array(
+                        'id' => $mailInfo->getAttributes()['uid'],
+                        'fromName' => self::parseEmailText($mailInfo->getFolder()->name),
+                        'fromAddress' => self::parseEmailText($mailInfo->getFrom()[0]->mail),
+                        'subject' => self::parseEmailText($mailInfo->get("subject")->toString()),
+                        'date' => $mailDate,
+                        'attachment' => [],
+                        'hasAttachment' => $attachments,
+                        'isCorreoRadicado' => (in_array($mailInfo->uid, $arrayRadiCorreosRadicados)) ? 'Si' : 'No',
+                        'NameAndAddress' => self::parseEmailText($mailInfo->getFrom()[0]->personal),
+                        'status' => 10,
+                        'statusText' => 'Activo',
+                        'rowSelect' => false,
+                        'idInitialList' => 0,
+                        'mailBoxName' => $mailBoxName,
+                    );
                 }
             }
 
             /** Ordenando array de forma reversa para que el initial-list lo maneje con el mismo estandar actual */
-            $dataList = array_reverse($dataList);
 
+            $mbox->disconnect();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => 'Ok',
@@ -489,7 +582,7 @@ class RadicacionEmailController extends Controller
                 'fechaActual' => $fechaActual,
                 'mailBox' => $imapPath,
                 'status' => 200,
-                'criterioBusqueda' => $criterioBusqueda
+                'criterioBusqueda' => $criterioBusquedaString
             ];
             return HelperEncryptAes::encrypt($response, true);
         } else {
@@ -503,16 +596,128 @@ class RadicacionEmailController extends Controller
         }
     }
 
-    public function getValidateAttachment($conexion, $mailId) {
-        $mailStructure = imap_fetchstructure($conexion, $mailId, FT_UID);
-        if(empty($mailStructure->parts)) {
-            return false;
-        } else {
-            if($mailStructure->subtype === "MIXED") {
-                return true;
-            }
+    /**
+     * Action que devuelve para los correos si ya se radicaron.
+     */
+    public function actionIsCorreoRadicado()
+    {
+        if (!HelperValidatePermits::validateUserPermits(Yii::$app->params['permissionsRadicacionEmailOauth'], Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
 
+        $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
+        if (empty($jsonSend)) {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'emptyJsonSend'),
+                'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+
+        //*** Inicio desencriptación POST, PUT ***//
+        $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+        if (!$decrypted['status']) {
+            Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+            $response = [
+                'message' => Yii::t('app', 'errorDesencriptacion'),
+                'data' => Yii::t('app', 'errorDesencriptacion'),
+                'status' => Yii::$app->params['statusErrorEncrypt'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+
+        $request = $decrypted['request'];
+        //*** Fin desencriptación POST, PUT ***//
+
+        if (!isset($request['dataEmail'])) {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'emptyJsonSend'),
+                'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+
+        $dataEmailDecrypted = HelperEncryptAes::decrypt($request['dataEmail']['data'], false);
+        if (!$dataEmailDecrypted['status']) {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'errorValidacion'),
+                'data' => ['error' => [Yii::t('app', 'AuthenticationFailed')]],
+                'status' => Yii::$app->params['statusErrorValidacion'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+
+        $emailIds = $request['emailIds'];
+        $mailBox = $request['mailBox'];
+        $email = $dataEmailDecrypted['request']['username'];
+
+        $radiCorreosRadicados = RadiCorreosRadicados::find()->select(['idCorreo'])
+            ->where(['idCorreo' => $emailIds, 'bandeja' => $mailBox, 'email' => $email])
+            ->indexBy('idCorreo')
+            ->all();
+
+        foreach ($emailIds as $emailId) {
+            $dataList[$emailId] = isset($radiCorreosRadicados[$emailId]) ? 'Si' : 'No';
+        }
+
+        Yii::$app->response->statusCode = 200;
+        $response = [
+            'message' => 'Ok',
+            'data' => $dataList,
+            'status' => 200,
+        ];
+        return HelperEncryptAes::encrypt($response, true);
+    }
+
+    public function validateEncodingDomain($correo = null)
+    {
+        $domain = ngConfigs::findOne(['name' =>  'ImapAuthenticationDomainP'])->value;
+        $explodeCorreo = explode('@', $correo);
+
+        if ($domain == $explodeCorreo[1] ) {
+            return true;
+        } else {
             return false;
+        }
+        
+    }
+
+    public function validatePathExceptionsDomain()
+    {
+        $domain = explode(".", ngConfigs::findOne(['name' =>  'ImapAuthenticationDomainP'])->value);
+        if ($domain[0] == "gmail"){
+            $value = [
+                "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}[Gmail]/Todos",
+                "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}[Gmail]/Borradores"
+            ];
+            return $value;
+
+        } elseif ($domain[0] == "skinatech" or $domain[0]) {
+            $value = [
+                "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}Templates",
+                "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}Junk",
+                "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}Drafts"
+            ];
+            return $value;
+        } else {
+            $value =[
+                "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}Notes",
+                "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}Outbox",
+                "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}Junk",
+                "{".ngConfigs::findOne(['name' =>  'ImapAuthenticationServerP'])->value. ":".ngConfigs::findOne(['name' =>  'ImapAuthenticationPortP'])->value. "/".ngConfigs::findOne(['name' =>  'ImapAuthenticationTlsP'])->value."}Drafts"
+            ];
+            return $value;
         }
     }
 
@@ -523,22 +728,30 @@ class RadicacionEmailController extends Controller
      * @param username = 'corro@correo';
      * @param password = 'password del correo';
      * */
-    public function actionReadEmailContent($request)
+    public function actionReadEmailContent()
     {
         if (HelperValidatePermits::validateUserPermits(Yii::$app->params['permissionsRadicacionEmail'], Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
-            //*** Inicio desencriptación GET ***//
-            $decrypted = HelperEncryptAes::decryptGET($request, true);
-            if ($decrypted['status'] == true) {
-                $request = $decrypted['request'];
-            } else {
-                Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
-                $response = [
-                    'message' => Yii::t('app', 'errorDesencriptacion'),
-                    'data' => Yii::t('app', 'errorDesencriptacion'),
-                    'status' => Yii::$app->params['statusErrorEncrypt'],
-                ];
-                return HelperEncryptAes::encrypt($response, true);
+            //$jsonSend = Yii::$app->request->getBodyParam('jsonSend');
+            $requestRaw = Yii::$app->request->get('request');
+            $jsonSend = HelperEncryptAes::decryptGET($requestRaw, true);
+
+            if (!empty($requestRaw)) {
+                //*** Inicio desencriptación POST, PUT ***//
+                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                if ($jsonSend['status'] == true) {
+                    //$request = $decrypted['request'];
+                    $request = $jsonSend['request'];
+                }else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                //*** Fin desencriptación POST, PUT ***//
             }
 
             if(isset($request['dataEmail'])){
@@ -567,24 +780,65 @@ class RadicacionEmailController extends Controller
                 return HelperEncryptAes::encrypt($response, true);
             }
 
-            $mailBox = $request['mailBox'];
-
-            $imapConnection = new ImapConnection();
-
-            $imapConnection->imapPath = $mailBox;
-            $imapConnection->imapLogin = $authUser['username'];
-            $imapConnection->imapPassword = $authUser['password'];
-            $imapConnection->serverEncoding = 'UTF-8'; // utf-8 default.
-            $imapConnection->attachmentsDir = Yii::getAlias('@webroot') . "/tmp_mail";
-
-            // Se establece la conexión
-            $mailbox = new Mailbox($imapConnection);
-
             $mailId = $request['id'];
-            $mail = $mailbox->getMail($mailId);
-
-            $mailBoxName = explode('}', $mailBox);
+            $mailBox = $request['mailBox'];
+            $mailBox = is_array($mailBox) ? ($mailBox['path'] ?? reset($mailBox)) : $mailBox;
+            $imapPath = trim($mailBox);
+            $mailBoxName = explode('}', $imapPath);
             $mailBoxName = end($mailBoxName);
+
+            ['client' => $mbox, 'debug' => $imapDebug] = $this->makeImapClient($authUser['username'], $authUser['password']);
+
+            try {
+                $mbox->connect();
+            } catch (\Throwable $th) {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => 'No se pudo realizar la conexión IMAP. Vuelva iniciar sesión',
+                    'data' => [
+                        'error' => 'No se pudo realizar la conexión IMAP. Vuelva a iniciar sesión',
+                        'imap_params' => $imapDebug,
+                    ],
+                    'status' => 401,
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+            $folder = $mbox->getFolderByPath($imapPath)
+                ?? $mbox->getFolderByName($mailBoxName)
+                ?? $mbox->getFolderByName(strtoupper($mailBoxName))
+                ?? $mbox->getFolderByPath($mailBoxName);
+
+            if ($folder === null) {
+                Yii::$app->response->statusCode = 200;
+                return HelperEncryptAes::encrypt([
+                    'message' => 'Error en validación',
+                    'data'    => ['error' => ["La bandeja de correo '{$mailBoxName}' no fue encontrada."]],
+                    'status'  => 322,
+                ], true);
+            }
+
+            $query = $folder->query();
+            $message = $query->getMessage($mailId);
+
+            $mailBody = '';
+            $message->parseBody();
+
+            if ($message->hasHTMLBody() && $message->hasTextBody()) {
+                $vistaDisponible = 'Texto y Html';
+                $isBodyHtml = true;
+                $mailBody = $message->getHTMLBody();
+            } elseif ($message->hasHTMLBody()) {
+                $mailBody = $message->getHTMLBody();
+                $vistaDisponible = 'Html';
+                $isBodyHtml = true;
+            } elseif ($message->hasTextBody()) {
+                $vistaDisponible = 'Texto';
+                $isBodyHtml = false;
+                $mailBody = str_replace("\n", '<br>', $message->getTextBody());
+            }
+
+            $attachmentsDir = Yii::getAlias('@webroot') . "/tmp_mail";
 
             /***    Log de Auditoria  ***/
             HelperLog::logAdd(
@@ -599,55 +853,42 @@ class RadicacionEmailController extends Controller
             );
             /***    Fin log Auditoria   ***/
 
-            if ($mail->textHtml != null) {
-                $isBodyHtml = true;
-                $mailBody = $mail->textHtml;
-                if ($mail->textPlain != null) {
-                    $vistaDisponible = 'Texto y Html';
-                } else {
-                    $vistaDisponible = 'Html';
-                }
-
-            } else {
-                $isBodyHtml = false;
-                $mailBody = str_replace("\n", '<br>', $mail->textPlain);
-                $vistaDisponible = 'Texto';
-            }
-
             // Devuelve archivos adjuntos de correo si hay alguno o si no hay una matriz vacía
-            $attachments = $mail->getAttachments();
+            $attachments = $message->getAttachments();
             $adjuntos = [];
-            foreach ($attachments as $attachment) {                
-
-                //Si el archivo adjunto es una imagen del cuerpo del mensaje
-                if(preg_match('/<img.*src="cid:('. $attachment->id . ')"/', $mailBody)){
-                    
-                    $imageBodyFile = file_get_contents($attachment->filePath);
-
+            $urlAdjuntos = [];
+            foreach ($attachments as $attachment) {
+                if (preg_match('/<img.*src="cid:(' . $attachment->getAttributes()['id'] . ')"/', $mailBody)) {
+                    $imageBodyFile = $attachment->getContent();
                     $imageBodyBase64 = base64_encode($imageBodyFile);
-                    
-                    $mailBody = preg_replace('/<img src="(cid:'. $attachment->id . ')"/', '<img src=data:image/png;base64,' . $imageBodyBase64, $mailBody);
-                  
-                }else {
-                    $adjuntos[] = $attachment->name;
+                    $mailBody = preg_replace('/<img src="(cid:' . $attachment->getAttributes()['id'] . ')"/', '<img src=data:image/png;base64,' . $imageBodyBase64, $mailBody);
+                } else {
+                    $urlAdjuntos[$attachment->getName()] = base64_encode($attachment->getContent());
+                    $adjuntos[] = $attachment->getName();
+                    $attachment->save($attachmentsDir);
                 }
             }
             $attachmentString = implode(', ', $adjuntos);
 
+            $mailTime = strtotime($message->getAttributes()['date']->toDate()->setTimezone(Yii::$app->params['imapOptions']['timezone']));
+            $mailDate = date('Y-m-d H:i:s', $mailTime);
+
             $data = [
                 'mailId' => $mailId,
-                'nombreCliente' => $mail->fromName,
-                'correoElectronicoCliente' => $mail->fromAddress,
+                'nombreCliente' => self::parseEmailText($message->get("fromName")->toString()),
+                'correoElectronicoCliente' => self::parseEmailText($message->get("fromAddress")->toString()),
                 'idCgMedioRecepcion' => Yii::$app->params['CgMedioRecepcionNumber']['correosElectronicos'],
-                'asuntoRadiRadicado' => $mail->subject,
+                'asuntoRadiRadicado' => self::parseEmailText($message->get("subject")->toString()),
                 'attachment' => $adjuntos,
+                'urlAttachment' => $urlAdjuntos,
                 'attachmentString' => $attachmentString,
-                'date' => $mail->date,
+                'date' => $mailDate,
                 'isBodyHtml' => $isBodyHtml,
                 'mailBody' => $mailBody,
                 'vistaDisponible' => $vistaDisponible,
             ];
 
+            $mbox->disconnect();
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => 'Ok',
@@ -655,7 +896,6 @@ class RadicacionEmailController extends Controller
                 'status' => 200,
             ];
             return HelperEncryptAes::encrypt($response, true);
-            $mailbox->disconnect();
 
         } else {
             Yii::$app->response->statusCode = 200;
@@ -666,5 +906,115 @@ class RadicacionEmailController extends Controller
             ];
             return HelperEncryptAes::encrypt($response, true);
         }
+    }
+
+    /**
+     * Construye un Webklex IMAP Client usando los parámetros del servidor
+     * almacenados en ngConfigs. Normaliza el valor de cifrado desde el
+     * formato php-imap (ej: "ssl/novalidate-cert") al formato webklex.
+     *
+     * @return array{client: \Webklex\PHPIMAP\Client, debug: array}
+     */
+    private function makeImapClient(string $username, string $password): array
+    {
+        $host        = ngConfigs::findOne(['name' => 'ImapAuthenticationServerP'])->value;
+        $port        = (int)ngConfigs::findOne(['name' => 'ImapAuthenticationPortP'])->value;
+        $encryptionRaw   = ngConfigs::findOne(['name' => 'ImapAuthenticationTlsP'])->value;
+        
+        // Convertimos a minúsculas y separamos por las barras '/'
+        $ngEncParts = array_map('trim', explode('/', strtolower($encryptionRaw)));
+
+        // 1. Detectar si requiere validar certificado
+        $ngValidateCert = in_array('novalidate-cert', $ngEncParts) ? false : Yii::$app->params['imapOptions']['provider']['validate_cert'];
+
+        // 2. Buscar el tipo de cifrado correcto dentro del array
+        $ngEncryption = false; // Valor por defecto
+        
+        // Lista de cifrados válidos que tu librería reconoce
+        $validEncryptions = ['ssl', 'tls', 'starttls']; 
+        
+        foreach ($ngEncParts as $part) {
+            if (in_array($part, $validEncryptions)) {
+                $ngEncryption = $part;
+                break;
+            }
+        }
+
+        // Mantener compatibilidad si explícitamente dice 'false', 'none' o viene vacío
+        if ($ngEncryption === 'false' || $ngEncryption === 'none' || $ngEncryption === '') {
+            $ngEncryption = false;
+        }
+
+        $ngAuthParam = Yii::$app->params['imapOptions']['provider']['authentication'] ?? '';
+        $ngAuthentication = ($ngAuthParam !== '' && $ngAuthParam !== null) ? $ngAuthParam : null;
+
+        $debug = [
+            'host'          => $host,
+            'port'          => $port,
+            'encryption_raw'=> $encryptionRaw,
+            'encryption'    => $ngEncryption, // Ahora valdrá 'ssl' en lugar de 'imap'
+            'validate_cert' => $ngValidateCert,
+            'authentication'=> $ngAuthentication,
+        ];
+
+        error_log('[IMAP makeImapClient] ' . json_encode($debug));
+
+        $cm = new ClientManager(Yii::$app->params['imapOptions']['configuration']);
+        $client = $cm->make([
+            'host'          => $host,
+            'port'          => $port,
+            'encryption'    => $ngEncryption,
+            'validate_cert' => $ngValidateCert,
+            'username'      => $username,
+            'password'      => $password,
+            'protocol'      => Yii::$app->params['imapOptions']['provider']['protocol'],
+            'authentication'=> $ngAuthentication,
+        ]);
+
+        return ['client' => $client, 'debug' => $debug];
+    }
+
+    static function parseEmailText($text)
+    {
+        $newText = $text;
+        try {
+            // Normalizar encoded-words consecutivos sin espacio (ej: ?==?utf-8?)
+            $normalized = preg_replace('/\?=\s*=\?/', '?= =?', $text);
+            $decoded = mb_decode_mimeheader($normalized);
+            if ($decoded !== false && $decoded !== $normalized) {
+                return $decoded;
+            }
+            $newText = iconv_mime_decode($normalized, ICONV_MIME_DECODE_CONTINUE_ON_ERROR, 'UTF-8');
+            if (empty($newText)) {
+                $newText = $text;
+            }
+        } catch (Throwable $th) {
+            error_log($th->getMessage());
+        }
+        return $newText;
+    }
+
+    private static function getReceivedDate(\Webklex\PHPIMAP\Message $message)
+    {
+        try {
+            $receivedHeaders = $message->getHeader()->get('received');
+
+            // El último encabezado 'Received' es el añadido por nuestro servidor, el más fiable.
+            $lastReceivedHeader = is_array($receivedHeaders) ? end($receivedHeaders) : $receivedHeaders;
+
+            // Se intenta obtener la fecha del header
+            $pattern = '/\b\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4}\s+\d{2}:\d{2}(?::\d{2})?\s+[+-]\d{4}/';
+            if ($lastReceivedHeader && preg_match($pattern, (string) $lastReceivedHeader, $matches)) {
+                $date = Carbon::parse(trim($matches[0]));
+            }
+        } catch (\Exception $e) {
+            // No se lograr obtener fecha de received, por lo que se usa header Date
+        }
+
+        if (!isset($date)) { // Si no se obtiene la de fecha de received, se usa date
+            $date = $message->date->toDate();
+        }
+
+        return $date->setTimezone(Yii::$app->params['imapOptions']['timezone'])->format('Y-m-d H:i:s');
     }
 }

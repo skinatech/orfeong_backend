@@ -22,6 +22,7 @@ use yii\helpers\Html;
 use yii\helpers\Url;
 use yii\bootstrap\ActiveForm;
 use kartik\select2\Select2;
+use api\models\CgEstados;
 
 $this->title = 'Consulta Pqrs';
 $this->params['breadcrumbs'][] = $this->title;
@@ -319,12 +320,12 @@ $this->params['breadcrumbs'][] = $this->title;
                                         <li onclick="open_anexos('<?= $radicado['id']; ?>', this)">
                                             <a><i  class="far fa-folder-open"></i> Anexos </a>
                                         </li>
-                                        <?php if($radicado['status'] !=  Yii::$app->params['statusTodoText']['Finalizado']){?>
-                                        <!-- <li id="li-open-comment" onclick="open_comentarios('<?= $radicado['id']; ?>', this)">
+                                        <?php if($radicado['status'] !=  CgEstados::getCodigoEstado('statusTodoText', 'finalizado')){?>
+                                        <li id="li-open-comment" onclick="open_comentarios('<?= $radicado['id']; ?>', this)">
                                             <a><i class="far fa-comments"></i> Agregar comentario </a>
-                                        </li> -->
+                                        </li>
                                         <?php  } ?>
-                                        <?php if($radicado['status'] !=  Yii::$app->params['statusTodoText']['Finalizado']){?> 
+                                        <?php if($radicado['status'] !=  CgEstados::getCodigoEstado('statusTodoText', 'finalizado')){?> 
                                         <li id="li-open-desist" onclick="open_desistimiento('<?= $radicado['id']; ?>', '<?= $radicado['numeroRadiRadicado']; ?>')">
                                             <a><i class="far fa-bell-slash"></i> Desistimiento </a> 
                                         </li> 
@@ -402,7 +403,7 @@ $this->params['breadcrumbs'][] = $this->title;
                         <div class="form-group">
                             <div class="input-group mb-3"-->
                                 <?= 
-                                    $form->field($model_filter, 'idGdTrdTipoDocumental')->widget(Select2::classname(), [
+                                    $form->field($model_filter, 'idGdTrdTipoDocumental')->widget(Select2::class, [
                                         'data' => $list_tipos_documentales,
                                         'language' => 'es',
                                         'options' => [
@@ -419,7 +420,7 @@ $this->params['breadcrumbs'][] = $this->title;
                         <!-- <div class="form-group">
                             <div class="input-group mb-3">
                                 <?php 
-                                    // $form->field($model_filter, 'idCgClasificacionPqrs')->widget(Select2::classname(), [
+                                    // $form->field($model_filter, 'idCgClasificacionPqrs')->widget(Select2::class, [
                                     //     'data' => $list_tipos_clasificacion,
                                     //     'language' => 'es',
                                     //     'options' => [
@@ -550,7 +551,7 @@ $this->params['breadcrumbs'][] = $this->title;
 
         $('#formularioComentarios').on('beforeSubmit', 'form#form-comentarios', function () {
 
-            console.log($(this).serialize());
+            // console.log($(this).serialize());
             $('#formularioComentarios').modal('hide');
 
             $.ajax({

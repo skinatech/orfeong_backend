@@ -50,7 +50,7 @@ class NivelGeografico3 extends \yii\db\ActiveRecord
             [['idNivelGeografico2', 'nomNivelGeografico3'], 'required'],
             [['idNivelGeografico2', 'estadoNivelGeografico3'], 'integer'],
             [['nomNivelGeografico3'], 'string', 'max' => 50],
-            [['idNivelGeografico2'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico2::className(), 'targetAttribute' => ['idNivelGeografico2' => 'nivelGeografico2']],
+            [['idNivelGeografico2'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico2::class, 'targetAttribute' => ['idNivelGeografico2' => 'nivelGeografico2']],
         ];
     }
 
@@ -72,7 +72,7 @@ class NivelGeografico3 extends \yii\db\ActiveRecord
      */
     public function getNivelGeografico2()
     {
-        return $this->hasOne(NivelGeografico2::className(), ['nivelGeografico2' => 'idNivelGeografico2']);
+        return $this->hasOne(NivelGeografico2::class, ['nivelGeografico2' => 'idNivelGeografico2']);
     }
 
     /**
@@ -82,6 +82,6 @@ class NivelGeografico3 extends \yii\db\ActiveRecord
     */
     public function getGaEdificios()
     {
-        return $this->hasMany(GaEdificio::className(), ['idMunicipioGaEdificio' => 'nivelGeografico3']);
+        return $this->hasMany(GaEdificio::class, ['idMunicipioGaEdificio' => 'nivelGeografico3']);
     }
 }

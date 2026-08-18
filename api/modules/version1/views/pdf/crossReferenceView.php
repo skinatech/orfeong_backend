@@ -21,11 +21,11 @@
 
         <tr>
             <td rowspan="3" style="text-align: center;" width="30%">
-                <img style="margin-top:1px;" height="140" width="140" src="<?=  Yii::getAlias('@api/web/img/logo.png') ?>">
+                <img style="margin-top:1px;" height="140" width="140" src="<?=  Yii::getAlias('@api/web/img/logoEntidad.png') ?>">
             </td>
 
             <td rowspan="3" style="text-align: center;" width="40%">
-                <b><?=  Yii::$app->params['cliente'] ?></b> <br><br>
+                <b><?= $configNombreCliente; ?></b> <br><br>
                 <b>SISTEMA DE GESTIÓN DE CALIDAD</b> <br><br>
                 <b>PROCESO: GESTIÓN DOCUMENTAL</b> <br>
                 <b>FORMATO: REFERENCIA CRUZADA</b>
@@ -111,8 +111,4 @@
         </tr>
 
     </tbody>
-<<<<<<< HEAD
 </table>
-=======
-</table>
->>>>>>> origin

@@ -53,6 +53,38 @@ return [
     'errorDifferentPasswords' => 'Senhas não coincidem, verifique',
     'notFoundHttpException' => 'O recurso solicitado não existe.',
     'usuarioInactivo' => 'O usuário não está ativo, entre em contato com o administrador do sistema',
+    
+    /** Mensaje para no permitir la edición de documentos firmados */
+    'editSignedDocument' => 'Não pode editar um protocolo que já tem um modelo assinado.',
+        
+    // Mensagens para atualização em massa de usuários
+    'errorUsuarioNoEncontrado' => 'Usuário não encontrado',
+    'errorUsuarioNoEncontradoDocumento' => 'Usuário com documento {documento} não encontrado',
+    'errorDependenciaNoEncontrada' => 'Dependência não encontrada',
+    'errorDependenciaNoEncontradaExcel' => 'Dependência "{dependencia}" não encontrada no sistema',
+    'errorDependenciaSinGrupoOJefe' => 'A dependência {dependencia} não possui usuário de Grupo nem Chefe ativo para reatribuir os registros.',
+    'errorDependenciaSinJefe' => 'A dependência {dependencia} não possui um usuário chefe atribuído. Não é possível mover os registros deste usuário',
+    'errorDependenciaSinJefeValidacion' => 'A dependência {dependencia} não possui um usuário chefe atribuído',
+    'observacionMovimientoRadicadoBulkUpdate' => '{motivo}. Registro movido de {usuarioAnterior} para {usuarioNuevo} (Chefe de {dependencia})',
+    'logMovimientoRadicadoBulkUpdate' => 'Registro {numeroRadicado} movido de {usuarioAnterior} para {usuarioNuevo}. Motivo: {motivo}',
+    'successMovimientoRadicados' => 'Foram movidos {cantidad} registros do usuário {usuario} para o chefe {jefe}',
+    'errorMovimientoRadicados' => 'Erro ao mover registros: {error}',
+    'motivoCambioDependencia' => 'Mudança de dependência - Atualização em massa',
+    'motivoInactivacionUsuario' => 'Inativação de usuário - Atualização em massa',
+    'errorGuardarInactivacion' => 'Erro ao salvar registro de inativação',
+    'errorGuardarUsuario' => 'Erro ao salvar usuário',
+    'errorGuardarDetallesUsuario' => 'Erro ao salvar detalhes do usuário',
+    'logActualizacionMasivaUsuario' => 'Atualização em massa - Usuário: {usuario}, Documento: {documento}, Alterações: {cambios}',
+    'logActivacionUsuarioBulk' => 'Ativação de usuário (Atualização em massa) - Usuário: {usuario}, Documento: {documento}, Estado anterior: {estadoAnterior}, Novo estado: {estadoNuevo}',
+    'logInactivacionUsuarioBulk' => 'Inativação de usuário (Atualização em massa) - Usuário: {usuario}, Documento: {documento}, Estado anterior: {estadoAnterior}, Novo estado: {estadoNuevo}, Data inicial: {fechaInicial}, Data final: {fechaFinal}, Motivo: {motivo}',
+    'successBulkUpdate' => 'Processo concluído. Usuários atualizados: {actualizados}, Erros: {errores}',
+    'errorProcessExcel' => 'Erro ao processar arquivo Excel: {error}',
+    'numeroResolucionExiste' => 'O registro {numeroRadiRadicado} já possui o mesmo número de resolução {numeroResolucion} atribuído, informado com a data inicial {fechaInicial} e data final {fechaFinal}, por favor verifique',
+    'numeroResolucionRemitenteExiste' => 'Já existe o número de registro {numeroRadiRadicado} com as mesmas informações de resolução, tipo de solicitação e solicitante informadas, por favor verifique',
+    'numeroResolucionRemitenteExisteUsuario' => 'O número de resolução {numeroResolucion} informado já possui uma solicitação de reembolso registrada com o número de registro {numeroRadiRadicado}',
+    'numeroResolucionRemitenteNoExiste' => 'O número de resolução {numeroResolucion} não existe nos pagamentos de diárias ou despesas de viagem reportados no sistema, por favor verifique',
+    'fechaFinNoValida' => 'A data final da comissão é anterior à data inicial, por favor verifique',
+    
     //Inicio Mensajes comunes en respuesta de petición http
     'successSave' => 'Registro armazenado com sucesso',
     'successUpdate' => 'Registro atualizado com sucesso',

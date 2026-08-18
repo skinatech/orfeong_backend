@@ -102,12 +102,12 @@ class HelperExternos {
 
     public static function tokenSkinaScan() {
 
-            $model = CgProveedoresExternos::find()->where(['nombreCgProveedorExterno' => Yii::$app->params['usuarioExterno']['SkinaScan']])->one();
-            if($model) {
-                $responseHelper['model'] = $model;
-            } else {
-                $responseHelper['token'] = false;
-            }
+        $model = CgProveedoresExternos::find()->where(['nombreCgProveedorExterno' => Yii::$app->params['usuarioExterno']['SkinaScan']])->one();
+        if($model) {
+            $responseHelper['model'] = $model;
+        } else {
+            $responseHelper['token'] = false;
+        }
 
         return $responseHelper;
 

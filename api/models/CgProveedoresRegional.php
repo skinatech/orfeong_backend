@@ -48,8 +48,8 @@ class CgProveedoresRegional extends \yii\db\ActiveRecord
         return [
             [['idCgRegional', 'idCgProveedor'], 'required'],
             [['idCgRegional', 'idCgProveedor'], 'integer'],
-            [['idCgProveedor'], 'exist', 'skipOnError' => true, 'targetClass' => CgProveedores::className(), 'targetAttribute' => ['idCgProveedor' => 'idCgProveedor']],
-            [['idCgRegional'], 'exist', 'skipOnError' => true, 'targetClass' => CgRegionales::className(), 'targetAttribute' => ['idCgRegional' => 'idCgRegional']],
+            [['idCgProveedor'], 'exist', 'skipOnError' => true, 'targetClass' => CgProveedores::class, 'targetAttribute' => ['idCgProveedor' => 'idCgProveedor']],
+            [['idCgRegional'], 'exist', 'skipOnError' => true, 'targetClass' => CgRegionales::class, 'targetAttribute' => ['idCgRegional' => 'idCgRegional']],
         ];
     }
 
@@ -72,7 +72,7 @@ class CgProveedoresRegional extends \yii\db\ActiveRecord
      */
     public function getIdCgProveedor0()
     {
-        return $this->hasOne(CgProveedores::className(), ['idCgProveedor' => 'idCgProveedor']);
+        return $this->hasOne(CgProveedores::class, ['idCgProveedor' => 'idCgProveedor']);
     }
 
     /**
@@ -82,6 +82,6 @@ class CgProveedoresRegional extends \yii\db\ActiveRecord
      */
     public function getIdCgRegional0()
     {
-        return $this->hasOne(CgRegionales::className(), ['idCgRegional' => 'idCgRegional']);
+        return $this->hasOne(CgRegionales::class, ['idCgRegional' => 'idCgRegional']);
     }
 }

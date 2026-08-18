@@ -51,8 +51,8 @@ class GdReferenciaTiposAnexos extends \yii\db\ActiveRecord
             [['idGdReferenciaCruzada', 'idGdTipoAnexoFisico'], 'required'],
             [['idGdReferenciaCruzada', 'idGdTipoAnexoFisico', 'estadoGdReferenciaTipoAnexo'], 'integer'],
             [['creacionGdReferenciaTipoAnexo'], 'safe'],
-            [['idGdReferenciaCruzada'], 'exist', 'skipOnError' => true, 'targetClass' => GdReferenciasCruzadas::className(), 'targetAttribute' => ['idGdReferenciaCruzada' => 'idGdReferenciaCruzada']],
-            [['idGdTipoAnexoFisico'], 'exist', 'skipOnError' => true, 'targetClass' => GdTiposAnexosFisicos::className(), 'targetAttribute' => ['idGdTipoAnexoFisico' => 'idGdTipoAnexoFisico']],
+            [['idGdReferenciaCruzada'], 'exist', 'skipOnError' => true, 'targetClass' => GdReferenciasCruzadas::class, 'targetAttribute' => ['idGdReferenciaCruzada' => 'idGdReferenciaCruzada']],
+            [['idGdTipoAnexoFisico'], 'exist', 'skipOnError' => true, 'targetClass' => GdTiposAnexosFisicos::class, 'targetAttribute' => ['idGdTipoAnexoFisico' => 'idGdTipoAnexoFisico']],
         ];
     }
 
@@ -77,7 +77,7 @@ class GdReferenciaTiposAnexos extends \yii\db\ActiveRecord
      */
     public function getGdReferenciaCruzada()
     {
-        return $this->hasOne(GdReferenciasCruzadas::className(), ['idGdReferenciaCruzada' => 'idGdReferenciaCruzada']);
+        return $this->hasOne(GdReferenciasCruzadas::class, ['idGdReferenciaCruzada' => 'idGdReferenciaCruzada']);
     }
 
     /**
@@ -87,7 +87,7 @@ class GdReferenciaTiposAnexos extends \yii\db\ActiveRecord
      */
     public function getGdTipoAnexoFisico()
     {
-        return $this->hasOne(GdTiposAnexosFisicos::className(), ['idGdTipoAnexoFisico' => 'idGdTipoAnexoFisico']);
+        return $this->hasOne(GdTiposAnexosFisicos::class, ['idGdTipoAnexoFisico' => 'idGdTipoAnexoFisico']);
     }
 }
 

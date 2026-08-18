@@ -51,8 +51,8 @@ class GdExpedientesDependencias extends \yii\db\ActiveRecord
             [['idGdExpediente', 'idGdTrdDependencia'], 'required'],
             [['idGdExpediente', 'idGdTrdDependencia', 'estadoGdExpedientesDependencias'], 'integer'],
             [['creacionGdExpedientesDependencias'], 'safe'],
-            [['idGdExpediente'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientes::className(), 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
-            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::className(), 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
+            [['idGdExpediente'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientes::class, 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
+            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::class, 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
         ];
     }
 
@@ -77,7 +77,7 @@ class GdExpedientesDependencias extends \yii\db\ActiveRecord
      */
     public function getIdGdExpediente0()
     {
-        return $this->hasOne(GdExpedientes::className(), ['idGdExpediente' => 'idGdExpediente']);
+        return $this->hasOne(GdExpedientes::class, ['idGdExpediente' => 'idGdExpediente']);
     }
 
     /**
@@ -87,6 +87,6 @@ class GdExpedientesDependencias extends \yii\db\ActiveRecord
      */
     public function getIdGdTrdDependencia0()
     {
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'idGdTrdDependencia']);
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'idGdTrdDependencia']);
     }
 }

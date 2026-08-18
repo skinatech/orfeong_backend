@@ -18,6 +18,7 @@
 
 namespace api\modules\version1\controllers\radicacion;
 
+use api\components\correo\HelperCorreo;
 use Yii;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
@@ -31,7 +32,6 @@ use api\components\HelperLog;
 use api\components\HelperValidatePermits;
 use api\components\HelperDynamicForms;
 use api\components\HelperOtherConnectionsDb;
-use api\modules\version1\controllers\correo\CorreoController;
 use yii\filters\auth\HttpBasicAuth;
 use yii\filters\auth\HttpBearerAuth;
 use yii\filters\auth\CompositeAuth;
@@ -41,6 +41,7 @@ use yii\data\ActiveDataProvider;
 
 use api\models\CgGeneralBasesDatos;
 use api\components\HelperQueryDb;
+use api\models\CgEstados;
 
 /**
  * Consultas Avanzada Controller
@@ -60,7 +61,7 @@ class ConsultasOrfeoAntiguoController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -68,15 +69,15 @@ class ConsultasOrfeoAntiguoController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET']
                 ],
@@ -142,19 +143,19 @@ class ConsultasOrfeoAntiguoController extends Controller
                         $where .= " AND ra.radi_fech_radi <= '". $value ." 23:59:59'";
                     break;
                     case 'dependencia_radicadora':
-                        $where .= " AND de.depe_codi = ". $value;
+                        $where .= " AND de.depe_codi = '". $value."'";
                     break;
                     case 'usuario_radicador':
                         $where .= " AND us.usua_codi = ". $value;
                     break;
                     case 'dependencia_actual':
-                        $where .= " AND de2.depe_codi = ". $value;
+                        $where .= " AND de2.depe_codi = '". $value."'";
                     break;
                     case 'usuario_actual':
                         $where .= " AND us2.usua_codi = ". $value;
                     break;
                     case 'radi_nume_radi':
-                        $where .= " AND ra.radi_nume_radi = ". $value ."";
+                        $where .= " AND ra.radi_nume_radi = '". $value ."'";
                     break;
                     case 'ra_asun':
                         $where .= " AND ra.ra_asun ILIKE '%". $value ."%'";
@@ -165,9 +166,6 @@ class ConsultasOrfeoAntiguoController extends Controller
                     case 'sgd_sexp_parexp1':
                         $where .= " AND sexp.sgd_sexp_parexp1 ILIKE '%". $value ."%'";
                     break;
-                    case 'radi_nume_guia':
-                        $where .= " AND ra.radi_nume_guia ILIKE '%". $value ."%'";
-                    break;
                     case 'sgd_dir_nomremdes':
                         $where .= " AND dir.sgd_dir_nomremdes ILIKE '%". $value ."%'";
                     break;
@@ -177,12 +175,22 @@ class ConsultasOrfeoAntiguoController extends Controller
                     case 'documento':
                         $where .= " AND (ciu.sgd_ciu_cedula = '". $value ."' or oem.sgd_oem_nit = '". $value ."' or us3.usua_doc = '". $value ."')";
                     break;
+                    case 'orfeo_consultar':
+                        if($value == 'cooacueducto'){
+                            $nombre_base_consultar = Yii::$app->params['nombreCgGeneralBasesDatos']['orfeoAntiguoOtro'];
+                        }else{
+                            $nombre_base_consultar = Yii::$app->params['nombreCgGeneralBasesDatos']['orfeoAntiguo'];
+                        }
+                    break;
                 }
             }
-           
-            $conexionOrfeo38 = HelperOtherConnectionsDb::otherConnectionsDB(Yii::$app->params['nombreCgGeneralBasesDatos']['orfeo38']);
-            $consultaOrfeo38Index = $conexionOrfeo38->createCommand("SELECT ra.radi_nume_radi, ra.radi_fech_radi, ra.ra_asun, sexp.sgd_exp_numero, sexp.sgd_sexp_parexp1, dir.sgd_dir_nomremdes, tpr.sgd_tpr_descrip, de.depe_nomb AS dependencia_radicadora, us.usua_nomb AS usuario_radicador, de2.depe_nomb AS dependencia_actual, us2.usua_nomb AS usuario_actual, radi_nume_guia, CASE WHEN dir.sgd_oem_codigo <> 0 THEN oem.sgd_oem_nit  WHEN dir.sgd_ciu_codigo <> 0 THEN ciu.sgd_ciu_cedula WHEN dir.sgd_doc_fun <> '0' THEN us3.usua_doc END as documento FROM radicado ra LEFT JOIN sgd_exp_expediente exp ON ra.radi_nume_radi = exp.radi_nume_radi LEFT JOIN sgd_sexp_secexpedientes  sexp ON exp.sgd_exp_numero = sexp.sgd_exp_numero INNER JOIN sgd_dir_drecciones dir ON ra.radi_nume_radi = dir.radi_nume_radi INNER JOIN sgd_tpr_tpdcumento tpr ON tpr.sgd_tpr_codigo = ra.tdoc_codi INNER JOIN dependencia de ON de.depe_codi = ra.radi_depe_radi INNER JOIN dependencia de2 ON de2.depe_codi = ra.radi_depe_actu INNER JOIN usuario us ON us.usua_codi = ra.radi_usua_radi INNER JOIN usuario us2 ON us2.usua_codi = ra.radi_usua_actu LEFT JOIN sgd_ciu_ciudadano ciu ON dir.sgd_ciu_codigo=ciu.sgd_ciu_codigo LEFT JOIN sgd_oem_oempresas oem ON dir.sgd_oem_codigo=oem.sgd_oem_codigo LEFT JOIN usuario us3 ON dir.sgd_doc_fun=us3.usua_doc WHERE 1 = 1 ". $where ." ORDER BY radi_fech_radi DESC LIMIT ". $limitRecords ."");
-            //error_log(" ##### "."SELECT ra.radi_nume_radi, ra.radi_fech_radi, ra.ra_asun, sexp.sgd_exp_numero, sexp.sgd_sexp_parexp1, dir.sgd_dir_nomremdes, tpr.sgd_tpr_descrip, de.depe_nomb AS dependencia_radicadora, us.usua_nomb AS usuario_radicador, de2.depe_nomb AS dependencia_actual, us2.usua_nomb AS usuario_actual, radi_nume_guia, CASE WHEN dir.sgd_oem_codigo <> 0 THEN oem.sgd_oem_nit  WHEN dir.sgd_ciu_codigo <> 0 THEN ciu.sgd_ciu_cedula WHEN dir.sgd_doc_fun <> '0' THEN us3.usua_doc END as documento FROM radicado ra LEFT JOIN sgd_exp_expediente exp ON ra.radi_nume_radi = exp.radi_nume_radi LEFT JOIN sgd_sexp_secexpedientes  sexp ON exp.sgd_exp_numero = sexp.sgd_exp_numero INNER JOIN sgd_dir_drecciones dir ON ra.radi_nume_radi = dir.radi_nume_radi INNER JOIN sgd_tpr_tpdcumento tpr ON tpr.sgd_tpr_codigo = ra.tdoc_codi INNER JOIN dependencia de ON de.depe_codi = ra.radi_depe_radi INNER JOIN dependencia de2 ON de2.depe_codi = ra.radi_depe_actu INNER JOIN usuario us ON us.usua_codi = ra.radi_usua_radi INNER JOIN usuario us2 ON us2.usua_codi = ra.radi_usua_actu LEFT JOIN sgd_ciu_ciudadano ciu ON dir.sgd_ciu_codigo=ciu.sgd_ciu_codigo LEFT JOIN sgd_oem_oempresas oem ON dir.sgd_oem_codigo=oem.sgd_oem_codigo LEFT JOIN usuario us3 ON dir.sgd_doc_fun=us3.usua_doc WHERE 1 = 1 ". $where ." ORDER BY radi_fech_radi DESC LIMIT ". $limitRecords ."");
+            if(!isset($nombre_base_consultar)){
+                $nombre_base_consultar = Yii::$app->params['nombreCgGeneralBasesDatos']['orfeoAntiguo'];
+            }
+
+            $conexionOrfeo38 = HelperOtherConnectionsDb::otherConnectionsDBVisor($nombre_base_consultar);          
+            $consultaOrfeo38Index = $conexionOrfeo38->createCommand("SELECT ra.radi_nume_radi, ra.radi_fech_radi, ra.ra_asun, sexp.sgd_exp_numero, sexp.sgd_sexp_parexp1, dir.sgd_dir_nomremdes, tpr.sgd_tpr_descrip, de.depe_nomb AS dependencia_radicadora, us.usua_nomb AS usuario_radicador, de2.depe_nomb AS dependencia_actual, us2.usua_nomb AS usuario_actual, CASE WHEN dir.sgd_oem_codigo <> 0 THEN oem.sgd_oem_nit WHEN dir.sgd_ciu_codigo <> 0 THEN ciu.sgd_ciu_cedula WHEN dir.sgd_doc_fun <> '0' THEN us3.usua_doc END as documento FROM radicado ra LEFT JOIN sgd_exp_expediente exp ON ra.radi_nume_radi = exp.radi_nume_radi LEFT JOIN sgd_sexp_secexpedientes  sexp ON exp.sgd_exp_numero = sexp.sgd_exp_numero INNER JOIN sgd_dir_drecciones dir ON ra.radi_nume_radi = dir.radi_nume_radi INNER JOIN sgd_tpr_tpdcumento tpr ON tpr.sgd_tpr_codigo = ra.tdoc_codi INNER JOIN dependencia de ON de.depe_codi = ra.radi_depe_radi INNER JOIN usuario us ON us.usua_codi = ra.radi_usua_radi  and us.depe_codi=de.depe_codi INNER JOIN dependencia de2 ON de2.depe_codi = ra.radi_depe_actu INNER JOIN usuario us2 ON us2.usua_codi = ra.radi_usua_actu and us2.depe_codi=de2.depe_codi LEFT JOIN sgd_ciu_ciudadano ciu ON dir.sgd_ciu_codigo=ciu.sgd_ciu_codigo LEFT JOIN sgd_oem_oempresas oem ON dir.sgd_oem_codigo=oem.sgd_oem_codigo LEFT JOIN usuario us3 ON dir.sgd_doc_fun=us3.usua_doc WHERE 1 = 1 ". $where ." ORDER BY radi_fech_radi DESC LIMIT ". $limitRecords ."");
+            // error_log(" ##### "."SELECT ra.radi_nume_radi, ra.radi_fech_radi, ra.ra_asun, sexp.sgd_exp_numero, sexp.sgd_sexp_parexp1, dir.sgd_dir_nomremdes, tpr.sgd_tpr_descrip, de.depe_nomb AS dependencia_radicadora, us.usua_nomb AS usuario_radicador, de2.depe_nomb AS dependencia_actual, us2.usua_nomb AS usuario_actual, CASE WHEN dir.sgd_oem_codigo <> 0 THEN oem.sgd_oem_nit  WHEN dir.sgd_ciu_codigo <> 0 THEN ciu.sgd_ciu_cedula WHEN dir.sgd_doc_fun <> '0' THEN us3.usua_doc END as documento FROM radicado ra LEFT JOIN sgd_exp_expediente exp ON ra.radi_nume_radi = exp.radi_nume_radi LEFT JOIN sgd_sexp_secexpedientes  sexp ON exp.sgd_exp_numero = sexp.sgd_exp_numero INNER JOIN sgd_dir_drecciones dir ON ra.radi_nume_radi = dir.radi_nume_radi INNER JOIN sgd_tpr_tpdcumento tpr ON tpr.sgd_tpr_codigo = ra.tdoc_codi INNER JOIN dependencia de ON de.depe_codi = ra.radi_depe_radi INNER JOIN dependencia de2 ON de2.depe_codi = ra.radi_depe_actu INNER JOIN usuario us ON us.usua_codi = ra.radi_usua_radi INNER JOIN usuario us2 ON us2.usua_codi = ra.radi_usua_actu LEFT JOIN sgd_ciu_ciudadano ciu ON dir.sgd_ciu_codigo=ciu.sgd_ciu_codigo LEFT JOIN sgd_oem_oempresas oem ON dir.sgd_oem_codigo=oem.sgd_oem_codigo LEFT JOIN usuario us3 ON dir.sgd_doc_fun=us3.usua_doc WHERE 1 = 1 ". $where ." ORDER BY radi_fech_radi DESC LIMIT ". $limitRecords ."");
                         
             try {
                 $resultConsultaOrfeo38Index = $consultaOrfeo38Index->queryAll();
@@ -209,7 +217,6 @@ class ConsultasOrfeoAntiguoController extends Controller
                     'numeroRadicado'                      => $resultadoIndex['radi_nume_radi'],
                     'fechaRadicacion'                     => strftime("%Y-%m-%d %H:%M:%S", strtotime($resultadoIndex['radi_fech_radi'])),
                     'asuntoRadicado'                      => $resultadoIndex['ra_asun'],
-                    'radiNumeGuia'                        => ($resultadoIndex['radi_nume_guia'] != '') ? $resultadoIndex['radi_nume_guia'] : 'sin guia',
                     'numeroExpediente'                    => ($resultadoIndex['sgd_exp_numero'] != '') ? $resultadoIndex['sgd_exp_numero'] : 'sin expediente',
                     'nombreExpediente'                    => ($resultadoIndex['sgd_sexp_parexp1'] != '') ? $resultadoIndex['sgd_sexp_parexp1'] : 'sin nombre',
                     'remitenteDestinatario'               => $resultadoIndex['sgd_dir_nomremdes'],
@@ -219,17 +226,20 @@ class ConsultasOrfeoAntiguoController extends Controller
                     'dependenciaActual'                   => $resultadoIndex['dependencia_actual'],
                     'usuarioActual'                       => $resultadoIndex['usuario_actual'],
                     'tipoDocumental'                      => $resultadoIndex['sgd_tpr_descrip'],
+                    'orfeoConsulta'                       => $nombre_base_consultar,
                     'rowSelect'                           => false,
                     'idInitialList'                       => 0,
                 );
             }
 
-            $formType = HelperDynamicForms::setListadoBD('indexConsultaOrfeoAntiguo');
+            $formType = HelperDynamicForms::setListadoBDVisor('indexConsultaOrfeoAntiguo', $nombre_base_consultar);
+            if(empty($limitRecords)){ $limitRecords = Yii::$app->params['limitRecordsReports'];  }
+
             Yii::$app->response->statusCode = 200;
             $response = [
                 'message' => 'Ok',
                 'data' => $dataList,
-                'filtersData' => HelperDynamicForms::setInputLimit100($formType, $limitRecords),
+                'filtersData' => HelperDynamicForms::setInputLimit($formType, $limitRecords),
                 'infoLimitRecords' => (count($dataList) === $limitRecords) ? Yii::t('app', 'messageInputFilterLimit', ['cantRecords' => count($dataList),'limitRecords' => $limitRecords]) : false,
                 'status' => 200,
             ];
@@ -255,17 +265,23 @@ class ConsultasOrfeoAntiguoController extends Controller
                 $request = '';
             }
         }
+        $dataHistorial = [];
 
-        $conexionOrfeo38 = HelperOtherConnectionsDb::otherConnectionsDB(Yii::$app->params['nombreCgGeneralBasesDatos']['orfeo38']);
-        $consultaOrfeo38View = $conexionOrfeo38->createCommand("SELECT ra.radi_nume_radi, ra.radi_fech_radi, ra.ra_asun, sexp.sgd_exp_numero, sexp.sgd_sexp_parexp1, dir.sgd_dir_nomremdes, tpr.sgd_tpr_descrip, de.depe_nomb AS dependencia_radicadora, us.usua_nomb AS usuario_radicador, de2.depe_nomb AS dependencia_actual, us2.usua_nomb AS usuario_actual, radi_nume_guia, CASE  WHEN dir.sgd_oem_codigo <> 0 THEN oem.sgd_oem_nit  WHEN dir.sgd_ciu_codigo <> 0 THEN ciu.sgd_ciu_cedula END as documento FROM radicado ra LEFT JOIN sgd_exp_expediente exp ON ra.radi_nume_radi = exp.radi_nume_radi LEFT JOIN sgd_sexp_secexpedientes  sexp ON exp.sgd_exp_numero = sexp.sgd_exp_numero INNER JOIN sgd_dir_drecciones dir ON ra.radi_nume_radi = dir.radi_nume_radi LEFT JOIN sgd_tpr_tpdcumento tpr ON ra.tdoc_codi = tpr.sgd_tpr_codigo INNER JOIN dependencia de ON de.depe_codi = ra.radi_depe_radi INNER JOIN dependencia de2 ON de2.depe_codi = ra.radi_depe_actu INNER JOIN usuario us ON us.usua_codi = ra.radi_usua_radi INNER JOIN usuario us2 ON us2.usua_codi = ra.radi_usua_actu LEFT JOIN sgd_ciu_ciudadano ciu ON dir.sgd_ciu_codigo=ciu.sgd_ciu_codigo LEFT JOIN sgd_oem_oempresas oem ON dir.sgd_oem_codigo=oem.sgd_oem_codigo WHERE 1 = 1 AND ra.radi_nume_radi = '". $request['id'] ."'");
-        //error_log("SELECT ra.radi_nume_radi, ra.radi_fech_radi, ra.ra_asun, sexp.sgd_exp_numero, sexp.sgd_sexp_parexp1, dir.sgd_dir_nomremdes, tpr.sgd_tpr_descrip, de.depe_nomb AS dependencia_radicadora, us.usua_nomb AS usuario_radicador, de2.depe_nomb AS dependencia_actual, us2.usua_nomb AS usuario_actual, radi_nume_guia, CASE  WHEN dir.sgd_oem_codigo <> 0 THEN oem.sgd_oem_nit  WHEN dir.sgd_ciu_codigo <> 0 THEN ciu.sgd_ciu_cedula END as documento FROM radicado ra LEFT JOIN sgd_exp_expediente exp ON ra.radi_nume_radi = exp.radi_nume_radi LEFT JOIN sgd_sexp_secexpedientes  sexp ON exp.sgd_exp_numero = sexp.sgd_exp_numero INNER JOIN sgd_dir_drecciones dir ON ra.radi_nume_radi = dir.radi_nume_radi INNER JOIN sgd_tpr_tpdcumento tpr ON tpr.sgd_tpr_codigo = ra.tdoc_codi INNER JOIN dependencia de ON de.depe_codi = ra.radi_depe_radi INNER JOIN dependencia de2 ON de2.depe_codi = ra.radi_depe_actu INNER JOIN usuario us ON us.usua_codi = ra.radi_usua_radi INNER JOIN usuario us2 ON us2.usua_codi = ra.radi_usua_actu INNER JOIN sgd_ciu_ciudadano ciu ON dir.sgd_ciu_codigo=ciu.sgd_ciu_codigo INNER JOIN sgd_oem_oempresas oem ON dir.sgd_oem_codigo=oem.sgd_oem_codigo WHERE 1 = 1 AND ra.radi_nume_radi = '". $request['id'] ."'");
+        $conexionOrfeo38 = HelperOtherConnectionsDb::otherConnectionsDBVisor(Yii::$app->params['nombreCgGeneralBasesDatos']['orfeoAntiguo']);
+        $consultaOrfeo38View = $conexionOrfeo38->createCommand("SELECT ra.radi_nume_radi, ra.radi_fech_radi, ra.ra_asun, sexp.sgd_exp_numero, sexp.sgd_sexp_parexp1, dir.sgd_dir_nomremdes, tpr.sgd_tpr_descrip, de.depe_nomb AS dependencia_radicadora, us.usua_nomb AS usuario_radicador, de2.depe_nomb AS dependencia_actual, us2.usua_nomb AS usuario_actual, CASE  WHEN dir.sgd_oem_codigo <> 0 THEN oem.sgd_oem_nit  WHEN dir.sgd_ciu_codigo <> 0 THEN ciu.sgd_ciu_cedula END as documento FROM radicado ra LEFT JOIN sgd_exp_expediente exp ON ra.radi_nume_radi = exp.radi_nume_radi LEFT JOIN sgd_sexp_secexpedientes  sexp ON exp.sgd_exp_numero = sexp.sgd_exp_numero INNER JOIN sgd_dir_drecciones dir ON ra.radi_nume_radi = dir.radi_nume_radi LEFT JOIN sgd_tpr_tpdcumento tpr ON ra.tdoc_codi = tpr.sgd_tpr_codigo INNER JOIN dependencia de ON de.depe_codi = ra.radi_depe_radi INNER JOIN dependencia de2 ON de2.depe_codi = ra.radi_depe_actu INNER JOIN usuario us ON us.usua_codi = ra.radi_usua_radi INNER JOIN usuario us2 ON us2.usua_codi = ra.radi_usua_actu LEFT JOIN sgd_ciu_ciudadano ciu ON dir.sgd_ciu_codigo=ciu.sgd_ciu_codigo LEFT JOIN sgd_oem_oempresas oem ON dir.sgd_oem_codigo=oem.sgd_oem_codigo WHERE 1 = 1 AND ra.radi_nume_radi = '". $request['id'] ."'");
         $resultadoView = $consultaOrfeo38View->queryOne();
+
+        if(!$resultadoView){
+            $conexionOrfeo38 = HelperOtherConnectionsDb::otherConnectionsDBVisor(Yii::$app->params['nombreCgGeneralBasesDatos']['orfeoAntiguoOtro']);
+            $consultaOrfeo38View = $conexionOrfeo38->createCommand("SELECT ra.radi_nume_radi, ra.radi_fech_radi, ra.ra_asun, sexp.sgd_exp_numero, sexp.sgd_sexp_parexp1, dir.sgd_dir_nomremdes, tpr.sgd_tpr_descrip, de.depe_nomb AS dependencia_radicadora, us.usua_nomb AS usuario_radicador, de2.depe_nomb AS dependencia_actual, us2.usua_nomb AS usuario_actual, CASE  WHEN dir.sgd_oem_codigo <> 0 THEN oem.sgd_oem_nit  WHEN dir.sgd_ciu_codigo <> 0 THEN ciu.sgd_ciu_cedula END as documento FROM radicado ra LEFT JOIN sgd_exp_expediente exp ON ra.radi_nume_radi = exp.radi_nume_radi LEFT JOIN sgd_sexp_secexpedientes  sexp ON exp.sgd_exp_numero = sexp.sgd_exp_numero INNER JOIN sgd_dir_drecciones dir ON ra.radi_nume_radi = dir.radi_nume_radi LEFT JOIN sgd_tpr_tpdcumento tpr ON ra.tdoc_codi = tpr.sgd_tpr_codigo INNER JOIN dependencia de ON de.depe_codi = ra.radi_depe_radi INNER JOIN dependencia de2 ON de2.depe_codi = ra.radi_depe_actu INNER JOIN usuario us ON us.usua_codi = ra.radi_usua_radi INNER JOIN usuario us2 ON us2.usua_codi = ra.radi_usua_actu LEFT JOIN sgd_ciu_ciudadano ciu ON dir.sgd_ciu_codigo=ciu.sgd_ciu_codigo LEFT JOIN sgd_oem_oempresas oem ON dir.sgd_oem_codigo=oem.sgd_oem_codigo WHERE 1 = 1 AND ra.radi_nume_radi = '". $request['id'] ."'");
+            //error_log("SELECT ra.radi_nume_radi, ra.radi_fech_radi, ra.ra_asun, sexp.sgd_exp_numero, sexp.sgd_sexp_parexp1, dir.sgd_dir_nomremdes, tpr.sgd_tpr_descrip, de.depe_nomb AS dependencia_radicadora, us.usua_nomb AS usuario_radicador, de2.depe_nomb AS dependencia_actual, us2.usua_nomb AS usuario_actual, radi_nume_guia, CASE  WHEN dir.sgd_oem_codigo <> 0 THEN oem.sgd_oem_nit  WHEN dir.sgd_ciu_codigo <> 0 THEN ciu.sgd_ciu_cedula END as documento FROM radicado ra LEFT JOIN sgd_exp_expediente exp ON ra.radi_nume_radi = exp.radi_nume_radi LEFT JOIN sgd_sexp_secexpedientes  sexp ON exp.sgd_exp_numero = sexp.sgd_exp_numero INNER JOIN sgd_dir_drecciones dir ON ra.radi_nume_radi = dir.radi_nume_radi INNER JOIN sgd_tpr_tpdcumento tpr ON tpr.sgd_tpr_codigo = ra.tdoc_codi INNER JOIN dependencia de ON de.depe_codi = ra.radi_depe_radi INNER JOIN dependencia de2 ON de2.depe_codi = ra.radi_depe_actu INNER JOIN usuario us ON us.usua_codi = ra.radi_usua_radi INNER JOIN usuario us2 ON us2.usua_codi = ra.radi_usua_actu INNER JOIN sgd_ciu_ciudadano ciu ON dir.sgd_ciu_codigo=ciu.sgd_ciu_codigo INNER JOIN sgd_oem_oempresas oem ON dir.sgd_oem_codigo=oem.sgd_oem_codigo WHERE 1 = 1 AND ra.radi_nume_radi = '". $request['id'] ."'");
+            $resultadoView = $consultaOrfeo38View->queryOne();
+        }
 
         $data = [
             ['alias' => 'Número radicado', 'value'                       => $resultadoView['radi_nume_radi']],
             ['alias' => 'Fecha radicacion', 'value'                      => strftime("%Y-%m-%d %H:%M:%S", strtotime($resultadoView['radi_fech_radi']))],
             ['alias' => 'Asunto radicado', 'value'                       => $resultadoView['ra_asun']],
-            ['alias' => 'Número Guia', 'value'                           => $resultadoView['radi_nume_guia']],
             ['alias' => 'Número expediente', 'value'                     => $resultadoView['sgd_exp_numero']],
             ['alias' => 'Nombre expediente', 'value'                     => $resultadoView['sgd_sexp_parexp1']],
             ['alias' => 'Remitente/destinatario', 'value'                => $resultadoView['sgd_dir_nomremdes']],
@@ -387,10 +403,11 @@ class ConsultasOrfeoAntiguoController extends Controller
             }
         }
 
-        $conexionOrfeo38 = HelperOtherConnectionsDb::otherConnectionsDB(Yii::$app->params['nombreCgGeneralBasesDatos']['orfeo38']);
-        $consultaOrfeo38IndexDocumentosPrincipales = $conexionOrfeo38->createCommand("SELECT radi_path AS documento, radi_fech_radi AS fecha, ra_asun AS descripcion, u.usua_nomb AS usuario FROM radicado INNER JOIN usuario u ON u.usua_codi = radicado.radi_usua_actu WHERE radi_nume_radi = '". $request['id'] ."' AND radi_path != '' ". $wherePrincipales ."");
-                
+        $nombreBaseDatos = Yii::$app->params['nombreCgGeneralBasesDatos']['orfeoAntiguo'];
+        $conexionOrfeo38 = HelperOtherConnectionsDb::otherConnectionsDBVisor(Yii::$app->params['nombreCgGeneralBasesDatos']['orfeoAntiguo']);
+        $consultaOrfeo38IndexDocumentosPrincipales = $conexionOrfeo38->createCommand("SELECT radi_path AS documento, radi_fech_radi AS fecha, ra_asun AS descripcion, u.usua_nomb AS usuario FROM radicado INNER JOIN usuario u ON u.usua_codi = radicado.radi_usua_actu AND radicado.radi_depe_actu = u.depe_codi WHERE radi_nume_radi = '". $request['id'] ."' AND radi_path != '' ". $wherePrincipales ."");
         $resultadoIndexDocumentosPrincipales = $consultaOrfeo38IndexDocumentosPrincipales->queryAll();
+
         foreach ($resultadoIndexDocumentosPrincipales as $resultadoDocPrincipal) {
             $explodeDoc = explode('.', $resultadoDocPrincipal['documento']);
             $explodeData = "";
@@ -408,7 +425,7 @@ class ConsultasOrfeoAntiguoController extends Controller
             );
         }
 
-        $consultaOrfeo38IndexDocumentos = $conexionOrfeo38->createCommand("SELECT us.usua_nomb AS usuario, anexos.anex_desc AS descripcion, anexos.anex_fech_anex AS fecha, anexos.anex_nomb_archivo AS documento, anex_radi_nume AS numanexo FROM anexos INNER JOIN usuario us on us.usua_login = anexos.anex_creador WHERE anex_radi_nume = '". $request['id'] ."' OR radi_nume_salida = '". $request['id'] ."' ". $where ."");
+        $consultaOrfeo38IndexDocumentos = $conexionOrfeo38->createCommand("SELECT us.usua_nomb AS usuario, anexos.anex_desc AS descripcion, anexos.anex_fech_anex AS fecha, anexos.anex_nomb_archivo AS documento, radi.depe_codi as codigo, anex_radi_nume AS numanexo FROM anexos INNER JOIN usuario us on us.usua_login = anexos.anex_creador INNER JOIN radicado radi on radi.radi_nume_radi = anex_radi_nume WHERE anex_radi_nume = '". $request['id'] ."' OR radi_nume_salida = '". $request['id'] ."' ". $where ."");
         $resultadoIndexDocumentos = $consultaOrfeo38IndexDocumentos->queryAll();
         foreach ($resultadoIndexDocumentos as $resultadoDocumento) {
             $explodeDoc = explode('.', $resultadoDocumento['documento']);
@@ -429,13 +446,13 @@ class ConsultasOrfeoAntiguoController extends Controller
                 'usuario' => $resultadoDocumento['usuario'],
                 'descripcion' => $resultadoDocumento['descripcion'],
                 'fecha' => strftime("%Y-%m-%d %H:%M:%S", strtotime($resultadoDocumento['fecha'])),
-                'documento' => "/". $nombreDocumento ."/". Yii::$app->params['rutaDocsOrfeo38'] ."/". $resultadoDocumento['documento'],
+                'documento' => date("Y", strtotime($resultadoDocumento['fecha'])). "/". $resultadoDocumento['codigo'] ."/". Yii::$app->params['rutaDocsOrfeoAntiguo'] ."/". $resultadoDocumento['documento'],
                 'extension' => strtolower($explodeData),
                 'rowSelect' => false,
             );
         }
 
-        $formType = HelperDynamicForms::setListadoBD('indexDocumentosConsultaOrfeoAntiguo');
+        $formType = HelperDynamicForms::setListadoBDVisor('indexDocumentosConsultaOrfeoAntiguo', $nombreBaseDatos);
         Yii::$app->response->statusCode = 200;
         $response = [
             'message' => 'Ok',
@@ -468,12 +485,12 @@ class ConsultasOrfeoAntiguoController extends Controller
 
             $explodeNombreDoc = explode('/', $request['ButtonSelectedData'][0]['id']);
             $fileName = $explodeNombreDoc[count($explodeNombreDoc) - 1];
-            $rutaFile = Yii::$app->params['rutaDocumentosOrfeo38'] ."". $request['ButtonSelectedData'][0]['id'];
+            $rutaFile = Yii::$app->params['rutaDocumentosOrfeoAntiguo'] ."/". $request['ButtonSelectedData'][0]['id'];
 
             // Se identifica si es anexo o imagen principal, para agregar el /
             $pos = strpos($request['ButtonSelectedData'][0]['id'], '/docs\/');
             if ($pos === false) {
-                $rutaFile = Yii::$app->params['rutaDocumentosOrfeo38'] ."/". $request['ButtonSelectedData'][0]['id'];
+                $rutaFile = Yii::$app->params['rutaDocumentosOrfeoAntiguo'] ."/". $request['ButtonSelectedData'][0]['id'];
             }
 
             if(file_exists($rutaFile)) {
@@ -531,17 +548,32 @@ class ConsultasOrfeoAntiguoController extends Controller
 
             $documentosExist = [];
             foreach ($request['documents'] as $document) {
-                $rutaFile = Yii::$app->params['rutaDocumentosOrfeo38'] ."". $document['documento'];
+                $rutaFile = Yii::$app->params['rutaDocumentosOrfeoAntiguo'] ."/". $document['documento'];
+
+                //return $rutaFile;
+                //    die();
+
                 if (file_exists($rutaFile)) {
                     $documentosExist[] = $rutaFile;
                 }
+                else{
+                    $rutaFile = Yii::$app->params['rutaDocumentosOrfeoAntiguo38'] ."/". $document['documento'];
+
+                    
+
+                    if (file_exists($rutaFile)) {
+                        $documentosExist[] = $rutaFile;
+                    }
+                    
+                }
             }
+
 
             $bodyMail = 'radicacion-html';
             $subject = 'submissionOfFiled';
             $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode($request['id']));
 
-            $envioCorreo = CorreoController::envioAdjuntos($request['emails'], 'Envío de radicado', $request['bodyMail'], $bodyMail, $documentosExist, $dataBase64Params, $subject, '', false);
+            $envioCorreo = HelperCorreo::envioAdjuntos($request['emails'], 'Envío de radicado', $request['bodyMail'], $bodyMail, $documentosExist, $dataBase64Params, $subject, '', false);
 
             if ($envioCorreo['status']) {
                 $dataLogRadicado = ' Número radicado:' .' '. $request['id'];

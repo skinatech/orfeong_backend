@@ -71,6 +71,6 @@ class CgOperacionesTiposRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiTiposOperaciones()
     {
-        return $this->hasMany(RadiTiposOperaciones::className(), ['idCgOperacionTipoRadicado' => 'idCgOperacionTipoRadicado']);
+        return $this->hasMany(RadiTiposOperaciones::class, ['idCgOperacionTipoRadicado' => 'idCgOperacionTipoRadicado']);
     }
 }

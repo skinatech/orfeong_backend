@@ -19,6 +19,7 @@
 namespace api\modules\version1\controllers\radicacion;
 
 
+use api\components\correo\HelperCorreoAsync;
 use Yii;
 use yii\web\Controller;
 
@@ -37,7 +38,6 @@ use api\components\HelperNotification;
 use api\models\RadiRadicados;
 use api\models\CgTransaccionesRadicados;
 
-use api\modules\version1\controllers\correo\CorreoController;
 use api\models\User;
 use api\models\RadiInformados;
 use api\models\UserDetalles;
@@ -45,6 +45,7 @@ use api\models\UserDetalles;
 use api\components\HelperQueryDb;
 use api\models\Clientes;
 use api\models\RadiInformadoCliente;
+use api\models\CgEstados;
 
 /**
  * InformadosController implements the CRUD actions for RadiInformados model.
@@ -64,7 +65,7 @@ class InformadosController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -72,15 +73,15 @@ class InformadosController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'copy' => ['POST'],                  
                 ],
@@ -101,7 +102,7 @@ class InformadosController extends Controller
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
             $jsonSend = Yii::$app->request->post('jsonSend');
-
+            /// validacion deberia estar aqui
             if (!empty($jsonSend)) {             
 
                 //*** Inicio desencriptación POST ***//
@@ -197,7 +198,7 @@ class InformadosController extends Controller
                     ->select(['idRadiRadicado', 'idUser'])
                     ->where(['IN', 'idRadiRadicado', $idsRadicados])
                     ->andWhere(['IN', 'idUser', $idUsuariosInfo])
-                    ->andWhere(['estadoRadiInformado' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->andWhere(['estadoRadiInformado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->all();
 
                 $arrayRadiInformados = []; // idRadiRadicado => [idUserInformado, idUserInformado]
@@ -210,7 +211,7 @@ class InformadosController extends Controller
                     ->select(['idRadiRadicado', 'idCliente'])
                     ->where(['IN', 'idRadiRadicado', $idsRadicados])
                     ->andWhere(['IN', 'idCliente', $idExternalUsers])
-                    ->andWhere(['estadoRadiInformadoCliente' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->andWhere(['estadoRadiInformadoCliente' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->all();
 
                 $arrayInformedClient = []; 
@@ -258,7 +259,7 @@ class InformadosController extends Controller
                                 }
 
                                 /** Log de Radicados */    
-                                HelperLog::logAddFiling(
+                                $workflowResponse = HelperLog::logAddFiling(
                                     Yii::$app->user->identity->id, //Id user
                                     Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                                     $idRadicado, //Id radicado
@@ -268,6 +269,18 @@ class InformadosController extends Controller
                                     $modelInformado,
                                     array() //No validar estos campos
                                 );
+                                 if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                                    Yii::$app->response->statusCode = 200;
+                                    $response = [
+                                        'message' => $workflowResponse['workflow']['message'],
+                                        'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                        'status'  => Yii::$app->params['statusErrorValidacion']
+                                    ];
+                                    return HelperEncryptAes::encrypt($response, true);
+                                }
                                 /*** Fin log Radicados */
 
                                 $dataNew = 'Nombre de usuario informado: ' . $userInfo['nombreUserDetalles'] . ' ' . $userInfo['apellidoUserDetalles']
@@ -339,7 +352,7 @@ class InformadosController extends Controller
                                 }
 
                                 /** Log de Radicados */    
-                                HelperLog::logAddFiling(
+                                $workflowResponse = HelperLog::logAddFiling(
                                     Yii::$app->user->identity->id, //Id user
                                     Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                                     $idRadicado, //Id radicado
@@ -348,6 +361,18 @@ class InformadosController extends Controller
                                     $modelInformedClients,
                                     array() //No validar estos campos
                                 );
+                                 if(is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true){
+                        if(!empty($transaction)){
+                            $transaction->rollBack();
+                        }
+                                    Yii::$app->response->statusCode = 200;
+                                    $response = [
+                                        'message' => $workflowResponse['workflow']['message'],
+                                        'data'    => ['error' => $workflowResponse['workflow']['message']],
+                                        'status'  => Yii::$app->params['statusErrorValidacion']
+                                    ];
+                                    return HelperEncryptAes::encrypt($response, true);
+                                }
                                 /*** Fin log Radicados */
 
                                 $dataNew = 'Nombre del cliente informado: ' . $dataClient['nombreCliente'].
@@ -433,10 +458,10 @@ class InformadosController extends Controller
                         }
 
                         $dataBase64Params = str_replace(array('/', '+'), array('_', '-'), base64_encode( end($infoRadicados)['idRadiRadicado']) );
-                        $link = Yii::$app->params['ipServer'] . 'filing/filing-view/' . $dataBase64Params;
+                        $link = Yii::$app->params['ipServer'] . Yii::$app->params['routesFront']['viewRadicado'] . $dataBase64Params;
                     }
 
-                    $headMailText = Yii::t('app', $headText); 
+                    $headMailText = Yii::t('app', $headText);
                     
                     $textBody  = Yii::t('app', $textStart, [
                         'NoRadicado'    => $numRadicado,
@@ -445,9 +470,9 @@ class InformadosController extends Controller
                         'NameDependencia'   => $dependenciaLogged,
                     ]);
 
-                    $bodyMail = 'radicacion-html'; 
+                    $bodyMail = 'radicacion-html';
 
-                    $envioCorreo = CorreoController::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
+                    HelperCorreoAsync::sendEmail($email, $headMailText, $textBody, $bodyMail, [], $link, $subject, $nameButtonLink);
                 }
 
                 # 8 Enviar correo a los clientes que no se habia informado anteriormente
@@ -507,9 +532,9 @@ class InformadosController extends Controller
                         'NameDependencia'   => $dependenciaLogged,
                     ]);
 
-                    $bodyMail = 'radicacion-html'; 
+                    $bodyMail = 'radicacion-html';
 
-                    $envioCorreo = CorreoController::addFile($email, $headMailText, $textBody, $bodyMail, null, $subject, false);
+                    HelperCorreoAsync::addFile($email, $headMailText, $textBody, $bodyMail, null, $subject, false);
                 }
 
                 # 9 Evaluar respuesta de datos guardados #
@@ -664,7 +689,7 @@ class InformadosController extends Controller
     }
 
 
-    /* Función que envia notificación a los usuarios informados 
+    /* Función que envia notificación a los usuarios informados
      * en el momento de finalizar el radicado. */
     public static function enviarNotificacionInformado($headMailText, $textBody, $idRadicado){
         
@@ -673,8 +698,8 @@ class InformadosController extends Controller
          //Se obtiene los email de los usuarios informados
         $modelInformados = RadiInformados::find()
             ->where(['idRadiRadicado' => $modelRadicado->idRadiRadicado])
-            ->andWhere(['estadoRadiInformado' => Yii::$app->params['statusTodoText']['Activo']])
-        ->all();       
+            ->andWhere(['estadoRadiInformado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+        ->all();
        
         $idEmailArray = [];
         foreach($modelInformados as $informado){
@@ -693,7 +718,7 @@ class InformadosController extends Controller
 
         $modelUser = User::find()
             ->where(['IN', 'id', $idEmailArray])
-            ->andWhere(['status' => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(['status' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
         ->all();
 
         $emailArray = [];
@@ -708,18 +733,13 @@ class InformadosController extends Controller
 
         $bodyMail = 'radicacion-html';
         $asunto = 'subjectMailNotificacionFinalizacion';
-        
-        $envioCorreo = [];
-        $envioCorreo['status'] = false;
 
         # Se itera los correos por los usuarios informados
         foreach($emailArray as $email){
-            $envioCorreo = CorreoController::radicacion($email, $headMailText, $textBody, $bodyMail, $dataBase64Params, $asunto);
+            HelperCorreoAsync::radicacion($email, $headMailText, $textBody, $bodyMail, $dataBase64Params, $asunto);
         }
-        
-        $envioCorreo['usuarios'] = $users;
 
-        return $envioCorreo;
+        return ['usuarios' => $users];
     }
 
 
@@ -734,7 +754,7 @@ class InformadosController extends Controller
         //Se obtiene los datos del cliente informado
         $modelInformed = RadiInformadoCliente::find()
             ->where(['idRadiRadicado' => $idRadicado])
-            ->andWhere(['estadoRadiInformadoCliente' => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(['estadoRadiInformadoCliente' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
         ->all();       
        
         $clientName = [];
@@ -746,18 +766,13 @@ class InformadosController extends Controller
 
         $bodyMail = 'radicacion-html';
         $subject = 'subjectMailNotificacionFinalizacion';
-        
-        $envioCorreo = [];
-        $envioCorreo['status'] = false;
 
         # Se itera los correos por los clientes informados
-        foreach($emails as $email){
-            $envioCorreo = CorreoController::addFile($email, $headMailText, $textBody, $bodyMail, null, $subject, false);
+        foreach ($emails as $email) {
+            HelperCorreoAsync::addFile($email, $headMailText, $textBody, $bodyMail, null, $subject, false);
         }
-        
-        $envioCorreo['usuarios'] = implode(", ", $clientName);
 
-        return $envioCorreo;
+        return ['usuarios' => implode(", ", $clientName)];
     }
 
     

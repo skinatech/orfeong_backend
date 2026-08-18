@@ -48,8 +48,8 @@ class RolesTipoRadicado extends \yii\db\ActiveRecord
         return [
             [['idRol', 'idCgTipoRadicado'], 'required'],
             [['idRol', 'idCgTipoRadicado'], 'integer'],
-            [['idRol'], 'exist', 'skipOnError' => true, 'targetClass' => Roles::className(), 'targetAttribute' => ['idRol' => 'idRol']],
-            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::className(), 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
+            [['idRol'], 'exist', 'skipOnError' => true, 'targetClass' => Roles::class, 'targetAttribute' => ['idRol' => 'idRol']],
+            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::class, 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
         ];
     }
 
@@ -70,7 +70,7 @@ class RolesTipoRadicado extends \yii\db\ActiveRecord
      */
     public function getRol()
     {
-        return $this->hasOne(Roles::className(), ['idRol' => 'idRol']);
+        return $this->hasOne(Roles::class, ['idRol' => 'idRol']);
     }
 
     /**
@@ -78,6 +78,6 @@ class RolesTipoRadicado extends \yii\db\ActiveRecord
      */
     public function getCgTipoRadicado()
     {
-        return $this->hasOne(CgTiposRadicados::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasOne(CgTiposRadicados::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 }

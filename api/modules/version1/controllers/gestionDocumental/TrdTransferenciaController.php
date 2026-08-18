@@ -18,13 +18,20 @@
 
 namespace api\modules\version1\controllers\gestionDocumental;
 
+use api\components\correo\HelperCorreo;
+use api\components\correo\HelperCorreoAsync;
+use api\components\HelperBodega;
 use api\components\HelperDynamicForms;
 use api\components\HelperEncryptAes;
 use api\components\HelperLanguageSelector;
 use api\components\HelperLog;
+use api\components\HelperTempDocs;
 use api\components\HelperValidatePermits;
 use api\components\HelperNotification;
 use api\components\HelperQueryDb;
+use api\components\HelperIndiceElectronico;
+use api\components\HelperGenerateExcel;
+use api\components\HelperLoads;
 use api\models\CgRegionales;
 use api\models\CgTrd;
 use api\models\GaArchivo;
@@ -45,8 +52,9 @@ use api\models\RadiRadicados;
 use api\models\RolesTipoDocumental;
 use api\models\User;
 use api\models\UserDetalles;
+use api\models\CgEstados;
+use api\models\ngConfigs;
 use api\modules\version1\controllers\configuracionApp\ConfiguracionGeneralController;
-use api\modules\version1\controllers\correo\CorreoController;
 use api\modules\version1\controllers\pdf\PdfController;
 use DateTime;
 use Yii;
@@ -70,7 +78,7 @@ class TrdTransferenciaController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -78,15 +86,15 @@ class TrdTransferenciaController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index' => ['GET'],
                     'pendiente-transferir' => ['POST'],
@@ -104,7 +112,8 @@ class TrdTransferenciaController extends Controller
         HelperLanguageSelector::getPreferredLanguage();
     }
 
-    public function actionIndex($request){  
+    public function actionIndex($request)
+    {  
     
         if (!empty($request)) {
 
@@ -194,8 +203,9 @@ class TrdTransferenciaController extends Controller
             $relationFiles = HelperQueryDb::getQuery('innerJoin', $relationFiles, 'gdTrdSubseries', ['gdTrdSubseries' => 'idGdTrdSubserie', 'gdExpedientes' => 'idGdTrdSubserie']);
 
             $relationFiles = $relationFiles->where(['or',
-                ['estadoGdExpediente' => Yii::$app->params['statusTodoText']['PendienteTransferir']],
-                ['<=', 'tiempoGestionGdExpedientes', trim(date("Y-m-d")). Yii::$app->params['timeEnd']]
+                ['estadoGdExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir')],
+                ['>=', 'tiempoGestionGdExpedientes', trim(date("Y-m-d")). Yii::$app->params['timeEnd']],
+                ['>=', 'tiempoCentralGdExpedientes', trim(date("Y-m-d")). Yii::$app->params['timeEnd']]
             ]);
         
         # Se visualiza todos los expedientes del logueado, cuando no haya ningun filtro.
@@ -308,7 +318,8 @@ class TrdTransferenciaController extends Controller
      * @return array message success 
      */
 
-    public function actionTransferenciaManual(){
+    public function actionTransferenciaManual()
+    {
 
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
@@ -338,7 +349,7 @@ class TrdTransferenciaController extends Controller
                     $transaction = Yii::$app->db->beginTransaction();
                     $gdExpediente = GdExpedientes::find()->where(['idGdExpediente' => $expediente['id']])->one();
 
-                    if($gdExpediente['estadoGdExpediente'] == Yii::$app->params['statusTodoText']['PendienteTransferir']){
+                    if($gdExpediente['estadoGdExpediente'] == CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir')){
 
                         $notificacion[] =  [
                             'message' => Yii::t('app', 'failTransExp', [
@@ -374,7 +385,7 @@ class TrdTransferenciaController extends Controller
                     $numeroFolios = 0;
                     
                     # gdExpediente->attributes
-                    $gdExpediente->estadoGdExpediente = Yii::$app->params['statusTodoText']['PendienteTransferir'];
+                    $gdExpediente->estadoGdExpediente = CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir');
                     $observacion = Yii::$app->params['eventosLogTextExpedientes']['pendienteTransferirManual'].$request['data']['observacion'];
 
                     /***    Log de Expedientes  ***/
@@ -572,7 +583,8 @@ class TrdTransferenciaController extends Controller
      * @return array message success 
      */
 
-    public function actionTransferenciaAceptada(){
+    public function actionTransferenciaAceptada()
+    {
         
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
@@ -603,7 +615,7 @@ class TrdTransferenciaController extends Controller
                     $transaction = Yii::$app->db->beginTransaction();
                     $gdExpediente = GdExpedientes::find()->where(['idGdExpediente' => $expediente['id']])->one();
 
-                    if($gdExpediente['estadoGdExpediente'] == Yii::$app->params['statusTodoText']['TransferenciaAceptada']){
+                    if($gdExpediente['estadoGdExpediente'] == CgEstados::getCodigoEstado('statusTodoText', 'TransferenciaAceptada')){
 
                         $notificacion[] =  [
                             'message' => Yii::t('app', 'failTransExpAcept', [
@@ -638,7 +650,7 @@ class TrdTransferenciaController extends Controller
                     $numeroFolios = 0;
                     
                     # gdExpediente->attributes
-                    $gdExpediente->estadoGdExpediente = Yii::$app->params['statusTodoText']['TransferenciaAceptada'];
+                    $gdExpediente->estadoGdExpediente = CgEstados::getCodigoEstado('statusTodoText', 'TransferenciaAceptada');
 
                     $observacion = Yii::$app->params['eventosLogTextExpedientes']['transferenciaAceptada']; //$request['observacion'];
 
@@ -811,10 +823,8 @@ class TrdTransferenciaController extends Controller
                         
                         # validar envio de notificacion dublicada para el usuario creador
                         $userNotificado[] = $emailCreador;
-                        $envioCorreo[] = CorreoController::addFile($emailCreador, $headMailText, $textBody, $bodyMail, null, $subject, $buttonDisplay, false);
-                        
+                        HelperCorreoAsync::addFile($emailCreador, $headMailText, $textBody, $bodyMail, null, $subject, $buttonDisplay, false);
                     }
-                    
                 }
 
                 $observacion = Yii::$app->params['eventosLogText']['transferenciaDocumentalAceptada'];
@@ -886,7 +896,8 @@ class TrdTransferenciaController extends Controller
      * @return array message success 
      */
 
-    public function actionTransferenciaRechazada(){
+    public function actionTransferenciaRechazada()
+    {
         
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
@@ -918,7 +929,7 @@ class TrdTransferenciaController extends Controller
                     $gdExpediente = GdExpedientes::find()->where(['idGdExpediente' => $expediente['id']])->one();
 
                     # Validar que es Expediente no este en estado Aceptado
-                    if($gdExpediente['estadoGdExpediente'] == Yii::$app->params['statusTodoText']['TransferenciaAceptada']){
+                    if($gdExpediente['estadoGdExpediente'] == CgEstados::getCodigoEstado('statusTodoText', 'TransferenciaAceptada')){
 
                         $notificacion[] =  [
                             'message' => Yii::t('app', 'failTransExpAcept', [
@@ -938,7 +949,7 @@ class TrdTransferenciaController extends Controller
                     }else{
 
                         # Validar que es Expediente ya este en estado Rechazado
-                        if($gdExpediente['estadoGdExpediente'] == Yii::$app->params['statusTodoText']['TransferenciaRechazada']){
+                        if($gdExpediente['estadoGdExpediente'] == CgEstados::getCodigoEstado('statusTodoText', 'TransferenciaRechazada')){
                             
                             $notificacion[] =  [
                                 'message' => Yii::t('app', 'failTransExpRecha', [
@@ -973,7 +984,7 @@ class TrdTransferenciaController extends Controller
                             $numeroFolios = 0;
                             
                             # gdExpediente->attributes
-                            $gdExpediente->estadoGdExpediente = Yii::$app->params['statusTodoText']['TransferenciaRechazada'];
+                            $gdExpediente->estadoGdExpediente = CgEstados::getCodigoEstado('statusTodoText', 'TransferenciaRechazada');
                             $observacion = Yii::$app->params['eventosLogTextExpedientes']['transferenciaRechazada'].$request['data']['observacion'];
 
                             /***    Log de Expedientes  ***/
@@ -1149,8 +1160,7 @@ class TrdTransferenciaController extends Controller
                         
                         # validar envio de notificacion dublicada para el usuario creador
                         $userNotificado[] = $emailCreador;
-                        $envioCorreo[] = CorreoController::addFile($emailCreador, $headMailText, $textBody, $bodyMail, null, $subject, $buttonDisplay, false);
-                        
+                        HelperCorreoAsync::addFile($emailCreador, $headMailText, $textBody, $bodyMail, null, $subject, $buttonDisplay, false);
                     }
                     
                 }
@@ -1216,39 +1226,139 @@ class TrdTransferenciaController extends Controller
             ];
             return HelperEncryptAes::encrypt($response, true);
         }
-    }   
+    }
 
-    /**
-     * Pendiente por Transferencia
-     * Este servicio es un CRON 
-     * @return array message success 
-     */
+    public function actionExpedientesTiemposCumplidos() 
+    {
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+            $limitRecords = Yii::$app->params['limitRecords'];
+            $dataList = [];
 
-    public function actionPendienteTransferir(){
+            $gdExpedientes = GdExpedientes::find()
+                ->where(['estadoGdExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+                ->andWhere(['<=', 'tiempoGestionGdExpedientes', trim(date("Y-m-d"))])
+                ->all();
 
+            foreach ($gdExpedientes as $expediente) {
+                $dataBase64Params = array(
+                    str_replace(array('/', '+'), array('_', '-'), base64_encode($expediente->idGdExpediente)),
+                );
+
+                $dataList[] = array(
+                    'data'             => $dataBase64Params,
+                    'id'               => $expediente->idGdExpediente,
+                    'nombreExpediente' => $expediente->nombreGdExpediente,
+                    'numeroExpediente' => $expediente->numeroGdExpediente,
+                    'serie'            => $expediente->gdTrdSerie->codigoGdTrdSerie.'-'.$expediente->gdTrdSerie->nombreGdTrdSerie,
+                    'fechaTransferir'  => $expediente->tiempoGestionGdExpedientes,
+                    'dependencia'      => $expediente->gdTrdDependencia->nombreGdTrdDependencia,
+                    'procedimiento'    => 'Debe ser transferido',
+                    'statusText'       => Yii::t('app', 'statusTodoNumber')[$expediente->estadoGdExpediente],
+                    'status'           => $expediente->estadoGdExpediente,
+                    'rowSelect'        => false,
+                    'idInitialList'    => 0,
+                );
+            }
+
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => 'Ok',
+                'data' => $dataList,
+                'filtersData' => [],
+                'infoLimitRecords' => (count($dataList) === $limitRecords) ? Yii::t('app', 'messageInputFilterLimit', ['limitRecords' => $limitRecords]) : false,
+                'status' => 200,
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+
+        } else {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    public function actionAmpliarPlazoTransferencia() 
+    {
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+            $request = Yii::$app->request->post();
+            $fechaNuevoPlazo = date("Y-m-d", strtotime($request['form']['fechaNuevoPlazo']));
+            $hoy = date('Y-m-d');
+            $hoyHora = date('H:i:s');
+            if ($fechaNuevoPlazo > $hoy) {
+                $gdExpedientes = GdExpedientes::find()
+                    ->where(['estadoGdExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+                    ->andWhere(['<=', 'tiempoGestionGdExpedientes', trim(date("Y-m-d"))])
+                    ->all();
+                foreach ($gdExpedientes as $expediente) {
+                    HelperLog::logAddExpedient(
+                        Yii::$app->user->identity->id, //Id user
+                        Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
+                        $expediente->idGdExpediente,
+                        Yii::$app->params['operacionExpedienteText']['cambioInformacionExpediente'], //Operación
+                        str_replace('{numExp}', $expediente->numeroGdExpediente, $request['form']['observacion'])
+                    );
+                }
+
+                $updateExpedientes = GdExpedientes::updateAll(['tiempoGestionGdExpedientes' => $fechaNuevoPlazo ." ". $hoyHora], ['<=', 'tiempoGestionGdExpedientes', $hoy]);
+
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'success') .", ". Yii::t('app', 'processedRecords') ." ". $updateExpedientes,
+                    'status' => 200,
+                    'data' => [],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorFechaPlazo'),
+                    'data' => [],
+                    'status' => Yii::$app->params['statusErrorAccessDenied'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+
+        } else {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    public function actionEjecutarPendienteTransferir() 
+    {
         $gdExpedientes = [];
         $dataTiempoCentral = [];
         $logSistema = [];
         $hoy = new DateTime(date('Y-m-d'));
+        $procesados = 0;
 
         ##############################  Inicio Gestion de archivo  ############################## 
 
         $gdExpedientes = GdExpedientes::find()
-        ->where(['NOT IN','ubicacionGdExpediente', Yii::$app->params['ubicacionTransTRDNumber']['gestion']])
-        ->andWhere(['estadoGdExpediente' => Yii::$app->params['statusTodoText']['Activo']])
-        ->andWhere(['<=', 'tiempoGestionGdExpedientes', trim(date("Y-m-d"))])->all();
+            ->where(['NOT IN','ubicacionGdExpediente', Yii::$app->params['ubicacionTransTRDNumber']['gestion']])
+            ->andWhere(['estadoGdExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')])
+            ->andWhere(['<=', 'tiempoGestionGdExpedientes', trim(date("Y-m-d"))])
+            ->all();
 
-        foreach($gdExpedientes as $key => $gdExpediente){
-            
-            ##############################  Gestion de archivo  ############################## 
+        foreach($gdExpedientes as $key => $gdExpediente) {
+            ##############################  Gestion de archivo  ##############################
 
             $tiempoGestion = new DateTime(date("Y-m-d", strtotime($gdExpediente['tiempoGestionGdExpedientes'])));
             $intervalo = $hoy->diff($tiempoGestion);
 
             # si es igual a 0 el dia de vencimiento es hoy, si es igual a 1 invert es una fecha posterior al vencimiento
-            if($intervalo->days == 0 || $intervalo->invert == 1){  
-    
-                $gdExpediente->estadoGdExpediente = Yii::$app->params['statusTodoText']['PendienteTransferir'];
+            if($intervalo->days == 0 || $intervalo->invert == 1) {
+                $gdExpediente->estadoGdExpediente = CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir');
                 $observacion = Yii::$app->params['eventosLogTextExpedientes']['pendienteTransferir'];
 
                 /***    Log de Expedientes  ***/
@@ -1259,9 +1369,10 @@ class TrdTransferenciaController extends Controller
                     Yii::$app->params['operacionExpedienteText']['CambiarEstado'], //Operación
                     str_replace('{numExp}', $gdExpediente->numeroGdExpediente, $observacion)
                 );
-                /***  Fin  Log de Expedientes  ***/    
+                /***  Fin  Log de Expedientes  ***/
 
-                if(!$gdExpediente->save()){ 
+                if(!$gdExpediente->save()) {
+                    $procesados = $procesados + 1;
                     Yii::$app->response->statusCode = 200;
                     $response = [
                         'message' => Yii::t('app','errorValidacion'),
@@ -1274,12 +1385,10 @@ class TrdTransferenciaController extends Controller
 
                 $dependencia = $gdExpediente->user->gdTrdDependencia['nombreGdTrdDependencia'];
 
-                $logSistema[$gdExpediente->user['idGdTrdDependencia']]['dependencia'] = $dependencia;                       
+                $logSistema[$gdExpediente->user['idGdTrdDependencia']]['dependencia'] = $dependencia;
                 $logSistema[$gdExpediente->user['idGdTrdDependencia']]['nombreGdExpediente'][] = $gdExpediente['nombreGdExpediente'];
-           
             }
- 
-        }   
+        }
 
         # Guardar log de auditoria }
         foreach($logSistema as $dependencia => $data){
@@ -1300,23 +1409,21 @@ class TrdTransferenciaController extends Controller
                     array() //No validar estos campos
                 );
                 /***    Fin log Auditoria   ***/
-            
             }
         }
 
-        ##############################  Fin Gestion de archivo  ############################## 
+        ##############################  Fin Gestion de archivo  ##############################
 
         ##############################  Inicio Central de archivo ########################################
 
         $gdExpedientes = GdExpedientes::find()
             ->where(['IN','ubicacionGdExpediente', Yii::$app->params['ubicacionTransTRDNumber']['gestion']])
-            ->andWhere(['estadoGdExpediente' => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(['estadoGdExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->andWhere(['<=', 'tiempoCentralGdExpedientes', trim(date("Y-m-d"))])
-        ->all();
-                
-        foreach($gdExpedientes as $key => $gdExpediente){
-            
-            ##############################  Gestion de archivo  ############################## 
+            ->all();
+
+        foreach($gdExpedientes as $key => $gdExpediente) {
+            ##############################  Gestion de archivo  ##############################
 
             $tiempoCentral= new DateTime(date("Y-m-d", strtotime($gdExpediente['tiempoCentralGdExpedientes'])));
             $intervalo = $hoy->diff($tiempoCentral);
@@ -1325,9 +1432,9 @@ class TrdTransferenciaController extends Controller
             $numeroFolios = 0;
 
             # si es igual a 0 el dia de vencimiento es hoy, si es igual a 1 invert es una fecha posterior al vencimiento
-            if($intervalo->days == 0 || $intervalo->invert == 1){  
+            if($intervalo->days == 0 || $intervalo->invert == 1) {
 
-                $gdExpediente->estadoGdExpediente = Yii::$app->params['statusTodoText']['PendienteTransferir'];
+                $gdExpediente->estadoGdExpediente = CgEstados::getCodigoEstado('statusTodoText', 'PendienteTransferir');
                 $observacion = Yii::$app->params['eventosLogTextExpedientes']['pendienteTransferir'];
 
                 /***    Log de Expedientes  ***/
@@ -1340,7 +1447,8 @@ class TrdTransferenciaController extends Controller
                 );
                 /***  Fin  Log de Expedientes  ***/
 
-                if(!$gdExpediente->save()){ 
+                if(!$gdExpediente->save()) {
+                    $procesados = $procesados + 1;
                     Yii::$app->response->statusCode = 200;
                     $response = [
                         'message' => Yii::t('app','errorValidacion'),
@@ -1351,15 +1459,13 @@ class TrdTransferenciaController extends Controller
                     return HelperEncryptAes::encrypt($response, true);
                 }
 
-            
-
                 # Encabezado del formato unico de inventario
                 $dependencia = $gdExpediente->gdTrdDependencia['nombreGdTrdDependencia'];
                 $oficina = $gdExpediente->gdTrdDependencia['codigoGdTrdDependencia'];
                 # Encabezado del formato unico de inventario
-                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['oficinaProductora'] = $dependencia;   
-                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['codigoOficina'] = $oficina;   
-                
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['oficinaProductora'] = $dependencia;
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['codigoOficina'] = $oficina;
+
                 $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['idGdExpediente'][] = $gdExpediente['idGdExpediente'];
 
                 # Datos del expediente para el formato unico de inventario
@@ -1367,7 +1473,7 @@ class TrdTransferenciaController extends Controller
                 $gaArchivo = GaArchivo::find();
                 $gaArchivo = HelperQueryDb::getQuery('innerJoin', $gaArchivo, 'gdExpedientesInclusion', ['gdExpedientesInclusion' => 'idGdExpediente', 'gaArchivo' => 'idGdExpediente']);
                 $gaArchivo = $gaArchivo->where(['gdExpedientesInclusion.idGdExpediente' => $gdExpediente->idGdExpediente])->one();
-                
+
                 if(!isset($gaArchivo)){
                     //$transaction->rollBack();
                     Yii::$app->response->statusCode = 200;
@@ -1375,14 +1481,14 @@ class TrdTransferenciaController extends Controller
                         'message' => Yii::t('app', 'errorValidacion'),
                         'data' => ['error' => [Yii::t('app', 'failArchivo',[
                             'numExp' => $gdExpediente['numeroGdExpediente']
-                        ])]], 
+                        ])]],
                         'status' => Yii::$app->params['statusErrorValidacion'],
                     ];
                     return HelperEncryptAes::encrypt($response, true);
                 }
 
                 # Calcular fechas extremas
-                if(isset($gdExpediente->gdExpedientesInclusion)){ 
+                if(isset($gdExpediente->gdExpedientesInclusion)) {
 
                     foreach($gdExpediente->gdExpedientesInclusion as $key => $expedientesInclusion){
                         # obtengo el key de la relacion para obtener luego la inf del radicado sin agregar mas consulas
@@ -1419,20 +1525,136 @@ class TrdTransferenciaController extends Controller
                     'observaciones' =>  Yii::t('app', 'transferenciaSegunTrd')['observaciones'],
                 ];
 
-         
                 # Datos del expediente para la tabla de detalles que se enviara por correo
-                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['GdExpedienteMail'][] = [   
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['GdExpedienteMail'][] = [
                     'numeroGdExpediente'  => $gdExpediente['numeroGdExpediente'],
                     'nombreGdExpediente'  => $gdExpediente['nombreGdExpediente'],
-                    'nombreGdTrdSerie'    => $gdExpediente->gdTrdSerie['nombreGdTrdSerie'].'-'.$gdExpediente->gdTrdSerie['codigoGdTrdSerie'], 
-                    'nombreGdTrdSubserie' => $gdExpediente->gdTrdSubserie['nombreGdTrdSubserie'].'-'.$gdExpediente->gdTrdSubserie['codigoGdTrdSubserie'], 
+                    'nombreGdTrdSerie'    => $gdExpediente->gdTrdSerie['nombreGdTrdSerie'].'-'.$gdExpediente->gdTrdSerie['codigoGdTrdSerie'],
+                    'nombreGdTrdSubserie' => $gdExpediente->gdTrdSubserie['nombreGdTrdSubserie'].'-'.$gdExpediente->gdTrdSubserie['codigoGdTrdSubserie'],
                     'inicioProceso' => date("Y-m-d H:i A", strtotime($gdExpediente['fechaProcesoGdExpediente'])),
                     'idUser' => $gdExpediente->user->userDetalles['nombreUserDetalles'].' '.$gdExpediente->user->userDetalles['apellidoUserDetalles']
                 ];
-             
             }
-        } 
+        }
 
+
+        $envioCorreo = $this->notificarPendienteTransferencia($dataTiempoCentral, true);
+
+        Yii::$app->response->statusCode = 200;
+        $response = [
+            'message' => Yii::t('app', 'success') .", ". Yii::t('app', 'processedRecords') ." ". $procesados,
+            'correo' => $envioCorreo,
+            'status' => 200,
+        ];
+        return HelperEncryptAes::encrypt($response, true);
+
+    }
+
+    /**
+     * Envia notificación de los que deben cambiar al estado Pendiente por Transferencia
+     * Este servicio es un CRON
+     * @return array message success
+     */
+
+    public function actionPendienteTransferir() 
+    {
+        $gdExpedientes = [];
+        $dataTiempoCentral = [];
+        $logSistema = [];
+        $hoy = new DateTime(date('Y-m-d'));
+
+        $gdExpedientes = GdExpedientes::find()
+            ->where(['IN','ubicacionGdExpediente', Yii::$app->params['ubicacionTransTRDNumber']['gestion']])
+            ->andWhere(['estadoGdExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+            ->andWhere(['<=', 'tiempoCentralGdExpedientes', trim(date("Y-m-d"))])
+            ->all();
+
+        foreach($gdExpedientes as $key => $gdExpediente) {
+            $tiempoCentral= new DateTime(date("Y-m-d", strtotime($gdExpediente['tiempoCentralGdExpedientes'])));
+            $intervalo = $hoy->diff($tiempoCentral);
+            $idRadiRadicados = [];
+            $fechasExtremas = '';
+            $numeroFolios = 0;
+
+            # si es igual a 0 el dia de vencimiento es hoy, si es igual a 1 invert es una fecha posterior al vencimiento
+            if($intervalo->days == 0 || $intervalo->invert == 1) {
+                # Encabezado del formato unico de inventario
+                $dependencia = $gdExpediente->gdTrdDependencia['nombreGdTrdDependencia'];
+                $oficina = $gdExpediente->gdTrdDependencia['codigoGdTrdDependencia'];
+                # Encabezado del formato unico de inventario
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['oficinaProductora'] = $dependencia;
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['codigoOficina'] = $oficina;
+
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['idGdExpediente'][] = $gdExpediente['idGdExpediente'];
+
+                # Datos del expediente para el formato unico de inventario
+
+                $gaArchivo = GaArchivo::find();
+                $gaArchivo = HelperQueryDb::getQuery('innerJoin', $gaArchivo, 'gdExpedientesInclusion', ['gdExpedientesInclusion' => 'idGdExpediente', 'gaArchivo' => 'idGdExpediente']);
+                $gaArchivo = $gaArchivo->where(['gdExpedientesInclusion.idGdExpediente' => $gdExpediente->idGdExpediente])->one();
+
+                if(!isset($gaArchivo)){
+                    //$transaction->rollBack();
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => Yii::t('app', 'errorValidacion'),
+                        'data' => ['error' => [Yii::t('app', 'failArchivo',[
+                            'numExp' => $gdExpediente['numeroGdExpediente']
+                        ])]],
+                        'status' => Yii::$app->params['statusErrorValidacion'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+
+                # Calcular fechas extremas
+                if(isset($gdExpediente->gdExpedientesInclusion)) {
+
+                    foreach($gdExpediente->gdExpedientesInclusion as $key => $expedientesInclusion){
+                        # obtengo el key de la relacion para obtener luego la inf del radicado sin agregar mas consulas
+                        $idRadiRadicados[$expedientesInclusion['idRadiRadicado']] = $key;
+                        $numeroFolios = $numeroFolios + $expedientesInclusion->radiRadicado['foliosRadiRadicado'];
+                    }
+
+                    if(count($idRadiRadicados) > 0){
+                        $min = $gdExpediente->gdExpedientesInclusion[$idRadiRadicados[min(array_keys($idRadiRadicados))]]->radiRadicado;
+                        $max = $gdExpediente->gdExpedientesInclusion[$idRadiRadicados[max(array_keys($idRadiRadicados))]]->radiRadicado;
+                        $fechasExtremas = $min['creacionRadiRadicado'].'@'.$max['creacionRadiRadicado'];
+                    }
+                }
+
+                /***
+                 *  no_orden => Consecutivo
+                 *  codigo_serie => Nombre serie + Nombre subSerie
+                 *  numero_carpeta  => Numero carpeta asignada cuando se archivo el expediente
+                 *  fechas_extremas => Inicio (fecha del primer radicado) Fin (fecha del ultimo radicado)
+                 *  unidad_conservacion => (carpeta,caja,tomo,otro) marca x
+                 *  numero_folios => suma de todos los folios configurados  de los radicados
+                 *  soporte_documental => electronico
+                 *  observaciones => formato realizado automaticamente por el sistema de gestion documental
+                 */
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['GdExpedientePdf'][] = [
+                    'no_orden' => ($key+1),
+                    'no_expediente' => $gdExpediente['numeroGdExpediente'], # NUEVO
+                    'codigo_serie' => $gdExpediente->gdTrdSerie['nombreGdTrdSerie'].' - '.$gdExpediente->gdTrdSubserie['nombreGdTrdSubserie'],
+                    'numero_carpeta' => $gaArchivo['unidadCampoGaArchivo'],
+                    'fechas_extremas' =>  $fechasExtremas,
+                    'unidad_conservacion' =>  Yii::$app->params['unidadConservacionGaArchivoNumber'][$gaArchivo['unidadConservacionGaArchivo']],
+                    'numero_folios' => $numeroFolios,
+                    'soporte_documental' => Yii::t('app', 'soporteDocumental')['electronico'],
+                    'observaciones' =>  Yii::t('app', 'transferenciaSegunTrd')['observaciones'],
+                ];
+
+                # Datos del expediente para la tabla de detalles que se enviara por correo
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['GdExpedienteMail'][] = [
+                    'numeroGdExpediente'  => $gdExpediente['numeroGdExpediente'],
+                    'nombreGdExpediente'  => $gdExpediente['nombreGdExpediente'],
+                    'nombreGdTrdSerie'    => $gdExpediente->gdTrdSerie['nombreGdTrdSerie'].'-'.$gdExpediente->gdTrdSerie['codigoGdTrdSerie'],
+                    'nombreGdTrdSubserie' => $gdExpediente->gdTrdSubserie['nombreGdTrdSubserie'].'-'.$gdExpediente->gdTrdSubserie['codigoGdTrdSubserie'],
+                    'inicioProceso' => date("Y-m-d H:i A", strtotime($gdExpediente['fechaProcesoGdExpediente'])),
+                    'idUser' => $gdExpediente->user->userDetalles['nombreUserDetalles'].' '.$gdExpediente->user->userDetalles['apellidoUserDetalles']
+                ];
+            }
+        }
 
         $envioCorreo = $this->notificarPendienteTransferencia($dataTiempoCentral, true);
 
@@ -1443,7 +1665,6 @@ class TrdTransferenciaController extends Controller
             'status' => 200,
         ];
         return HelperEncryptAes::encrypt($response, true);
-
     }
 
     /**
@@ -1454,9 +1675,10 @@ class TrdTransferenciaController extends Controller
      * @return array message success 
      */
 
-    public function actionDownloadFuit(){
+    public function actionDownloadFuit()
+    {
 
-      if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
         $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
 
@@ -1482,17 +1704,29 @@ class TrdTransferenciaController extends Controller
 
             foreach($request['ButtonSelectedData'] as $key => $expediente){
 
-                $fechasExtremas = '';
+                $fechasExtrenasInicial = ''; $fechasExtrenasFinal = '';
                 $numeroFolios = 0;
 
                 $gdExpediente = GdExpedientes::find()->where(['idGdExpediente' => $expediente['id']])->one();
+                $gdDependencia = GdTrdDependencias::find()->where(['idGdTrdDependencia' => $gdExpediente->gdTrdDependencia['idGdTrdDependencia']])->one();
+                $gdDependenciaPadre = GdTrdDependencias::find()->where(['idGdTrdDependencia' => $gdDependencia->codigoGdTrdDepePadre])->one();
 
                 # Encabezado del formato unico de inventario
                 $dependencia = $gdExpediente->gdTrdDependencia['nombreGdTrdDependencia'];
                 $oficina = $gdExpediente->gdTrdDependencia['codigoGdTrdDependencia'];
                 # Encabezado del formato unico de inventario
-                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['oficinaProductora'] = $dependencia;   
-                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['codigoOficina'] = $oficina;   
+                $entidadProductora = ngConfigs::findOne(['name' => 'ConfigNombreCliente'])->value;
+                $entidadAdministrativa = "";
+                $oficinaProductora = $gdExpediente->gdTrdDependencia['nombreGdTrdDependencia'];
+                $objeto = Yii::$app->params['objetoDocument'];
+                if (!is_null($gdDependenciaPadre)){
+                    $entidadAdministrativa = $gdDependenciaPadre->nombreGdTrdDependencia;
+                }
+                # Encabezado del formato unico de inventario
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['entidadProductora'] = $entidadProductora;
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['entidadAdministrativa'] = $entidadAdministrativa;
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['codigoOficina'] = $oficinaProductora;
+                $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['objeto'] = $objeto;  
             
                 $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['idGdExpediente'][] = $gdExpediente['idGdExpediente'];
 
@@ -1530,7 +1764,8 @@ class TrdTransferenciaController extends Controller
                     if(count($idRadiRadicados) > 0){
                         $min = $gdExpediente->gdExpedientesInclusion[$idRadiRadicados[min(array_keys($idRadiRadicados))]]->radiRadicado;
                         $max = $gdExpediente->gdExpedientesInclusion[$idRadiRadicados[max(array_keys($idRadiRadicados))]]->radiRadicado;
-                        $fechasExtremas = $min['creacionRadiRadicado'].'@'.$max['creacionRadiRadicado'];
+                        $fechasExtrenasInicial = $min['creacionRadiRadicado'];
+                        $fechasExtrenasFinal = $max['creacionRadiRadicado'];
                     }
                 }
 
@@ -1547,9 +1782,11 @@ class TrdTransferenciaController extends Controller
                 $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['GdExpedientePdf'][] = [
                     'no_orden' => ($key+1),
                     'no_expediente' => $gdExpediente['numeroGdExpediente'], # NUEVO
-                    'codigo_serie' => $gdExpediente->gdTrdSerie['nombreGdTrdSerie'].' - '.$gdExpediente->gdTrdSubserie['nombreGdTrdSubserie'],
+                    'codigo_serie' => $gdExpediente->gdTrdSerie['nombreGdTrdSerie'],
+                    'codigo_subserie' => $gdExpediente->gdTrdSubserie['nombreGdTrdSubserie'],
                     'numero_carpeta' => $gaArchivo['unidadCampoGaArchivo'],
-                    'fechas_extremas' =>  $fechasExtremas,
+                    'fechas_extrena_inicial' =>  $fechasExtrenasInicial,
+                    'fechas_extrena_final' =>  $fechasExtrenasFinal,
                     'unidad_conservacion' =>  Yii::$app->params['unidadConservacionGaArchivoNumber'][$gaArchivo['unidadConservacionGaArchivo']],
                     'numero_folios' => $numeroFolios,
                     'soporte_documental' => Yii::t('app', 'soporteDocumental')['electronico'],
@@ -1558,75 +1795,86 @@ class TrdTransferenciaController extends Controller
 
             }
 
-            # Generar PDF 
-            foreach($dataTiempoCentral as $dependencia => $data){
+                # Generar PDF
+                foreach ($dataTiempoCentral as $dependencia => $data) {
 
-                $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $dependencia]);
+                    $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $dependencia]);
 
-                $pathUploadFile = Yii::getAlias('@webroot') . 
-                "/" . Yii::$app->params['routeDocuments'] . 
-                "/" .$gdTrdDependencias->codigoGdTrdDependencia.
-                "/" . "tmp" . "/";
+                    $pathUploadFile = Yii::$app->params['routeDocuments'] . "/" . $gdTrdDependencias->codigoGdTrdDependencia . "/" . "tmp" . "/";
 
-                /*** Validar creación de la carpeta***/
-                if (!file_exists($pathUploadFile)) {
-                    if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
+                    // Verificar que la carpeta exista y crearla en caso de que no exista
+                    $createDirectoryResponse = HelperBodega::createDirectory($pathUploadFile);
+                    if (!$createDirectoryResponse['status']) {
                         Yii::$app->response->statusCode = 200;
                         $response = [
-                            'message' => Yii::t('app','errorValidacion'),
-                            'data' => ['error' => [Yii::t('app','notPermissionsDirectory')]],
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => $createDirectoryResponse['errors'],
                             'datafile' => false,
                             'status' => Yii::$app->params['statusErrorValidacion'],
                         ];
                         return HelperEncryptAes::encrypt($response, true);
                     }
+
+                    $filename = Yii::$app->params['formUniInventario'] . '-depe-' . $dependencia;
+
+                    $userDetalles = UserDetalles::find()->where(['idUser' => Yii::$app->user->identity->id])->one();
+                    $dataUser = [
+                        'nombre' => $userDetalles['nombreUserDetalles'] . ' ' . $userDetalles['apellidoUserDetalles'],
+                        'cargo' => $userDetalles['cargoUserDetalles'],
+                        'fecha' => date("Y-m-d H:i A")
+                    ];
+                    $footer = Yii::t('app', 'footerFormatoUnicoInv');
+
+                    $tempDirPath = HelperTempDocs::getTempDirPath();
+                    if ($tempDirPath === false) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => ['error' => [Yii::t('app', 'notPermissionsDirectory')]],
+                            'datafile' => false,
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+
+                    $tempFileName = "TrdTrCr_" . date('Y-m-d-h-i-s') . "_$filename";
+                    $tempPath = "$tempDirPath/$tempFileName.pdf";
+                    PdfController::generar_pdf_formatoh('GestiondeCorrespondencia', 'formatoInventarioDocumental', $tempFileName, $tempDirPath, $data, [], $dataUser, $footer);
+
+                    $pdfFilename = "$filename.pdf";
+
+                    HelperBodega::saveFile($pathUploadFile, $pdfFilename, $tempPath);
+
+                    //Lee el archivo dentro de una cadena en base 64
+                    $dataFile[] = array(
+                        'datafile' => base64_encode(file_get_contents($tempPath)),
+                        'fileName' => Yii::$app->params['formUniInventario'] . '.pdf'
+                    );
+
+                    @unlink($tempPath);
                 }
-                /*** Fin Validar creación de la carpeta***/
 
-                $filename = Yii::$app->params['formUniInventario'].'-depe-'.$dependencia;
-                
-                $userDetalles = UserDetalles::find()->where(['idUser' => Yii::$app->user->identity->id])->one();
-                $dataUser = [
-                    'nombre' => $userDetalles['nombreUserDetalles'].' '.$userDetalles['apellidoUserDetalles'],
-                    'cargo'  => $userDetalles['cargoUserDetalles'],
-                    'fecha'  => date("Y-m-d H:i A")
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'downloadFuit'),
+                    'data' => [], // data
+                    'fileName' => Yii::$app->params['formUniInventario'] . '.pdf',
+                    'status' => 200,
                 ];
-                $footer = Yii::t('app','footerFormatoUnicoInv');
 
-                PdfController::generar_pdf_formatoh('GestiondeCorrespondencia','formatoInventarioView', $filename, $pathUploadFile, $data, [], $dataUser, $footer);
-            
-                //Lee el archivo dentro de una cadena en base 64
-                $dataFile[] = array( 
-                    'datafile' => base64_encode(file_get_contents($pathUploadFile.''.$filename.'.pdf')),
-                    'fileName' => Yii::$app->params['formUniInventario'].'.pdf'
-                );
+                $return = HelperEncryptAes::encrypt($response, true);
+                $return['datafile'] = $dataFile;
+                return $return;
 
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
             }
-
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app','downloadFuit'),
-                'data' => [], // data
-                'fileName' => Yii::$app->params['formUniInventario'].'.pdf',
-                'status' => 200,
-            ];       
-
-            $return = HelperEncryptAes::encrypt($response, true);
-
-            $return['datafile'] = $dataFile;
-
-            return $return;
-
-
-        }else{
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => Yii::t('app', 'errorValidacion'),
-                'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]], 
-                'status' => Yii::$app->params['statusErrorValidacion'],
-            ];
-            return HelperEncryptAes::encrypt($response, true);
-        }
 
         } else {
             Yii::$app->response->statusCode = 200;
@@ -1639,7 +1887,429 @@ class TrdTransferenciaController extends Controller
         }
     }
 
-    public function notificarPendienteTransferencia($dataTiempoCentral = [], $notificarCreador = true){
+    /**
+     * Descargar Formato unico de inventario XML
+     * 
+     * @param array   ButtonSelectedData    
+     * 
+     * @return array message success 
+     */
+
+    public function actionDownloadFuitXml()
+    {
+
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+
+            $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
+
+            if(!empty($jsonSend)) {
+
+                //*** Inicio desencriptación POST ***//
+                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+
+                } else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                //*** Fin desencriptación POST ***//
+                
+                $dataTiempoCentral = [];
+
+                foreach($request['ButtonSelectedData'] as $key => $expediente){
+
+                    $fechasExtrenasInicial = ''; $fechasExtrenasFinal = '';
+                    $numeroFolios = 0;
+
+                    $gdExpediente = GdExpedientes::find()->where(['idGdExpediente' => $expediente['id']])->one();
+                    $gdDependencia = GdTrdDependencias::find()->where(['idGdTrdDependencia' => $gdExpediente->gdTrdDependencia['idGdTrdDependencia']])->one();
+                    $gdDependenciaPadre = GdTrdDependencias::find()->where(['idGdTrdDependencia' => $gdDependencia->codigoGdTrdDepePadre])->one();
+
+                    # Encabezado del formato unico de inventario
+                    $dependencia = $gdExpediente->gdTrdDependencia['nombreGdTrdDependencia'];
+                    $oficina = $gdExpediente->gdTrdDependencia['codigoGdTrdDependencia'];
+                    # Encabezado del formato unico de inventario
+                    $entidadProductora = ngConfigs::findOne(['name' => 'ConfigNombreCliente'])->value;
+                    $entidadAdministrativa = "";
+                    $oficinaProductora = $gdExpediente->gdTrdDependencia['nombreGdTrdDependencia'];
+                    $objeto = Yii::$app->params['objetoDocument'];
+                    if (!is_null($gdDependenciaPadre)){
+                        $entidadAdministrativa = $gdDependenciaPadre->nombreGdTrdDependencia;
+                    }
+                    # Encabezado del formato unico de inventario
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['entidadProductora'] = $entidadProductora;
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['entidadAdministrativa'] = $entidadAdministrativa;
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['codigoOficina'] = $oficinaProductora;
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['objeto'] = $objeto;  
+                
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['idGdExpediente'][] = $gdExpediente['idGdExpediente'];
+
+                    # Datos para almacenar en el log del sistema                   
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['nombreGdExpediente'][] = $gdExpediente['nombreGdExpediente'].'-'.$gdExpediente['numeroGdExpediente'];
+
+                    # Datos del expediente para el formato unico de inventario
+                    $gaArchivo = GaArchivo::find();
+                    $gaArchivo = HelperQueryDb::getQuery('innerJoin', $gaArchivo, 'gdExpedientesInclusion', ['gdExpedientesInclusion' => 'idGdExpediente', 'gaArchivo' => 'idGdExpediente']);
+                    $gaArchivo = $gaArchivo->where(['gdExpedientesInclusion.idGdExpediente' => $gdExpediente->idGdExpediente])->one();
+                    
+                    if(!isset($gaArchivo)){
+                        //$transaction->rollBack();
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => ['error' => [Yii::t('app', 'failArchivo',[
+                                'numExp' => $gdExpediente['numeroGdExpediente']
+                            ])]], 
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                    # Calcular fechas extremas
+                    if(isset($gdExpediente->gdExpedientesInclusion)){ 
+
+                        foreach($gdExpediente->gdExpedientesInclusion as $key => $expedientesInclusion){
+                            # obtengo el key de la relacion para obtener luego la inf del radicado sin agregar mas consulas
+                            $idRadiRadicados[$expedientesInclusion['idRadiRadicado']] = $key;
+                            # acumulador numero de folios
+                            $numeroFolios = $numeroFolios + $expedientesInclusion->radiRadicado['foliosRadiRadicado'];
+                        }
+
+                        if(count($idRadiRadicados) > 0){
+                            $min = $gdExpediente->gdExpedientesInclusion[$idRadiRadicados[min(array_keys($idRadiRadicados))]]->radiRadicado;
+                            $max = $gdExpediente->gdExpedientesInclusion[$idRadiRadicados[max(array_keys($idRadiRadicados))]]->radiRadicado;
+                            $fechasExtrenasInicial = $min['creacionRadiRadicado'];
+                            $fechasExtrenasFinal = $max['creacionRadiRadicado'];
+                        }
+                    }
+
+                    /***
+                     *  no_orden => Consecutivo
+                     *  codigo_serie => Nombre serie + Nombre subSerie
+                     *  numero_carpeta  => Numero carpeta asignada cuando se archivo el expediente
+                     *  fechas_extremas => Inicio (fecha del primer radicado) Fin (fecha del ultimo radicado)
+                     *  unidad_conservacion => (carpeta,caja,tomo,otro) marca x
+                     *  numero_folios => suma de todos los folios configurados  de los radicados
+                     *  soporte_documental => electronico
+                     *  observaciones => formato realizado automaticamente por el sistema de gestion documental
+                     */
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['GdExpedientePdf'][] = [
+                        'no_orden' => ($key+1),
+                        'no_expediente' => $gdExpediente['numeroGdExpediente'], # NUEVO
+                        'codigo_serie' => $gdExpediente->gdTrdSerie['nombreGdTrdSerie'],
+                        'codigo_subserie' => $gdExpediente->gdTrdSubserie['nombreGdTrdSubserie'],
+                        'numero_carpeta' => $gaArchivo['unidadCampoGaArchivo'],
+                        'fechas_extrena_inicial' =>  $fechasExtrenasInicial,
+                        'fechas_extrena_final' =>  $fechasExtrenasFinal,
+                        'unidad_conservacion' =>  Yii::$app->params['unidadConservacionGaArchivoNumber'][$gaArchivo['unidadConservacionGaArchivo']],
+                        'numero_folios' => $numeroFolios,
+                        'soporte_documental' => Yii::t('app', 'soporteDocumental')['electronico'],
+                        'observaciones' =>  Yii::t('app', 'transferenciaSegunTrd')['observaciones'],
+                    ];
+                }
+
+                # Generar XML
+                foreach ($dataTiempoCentral as $dependencia => $data) {
+
+                    $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $dependencia]);
+
+                    $pathUploadFile = Yii::$app->params['routeDocuments'] . "/" . $gdTrdDependencias->codigoGdTrdDependencia . "/" . "tmp" . "/";
+
+                    // Verificar que la carpeta exista y crearla en caso de que no exista
+                    $createDirectoryResponse = HelperBodega::createDirectory($pathUploadFile);
+                    if (!$createDirectoryResponse['status']) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => $createDirectoryResponse['errors'],
+                            'datafile' => false,
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+
+                    $filename = Yii::$app->params['formUniInventario'] . '-depe-' . $dependencia;
+
+                    $userDetalles = UserDetalles::find()->where(['idUser' => Yii::$app->user->identity->id])->one();
+                    $dataUser = [
+                        'nombre' => $userDetalles['nombreUserDetalles'] . ' ' . $userDetalles['apellidoUserDetalles'],
+                        'cargo' => $userDetalles['cargoUserDetalles'],
+                        'fecha' => date("Y-m-d H:i A")
+                    ];
+
+                    $tempDirPath = HelperTempDocs::getTempDirPath();
+                    if ($tempDirPath === false) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => ['error' => [Yii::t('app', 'notPermissionsDirectory')]],
+                            'datafile' => false,
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+
+                    $tempFileName = "TrdTrCr_" . date('Y-m-d-h-i-s') . "_$filename";
+                    $tempPath = "$tempDirPath/$tempFileName.xml";
+                    HelperIndiceElectronico::generateInventarioDocumentalXml($tempFileName, $tempDirPath, $data, $dataUser);
+
+                    $pdfFilename = "$filename.xml";
+
+                    HelperBodega::saveFile($pathUploadFile, $pdfFilename, $tempPath);
+
+                    //Lee el archivo dentro de una cadena en base 64
+                    $dataFile[] = array(
+                        'datafile' => base64_encode(file_get_contents($tempPath)),
+                        'fileName' => Yii::$app->params['formUniInventario'] . '.xml'
+                    );
+
+                    @unlink($tempPath);
+                }
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'downloadFuit'),
+                    'data' => [], // data
+                    'fileName' => Yii::$app->params['formUniInventario'] . '.xml',
+                    'status' => 200,
+                ];
+                $return = HelperEncryptAes::encrypt($response, true);
+                $return['datafile'] = $dataFile;
+                return $return;
+
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+        } else {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    /**
+     * Descargar Formato unico de inventario EXCEL
+     * 
+     * @param array   ButtonSelectedData    
+     * 
+     * @return array message success 
+     */
+
+    public function actionDownloadFuitExcel()
+    {
+
+        if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
+
+            $jsonSend = Yii::$app->request->getBodyParam('jsonSend');
+
+            if(!empty($jsonSend)) {
+
+                //*** Inicio desencriptación POST ***//
+                $decrypted = HelperEncryptAes::decrypt($jsonSend, true);
+                if ($decrypted['status'] == true) {
+                    $request = $decrypted['request'];
+
+                } else {
+                    Yii::$app->response->statusCode = Yii::$app->params['statusErrorEncrypt'];
+                    $response = [
+                        'message' => Yii::t('app', 'errorDesencriptacion'),
+                        'data' => Yii::t('app', 'errorDesencriptacion'),
+                        'status' => Yii::$app->params['statusErrorEncrypt'],
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                //*** Fin desencriptación POST ***//
+                
+                $dataTiempoCentral = [];
+
+                $dataTiempoCentral = [];
+
+                foreach($request['ButtonSelectedData'] as $key => $expediente){
+
+                    $fechasExtrenasInicial = ''; $fechasExtrenasFinal = '';
+                    $numeroFolios = 0;
+
+                    $gdExpediente = GdExpedientes::find()->where(['idGdExpediente' => $expediente['id']])->one();
+                    $gdDependencia = GdTrdDependencias::find()->where(['idGdTrdDependencia' => $gdExpediente->gdTrdDependencia['idGdTrdDependencia']])->one();
+                    $gdDependenciaPadre = GdTrdDependencias::find()->where(['idGdTrdDependencia' => $gdDependencia->codigoGdTrdDepePadre])->one();
+
+                    # Encabezado del formato unico de inventario
+                    $entidadProductora = ngConfigs::findOne(['name' => 'ConfigNombreCliente'])->value;
+                    $entidadAdministrativa = "";
+                    $oficinaProductora = $gdExpediente->gdTrdDependencia['nombreGdTrdDependencia'];
+                    $objeto = Yii::$app->params['objetoDocument'];
+                    if (!is_null($gdDependenciaPadre)){
+                        $entidadAdministrativa = $gdDependenciaPadre->nombreGdTrdDependencia;
+                    }
+                    # Encabezado del formato unico de inventario
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['entidadProductora'] = $entidadProductora;
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['entidadAdministrativa'] = $entidadAdministrativa;
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['codigoOficina'] = $oficinaProductora;
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['objeto'] = $objeto;  
+                
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['idGdExpediente'][] = $gdExpediente['idGdExpediente'];
+
+                    # Datos para almacenar en el log del sistema                   
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['nombreGdExpediente'][] = $gdExpediente['nombreGdExpediente'].'-'.$gdExpediente['numeroGdExpediente'];
+
+                    # Datos del expediente para el formato unico de inventario
+                    $gaArchivo = GaArchivo::find();
+                    $gaArchivo = HelperQueryDb::getQuery('innerJoin', $gaArchivo, 'gdExpedientesInclusion', ['gdExpedientesInclusion' => 'idGdExpediente', 'gaArchivo' => 'idGdExpediente']);
+                    $gaArchivo = $gaArchivo->where(['gdExpedientesInclusion.idGdExpediente' => $gdExpediente->idGdExpediente])->one();
+                    
+                    if(!isset($gaArchivo)){
+                        //$transaction->rollBack();
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => ['error' => [Yii::t('app', 'failArchivo',[
+                                'numExp' => $gdExpediente['numeroGdExpediente']
+                            ])]], 
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+                    # Calcular fechas extremas
+                    if(isset($gdExpediente->gdExpedientesInclusion)){ 
+
+                        foreach($gdExpediente->gdExpedientesInclusion as $key => $expedientesInclusion){
+                            # obtengo el key de la relacion para obtener luego la inf del radicado sin agregar mas consulas
+                            $idRadiRadicados[$expedientesInclusion['idRadiRadicado']] = $key;
+                            # acumulador numero de folios
+                            $numeroFolios = $numeroFolios + $expedientesInclusion->radiRadicado['foliosRadiRadicado'];
+                        }
+
+                        if(count($idRadiRadicados) > 0){
+                            $min = $gdExpediente->gdExpedientesInclusion[$idRadiRadicados[min(array_keys($idRadiRadicados))]]->radiRadicado;
+                            $max = $gdExpediente->gdExpedientesInclusion[$idRadiRadicados[max(array_keys($idRadiRadicados))]]->radiRadicado;
+                            $fechasExtrenasInicial = $min['creacionRadiRadicado'];
+                            $fechasExtrenasFinal = $max['creacionRadiRadicado'];
+                        }
+                    }
+
+                    /***
+                     *  no_orden => Consecutivo
+                     *  codigo_serie => Nombre serie + Nombre subSerie
+                     *  numero_carpeta  => Numero carpeta asignada cuando se archivo el expediente
+                     *  fechas_extremas => Inicio (fecha del primer radicado) Fin (fecha del ultimo radicado)
+                     *  unidad_conservacion => (carpeta,caja,tomo,otro) marca x
+                     *  numero_folios => suma de todos los folios configurados  de los radicados
+                     *  soporte_documental => electronico
+                     *  observaciones => formato realizado automaticamente por el sistema de gestion documental
+                     */
+                    $dataTiempoCentral[$gdExpediente->user['idGdTrdDependencia']]['GdExpedientePdf'][] = [
+                        'no_orden' => ($key+1),
+                        'no_expediente' => $gdExpediente['numeroGdExpediente'], # NUEVO
+                        'codigo_serie' => $gdExpediente->gdTrdSerie['nombreGdTrdSerie'],
+                        'codigo_subserie' => $gdExpediente->gdTrdSubserie['nombreGdTrdSubserie'],
+                        'numero_carpeta' => $gaArchivo['unidadCampoGaArchivo'],
+                        'fechas_extrena_inicial' =>  $fechasExtrenasInicial,
+                        'fechas_extrena_final' =>  $fechasExtrenasFinal,
+                        'unidad_conservacion' =>  Yii::$app->params['unidadConservacionGaArchivoNumber'][$gaArchivo['unidadConservacionGaArchivo']],
+                        'numero_folios' => $numeroFolios,
+                        'soporte_documental' => Yii::t('app', 'soporteDocumental')['electronico'],
+                        'observaciones' =>  Yii::t('app', 'transferenciaSegunTrd')['observaciones'],
+                    ];
+                }
+
+                # Generar Excel
+                foreach ($dataTiempoCentral as $dependencia => $data) {
+
+                    $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $dependencia]);
+
+                    $pathUploadFile = Yii::$app->params['routeDocuments'] . "/" . $gdTrdDependencias->codigoGdTrdDependencia . "/" . "tmp" . "/";
+
+                    // Verificar que la carpeta exista y crearla en caso de que no exista
+                    $createDirectoryResponse = HelperBodega::createDirectory($pathUploadFile);
+                    if (!$createDirectoryResponse['status']) {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => Yii::t('app', 'errorValidacion'),
+                            'data' => $createDirectoryResponse['errors'],
+                            'datafile' => false,
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    }
+
+                    $filename = Yii::$app->params['formUniInventario'] . '-depe-' . $dependencia;
+
+                    $xlsxFilename = "$filename.xlsx";
+                    $tempFileName = "TrdTrCr_" . date('Y-m-d-h-i-s') . "_$xlsxFilename";
+
+                    # Estructura y generación del excel
+                    $carpetaDestino = HelperTempDocs::DIR_NAME;
+                    $sheets = HelperLoads::getEstructureInventarioDocumental($data);
+                    $generate = HelperGenerateExcel::generarExcelV2($carpetaDestino, $tempFileName, $sheets, false);
+
+                    //validacion para Leer el archivo dentro de una cadena en base 64
+                    if ($generate['message'] != 'Ok') {
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'message' => $generate['message'],
+                            'data' => [], // data
+                            'errors' => $generate['errors'],
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);
+                    } else {
+                        $tempPath = $generate['rutaDocumento'];
+                        HelperBodega::saveFile($pathUploadFile, $xlsxFilename, $tempPath);
+
+                        $dataFile[] = array(
+                            'datafile' => base64_encode(file_get_contents($tempPath)),
+                            'fileName' => Yii::$app->params['formUniInventario'] . '.xlsx'
+                        );
+
+                        @unlink($tempPath);
+                    }
+                }
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'downloadFuit'),
+                    'data' => [], // data
+                    'fileName' => Yii::$app->params['formUniInventario'] . '.xml',
+                    'status' => 200,
+                ];
+                $return = HelperEncryptAes::encrypt($response, true);
+                $return['datafile'] = $dataFile;
+                return $return;
+            } else {
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'data' => ['error' => [Yii::t('app', 'emptyJsonSend')]],
+                    'status' => Yii::$app->params['statusErrorValidacion'],
+                ];
+                return HelperEncryptAes::encrypt($response, true);
+            }
+        } else {
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => Yii::t('app', 'accessDenied')[1],
+                'data' => [],
+                'status' => Yii::$app->params['statusErrorAccessDenied'],
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }
+    }
+
+    public function notificarPendienteTransferencia($dataTiempoCentral = [], $notificarCreador = true)
+    {
 
         # Consulta tipo de usuario "Administrador de Gestión documental"
         $userGestionDocumental = User::find()->where(['idUserTipo' => Yii::$app->params['tipoUsuario']['Administrador de Gestión Documental']])->all();
@@ -1653,8 +2323,8 @@ class TrdTransferenciaController extends Controller
 
                 $gdTrdDependencias = GdTrdDependencias::findOne(['idGdTrdDependencia' => $dependencia]);
 
-                $pathUploadFile = Yii::getAlias('@webroot') . 
-                "/" . Yii::$app->params['routeDocuments'] . 
+                $pathUploadFile = Yii::getAlias('@webroot') .
+                "/bodega/" . Yii::$app->params['routeDocuments'] .
                 "/" .$gdTrdDependencias->codigoGdTrdDependencia.
                 "/" . "tmp" . "/";
 
@@ -1724,10 +2394,10 @@ class TrdTransferenciaController extends Controller
             ];     
 
             # Enviar una notificación de correo electrónico al perfil "Administrador de Gestión documental"           
-            foreach($userGestionDocumental as $user){
+            foreach ($userGestionDocumental as $user) {
                 $userNotificado[] = $user['email'];
                 $idUserNotificado[] = $user['id'];
-                $envioCorreo[] = CorreoController::addFile($user['email'], $headMailText, $textBody, $bodyMail, $file, $subject, $buttonDisplay, $params);             
+                $envioCorreo[] = HelperCorreo::addFile($user['email'], $headMailText, $textBody, $bodyMail, $file, $subject, $buttonDisplay, $params);
             }
 
             # Configuracion general del correo de administrador de transferencias
@@ -1739,7 +2409,7 @@ class TrdTransferenciaController extends Controller
                 $usuarioNotificadorTransferencia = $configGeneral['data']['correoNotificadorAdminCgGeneral'];
 
                 # Notificación al correo configurado del administrador de transferencias
-                $envioCorreo[] = CorreoController::addFile($usuarioNotificadorTransferencia, $headMailText, $textBody, $bodyMail, $file, $subject, $buttonDisplay, $params); 
+                $envioCorreo[] = HelperCorreo::addFile($usuarioNotificadorTransferencia, $headMailText, $textBody, $bodyMail, $file, $subject, $buttonDisplay, $params); 
 
             } else {
 
@@ -1792,7 +2462,7 @@ class TrdTransferenciaController extends Controller
                                 /***  Fin Notificacion  ***/           
                             }
             
-                            $envioCorreo[] = CorreoController::addFile($emailCreador, $headMailText, $textBody, $bodyMail, $file, $subject, $buttonDisplay, $params);
+                            $envioCorreo[] = HelperCorreo::addFile($emailCreador, $headMailText, $textBody, $bodyMail, $file, $subject, $buttonDisplay, $params);
                         }
                     }
                 }

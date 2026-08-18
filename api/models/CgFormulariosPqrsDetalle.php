@@ -63,7 +63,7 @@ class CgFormulariosPqrsDetalle extends \yii\db\ActiveRecord
             [['creacionCgFormulariosPqrsDetalle'], 'safe'],
             [['nombreCgFormulariosPqrsDetalle', 'datosSelectorPrestacionCgFormulariosPqrsDetalle', 'datosSelectorBeneficiarioCgFormulariosPqrsDetalle'], 'string', 'max' => 80],
             [['activarBeneficiarioCgFormulariosPqrsDetalle'], 'string', 'max' => 500],
-            [['idCgFormulariosPqrs'], 'exist', 'skipOnError' => true, 'targetClass' => CgFormulariosPqrs::className(), 'targetAttribute' => ['idCgFormulariosPqrs' => 'idCgFormulariosPqrs']],
+            [['idCgFormulariosPqrs'], 'exist', 'skipOnError' => true, 'targetClass' => CgFormulariosPqrs::class, 'targetAttribute' => ['idCgFormulariosPqrs' => 'idCgFormulariosPqrs']],
         ];
     }
 
@@ -97,7 +97,7 @@ class CgFormulariosPqrsDetalle extends \yii\db\ActiveRecord
      */
     public function getIdCgFormulariosPqrs0()
     {
-        return $this->hasOne(CgFormulariosPqrs::className(), ['idCgFormulariosPqrs' => 'idCgFormulariosPqrs']);
+        return $this->hasOne(CgFormulariosPqrs::class, ['idCgFormulariosPqrs' => 'idCgFormulariosPqrs']);
     }
 
     /**
@@ -107,6 +107,6 @@ class CgFormulariosPqrsDetalle extends \yii\db\ActiveRecord
      */
     public function getCgFormulariosPqrsDetalleDocumentos()
     {
-        return $this->hasMany(CgFormulariosPqrsDetalleDocumentos::className(), ['idCgFormulariosPqrsDetalle' => 'idCgFormulariosPqrsDetalle']);
+        return $this->hasMany(CgFormulariosPqrsDetalleDocumentos::class, ['idCgFormulariosPqrsDetalle' => 'idCgFormulariosPqrsDetalle']);
     }
 }

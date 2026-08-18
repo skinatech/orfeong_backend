@@ -33,6 +33,7 @@ use yii\filters\auth\HttpBearerAuth;
 use yii\filters\auth\CompositeAuth;
 use yii\filters\auth\QueryParamAuth;
 use api\components\HelperValidatePermits;
+use api\models\CgEstados;
 
 /**
  * RolesOperacionesController implements the CRUD actions for RolesOperaciones model.
@@ -52,7 +53,7 @@ class RolesOperacionesController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -60,15 +61,15 @@ class RolesOperacionesController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-all'  => ['GET'],
@@ -220,7 +221,7 @@ class RolesOperacionesController extends Controller
             $rolesTiposOperaciones = [];
 
             $findRolesOperaciones = RolesOperaciones::find()
-                ->where(['estadoRolOperacion' => Yii::$app->params['statusTodoText']['Activo']])
+                ->where(['estadoRolOperacion' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->orderBy(['moduloRolOperacion' => SORT_ASC])
             ->all();
 
@@ -616,11 +617,11 @@ class RolesOperacionesController extends Controller
                 $id = $request['id'];
                 $model = $this->findModel($id);
                 
-                if($model->estadoRolOperacion == yii::$app->params['statusTodoText']['Activo'])
+                if($model->estadoRolOperacion == CgEstados::getCodigoEstado('statusTodoText', 'activo'))
                 {
-                    $model->estadoRolOperacion = yii::$app->params['statusTodoText']['Inactivo'];
+                    $model->estadoRolOperacion = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                 } else {
-                    $model->estadoRolOperacion = yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoRolOperacion = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 }
 
                 if($model->save())

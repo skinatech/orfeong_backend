@@ -62,6 +62,8 @@ use api\models\Clientes;
 use api\models\TiposPersonas;
 use api\models\NivelGeografico3;
 use api\models\CgRegionales;
+use api\models\CgEstados;
+use api\models\RadiResponsables;
 
 use api\modules\version1\controllers\pdf\PdfController;
 use yii\helpers\FileHelper;
@@ -84,7 +86,7 @@ class ReportesPersonalizadosController extends Controller{
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -92,15 +94,15 @@ class ReportesPersonalizadosController extends Controller{
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'save-report' => ['POST'],
@@ -114,6 +116,8 @@ class ReportesPersonalizadosController extends Controller{
     {
         parent::init();
         HelperLanguageSelector::getPreferredLanguage();
+        ini_set('memory_limit', '2048M');
+        ini_set('max_execution_time', '300');
     }
 
     /**
@@ -143,7 +147,7 @@ class ReportesPersonalizadosController extends Controller{
             /* Listado de reportes guardados */
             $reportesPersonalizados = ReportesPersonalizados::find()
                 ->select(['idReportePersonalizado','nombreReportePersonalizado', 'descripcionReportePersonalizado'])
-                ->where(['estadoReportePersonalizado' => Yii::$app->params['statusTodoText']['Activo']])
+                ->where(['estadoReportePersonalizado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->andWhere(['idUserCreadorReportePersonalizado' => Yii::$app->user->identity->id])
                 ->all();
 
@@ -253,7 +257,7 @@ class ReportesPersonalizadosController extends Controller{
                 if ($model == null || $dataReportModal['isNewReport'] == true) {
                 
                     $model = new ReportesPersonalizados;
-                    $model->estadoReportePersonalizado = Yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoReportePersonalizado = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                     $model->creacionReportePersonalizado = date('Y-m-d H:i:s');
                     $model->idUserCreadorReportePersonalizado = Yii::$app->user->identity->id;
 
@@ -298,7 +302,7 @@ class ReportesPersonalizadosController extends Controller{
                 /* Listado de reportes guardados */
                 $reportesPersonalizados = ReportesPersonalizados::find()
                     ->select(['idReportePersonalizado','nombreReportePersonalizado', 'descripcionReportePersonalizado'])
-                    ->where(['estadoReportePersonalizado' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->where(['estadoReportePersonalizado' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                     ->all();
 
                 $listCustomReports[] = ['id' => '', 'val' => '-- Nuevo reporte --', 'description' => ''];
@@ -408,6 +412,7 @@ class ReportesPersonalizadosController extends Controller{
 
                 ini_set('memory_limit', '3073741824');
                 ini_set('max_execution_time', 900);
+                ini_set("pcre.backtrack_limit", "10000000");
 
                 $limitRecords = Yii::$app->params['limitRecordsReports'];
 
@@ -581,6 +586,9 @@ class ReportesPersonalizadosController extends Controller{
 
                                         $columnsSelectedAlias[] = 'REMIT' .'.'. 'idTipoPersona' . ' AS ' . 'RAD_idTipoPersona';
                                         $columnsSelectedAlias[] = 'CLIREMI' .'.'. 'nombreCliente' . ' AS ' . 'RAD_nombreCliente';
+                                        $columnsSelectedAlias[] = 'CLIREMIX' .'.'. 'segundoNombreCliente' . ' AS ' . 'RAD_segundoNombreCliente';
+                                        $columnsSelectedAlias[] = 'CLIREMIX' .'.'. 'primerApellidoCliente' . ' AS ' . 'RAD_primerApellidoCliente';
+                                        $columnsSelectedAlias[] = 'CLIREMIX' .'.'. 'segundoApellidoCliente' . ' AS ' . 'RAD_segundoApellidoCliente';
                                         $columnsSelectedAlias[] = 'USRREMI' .'.'. 'nombreUserDetalles' . ' AS ' . 'RAD_nombreUser';
                                         $columnsSelectedAlias[] = 'USRREMI' .'.'. 'apellidoUserDetalles' . ' AS ' . 'RAD_apellidoUser';
 
@@ -591,7 +599,7 @@ class ReportesPersonalizadosController extends Controller{
                                 } else {
                                     $columnsSelectedAlias[] = $value['alias'] .'.'. substr($schema['column'], 4) . ' AS ' . $schema['column'];
                                 }
-
+            
                             }
                             /** */
 
@@ -631,6 +639,7 @@ class ReportesPersonalizadosController extends Controller{
                 $tables = [
                     # Tablas vistas por el usuario
                     'RadiRadicados'    => RadiRadicados::tableName()    . ' AS ' . $modelsAlias['RadiRadicados'],
+                    'RadiResponsables' => RadiResponsables::tableName() . ' AS ' . 'RDR',
                     'RadiRemitentes'   => RadiRemitentes::tableName()   . ' AS ' . $modelsAlias['RadiRemitentes'],
                     'RadiLogRadicados' => RadiLogRadicados::tableName() . ' AS ' . $modelsAlias['RadiLogRadicados'],
                     'GdExpedientes'    => GdExpedientes::tableName()    . ' AS ' . $modelsAlias['GdExpedientes'],
@@ -713,6 +722,7 @@ class ReportesPersonalizadosController extends Controller{
                         $modelRelation = (new \yii\db\Query())
                             ->select($columnsSelectedAlias)
                             ->from($tables['RadiRadicados']);
+                        $modelRelation = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation, $tables['RadiResponsables'], ['RDR' => 'idRadiRadicado', $modelsAlias['RadiRadicados'] => 'idRadiRadicado']);
 
                         if (in_array('RadiLogRadicados', $modelsSelected)) {
                             $modelRelation = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation, $tables['RadiLogRadicados'], [$modelsAlias['RadiLogRadicados'] => 'idRadiRadicado', $modelsAlias['RadiRadicados'] => 'idRadiRadicado']);
@@ -808,7 +818,7 @@ class ReportesPersonalizadosController extends Controller{
                         # Se visualiza solo los radicados del usuario logueado si su nivel de búsqueda es básico
                         if($idNivelBusqueda == Yii::$app->params['searchLevelText']['Basico']) {
                             $modelRelation->andWhere(['or',
-                                [$modelsAlias['RadiRadicados']  . '.user_idTramitador' => Yii::$app->user->identity->id],
+                                ['RDR'  . '.idUsersRadiResponsables'                   => Yii::$app->user->identity->id],
                                 [$modelsAlias['RadiInformados'] . '.idUser'            => Yii::$app->user->identity->id]
                             ]);
                         }
@@ -816,7 +826,7 @@ class ReportesPersonalizadosController extends Controller{
                         # Cuando es nivel intermedio se busca todos los radicados asociados a la dependencia del usuario logueado
                         if($idNivelBusqueda == Yii::$app->params['searchLevelText']['Intermedio']) {
                             $modelRelation->andWhere(['or',
-                                [$modelsAlias['RadiRadicados']  . '.idTrdDepeUserTramitador' => Yii::$app->user->identity->idGdTrdDependencia],
+                                ['RDR'  . '.idDepeRadiResponsables'                          => Yii::$app->user->identity->idGdTrdDependencia],
                                 [$modelsAlias['RadiInformados'] . '.idUser'                  => Yii::$app->user->identity->id]
                             ]);
                         }
@@ -858,6 +868,9 @@ class ReportesPersonalizadosController extends Controller{
                             case 'REM_nombre':
                                 $modelRelation->andWhere(['or',
                                     [Yii::$app->params['like'], 'CLIREMIX.nombreCliente', $value],
+                                    [Yii::$app->params['like'], 'CLIREMIX.segundoNombreCliente', $value],
+                                    [Yii::$app->params['like'], 'CLIREMIX.primerApellidoCliente', $value],
+                                    [Yii::$app->params['like'], 'CLIREMIX.segundoApellidoCliente', $value],
                                     [Yii::$app->params['like'], 'USRREMIX.nombreUserDetalles', $value],
                                     [Yii::$app->params['like'], 'USRREMIX.apellidoUserDetalles', $value],
                                 ]);
@@ -951,6 +964,18 @@ class ReportesPersonalizadosController extends Controller{
                                 $row['REM_direccion'] = $row['REM_direccionCliente'];
                             }
                         }
+                        if (array_key_exists('RAD_user_idTramitador', $row)) {
+                            $radicado = RadiRadicados::find()->select(['idRadiRadicado'])->where(['numeroRadiRadicado' => $row['RAD_numeroRadiRadicado']])->one();
+                            $responsables = RadiResponsables::findOne(['idRadiRadicado' => $radicado->idRadiRadicado]);
+                            $row['RAD_user_idTramitador'] = $responsables->userIdTramitador->userDetalles->nombreUserDetalles.' '.$responsables->userIdTramitador->userDetalles->apellidoUserDetalles;
+                            $row['RAD_idTrdDepeUserTramitador'] = $responsables->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
+                        }
+                        if (array_key_exists('RAD_asuntoRadiRadicado', $row)) {
+                            $arraypalabra = explode("=?UTF-8?Q?", $row['RAD_asuntoRadiRadicado']);
+                            if ($arraypalabra[0] == "") {
+                                $row['RAD_asuntoRadiRadicado'] = $arraypalabra[1];
+                            }
+                        }
                         ////////////
 
                         foreach ($modelsRelationSelected as $value) {
@@ -960,7 +985,7 @@ class ReportesPersonalizadosController extends Controller{
                                 if ($row['RAD_idTipoPersona'] == Yii::$app->params['tipoPersonaText']['funcionario']) {
                                     $row['RAD_idTipoPersona'] = $row['RAD_nombreUser'].' '.$row['RAD_apellidoUser'];
                                 } else {
-                                    $row['RAD_idTipoPersona'] = $row['RAD_nombreCliente'];
+                                    $row['RAD_idTipoPersona'] = $row['RAD_nombreCliente']. ' '.  $row['RAD_segundoNombreCliente']. ' '.  $row['RAD_primerApellidoCliente']. ' '.  $row['RAD_segundoApellidoCliente'];
                                 }
 
                             } else {
@@ -1039,6 +1064,12 @@ class ReportesPersonalizadosController extends Controller{
                                 $row['REM_direccion'] = $row['REM_direccionCliente'];
                             }
                         }
+                        if (array_key_exists('RAD_user_idTramitador', $row)) {
+                            $radicado = RadiRadicados::find()->select(['idRadiRadicado'])->where(['numeroRadiRadicado' => $row['RAD_numeroRadiRadicado']])->one();
+                            $responsables = RadiResponsables::findOne(['idRadiRadicado' => $radicado->idRadiRadicado]);
+                            $row['RAD_user_idTramitador'] = $responsables->userIdTramitador->userDetalles->nombreUserDetalles.' '.$responsables->userIdTramitador->userDetalles->apellidoUserDetalles;
+                            $row['RAD_idTrdDepeUserTramitador'] = $responsables->idTrdDepeUserTramitador0->nombreGdTrdDependencia;
+                        }
                         ////////////
 
                         foreach ($modelsRelationSelected as $value) {
@@ -1048,7 +1079,7 @@ class ReportesPersonalizadosController extends Controller{
                                 if ($row['RAD_idTipoPersona'] == Yii::$app->params['tipoPersonaText']['funcionario']) {
                                     $row['RAD_idTipoPersona'] = $row['RAD_nombreUser'].' '.$row['RAD_apellidoUser'];
                                 } else {
-                                    $row['RAD_idTipoPersona'] = $row['RAD_nombreCliente'];
+                                    $row['RAD_idTipoPersona'] = $row['RAD_nombreCliente']. ' '.  $row['RAD_segundoNombreCliente']. ' '.  $row['RAD_primerApellidoCliente']. ' '.  $row['RAD_segundoApellidoCliente'];
                                 }
 
                             } else {
@@ -1117,7 +1148,7 @@ class ReportesPersonalizadosController extends Controller{
                         # Asignación de valores para la lista de tipos documentales
                         $consulta = GdTrdTiposDocumentales::find()
                             ->select(["idGdTrdTipoDocumental as value", "nombreTipoDocumental as label"])
-                            ->where(['estadoTipoDocumental' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->where(['estadoTipoDocumental' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                             ->orderBy(['nombreTipoDocumental' => SORT_ASC])
                             ->asArray()->all();
 
@@ -1134,7 +1165,7 @@ class ReportesPersonalizadosController extends Controller{
                         # Listado de dependencias activas
                         $consulta = GdTrdDependencias::find()
                             ->select(["idGdTrdDependencia as value", "nombreGdTrdDependencia as label", "codigoGdTrdDependencia as codigo"])
-                            ->where(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->where(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                             ->orderBy(['codigoGdTrdDependencia' => SORT_ASC])
                             ->asArray()->all();
 
@@ -1201,7 +1232,7 @@ class ReportesPersonalizadosController extends Controller{
                         $column['templateOptions']['options'] = $listData; // Se le asigna la variable al template
                     break;
                     case 'GDE_idGdTrdSerie':
-                        $modelTrd = GdTrd::find()->andWhere(['estadoGdTrd' => Yii::$app->params['statusTodoText']['Activo']])->all();
+                        $modelTrd = GdTrd::find()->andWhere(['estadoGdTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
                         $idsSerie = [];
                         $listData = [
                             ['label' => '-- Seleccione una opción --', 'value' => null],
@@ -1270,7 +1301,7 @@ class ReportesPersonalizadosController extends Controller{
                         # Asignación de valores para la lista de los edificios
                         $consulta = GaEdificio::find()
                             ->select(["idGaEdificio as value", "nombreGaEdificio as label"])
-                            ->where(['estadoGaEdificio' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->where(['estadoGaEdificio' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                             ->orderBy(['nombreGaEdificio' => SORT_ASC])
                             ->asArray()->all();
 

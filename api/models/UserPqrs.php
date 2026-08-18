@@ -32,6 +32,7 @@ use Yii;
  * 
  * @property int $generoClienteCiudadanoDetalle
  * @property int $rangoEdadClienteCiudadanoDetalle
+*  @property int $tipeOrigenClienteCiudadanoDetalle
  * @property int $vulnerabilidadClienteCiudadanoDetalle 
  * @property int $etniaClienteCiudadanoDetalle 
  * @property string  $barrioClientesCiudadanoDetalle
@@ -66,7 +67,9 @@ class UserPqrs extends \yii\db\ActiveRecord
             $idTipoPersona,
             $idTipoIdentificacion;
     public $genero; //Genero
+    public $otherGenero; //otro Genero
     public $rangoEdad; //Rango Edad
+    public $tipeOrigen; //tipo de origen
     public $vulnerabilidad; //Vulnerabilidad
     public $etnia; //Etnia
     public $actividadEconomica; //Actividad Economica
@@ -80,6 +83,10 @@ class UserPqrs extends \yii\db\ActiveRecord
     public $segundoNombre;
     public $primerApellido;
     public $segundoApellido;
+    public $idTipoConflicto;
+    public $victimaDesplazamiento;
+    public $otherDiscapacidad;
+    public $estadoClienteCiudadanoDetalle;
 
     # Datos de corespondencia
     public  $telefonoCliente, $idNivelGeografico1, $idNivelGeografico2, $idNivelGeografico3;
@@ -107,10 +114,10 @@ class UserPqrs extends \yii\db\ActiveRecord
             [['username','email','password','idTipoPersona', 'idTipoIdentificacion', 'numeroDocumentoCliente', 'telefonoCliente', 'idNivelGeografico1', 'idNivelGeografico2', 'idNivelGeografico3'], 'required', 'message' => 'Este campo no puede estar vacío.'],
             [['idTipoPersona', 'idTipoIdentificacion', 'estadoCliente', 'idNivelGeografico1', 'idNivelGeografico3'], 'integer', 'message' => 'Este campo no puede estar vacío.'],
 
-            [['genero', 'rangoEdad', 'vulnerabilidad', 'etnia', 'actividadEconomica', 'condicionDiscapacidad', 'estrato', 'grupoInteres', 'grupoSisben', 'escolaridad', 'estadoClienteCiudadanoDetalle'], 'integer'],
+            [['genero', 'otherDiscapacidad', 'rangoEdad', 'tipeOrigen', 'vulnerabilidad', 'actividadEconomica', 'estrato', 'grupoInteres', 'grupoSisben', 'escolaridad', 'estadoClienteCiudadanoDetalle'], 'integer'],
             
             [['dirCam1', 'dirCam2', 'dirCam3', 'dirCam4', 'dirCam5', 'dirCam6'], 'required','message' => ''],
-            [['dirCam1', 'dirCam2', 'dirCam3', 'dirCam4', 'dirCam5', 'dirCam6'], 'string'],
+            [['dirCam1', 'dirCam2', 'dirCam3', 'dirCam4', 'dirCam5', 'dirCam6', 'victimaDesplazamiento', 'otherGenero'], 'string'],
 
             [['email'], 'string', 'max' => 80 ,'tooLong' => 'Este campo no debe ser mayor que 80 dígitos.'],
             [['nombreCliente','apellidoCliente', 'username', 'primerNombre', 'segundoNombre', 'primerApellido', 'segundoApellido'], 'string', 'max' => 40 ,'tooLong' => 'Este campo no debe ser mayor que 40 dígitos.'],
@@ -120,6 +127,8 @@ class UserPqrs extends \yii\db\ActiveRecord
 
             [['direccionCliente','barrioClientesCiudadanoDetalle'], 'string', 'max' => 150],
             [['dirCam2','dirCam4', 'dirCam5'], 'string', 'max' => 4,'message' => ''],
+
+            [['condicionDiscapacidad','etnia','genero','rangoEdad','actividadEconomica','estrato','grupoSisben','escolaridad'],'required','when' => function ($model) { return $model->idTipoPersona == Yii::$app->params['tipoPersonaText']['personaNatural'];},'message' => 'Este campo es obligatorio.'],
 
         ];
     }
@@ -136,7 +145,9 @@ class UserPqrs extends \yii\db\ActiveRecord
             'idTipoPersona' => "",
             'idTipoIdentificacion' => "",
             'genero' => '',
+            'otherGenero' => '',
             'rangoEdad' => '',
+            'tipeOrigen' => '',
             'vulnerabilidad' => '',
             'etnia' => '',
             'actividadEconomica' => '',
@@ -164,6 +175,9 @@ class UserPqrs extends \yii\db\ActiveRecord
             'segundoNombre' => '',
             'primerApellido' => '',
             'segundoApellido' => '',
+            'victimaDesplazamiento' => '',
+            'idTipoConflicto' => '',
+            'otherDiscapacidad' => "",
         ];
 
     }

@@ -74,6 +74,6 @@ class CgTrdMascaras extends \yii\db\ActiveRecord
      */
     public function getCgTrds()
     {
-        return $this->hasMany(CgTrd::className(), ['idMascaraCgTrd' => 'idCgTrdMascara']);
+        return $this->hasMany(CgTrd::class, ['idMascaraCgTrd' => 'idCgTrdMascara']);
     }
 }

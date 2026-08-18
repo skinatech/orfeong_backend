@@ -44,6 +44,8 @@ use api\models\GdTrdDependencias;
 use api\models\NivelGeografico1;
 use api\models\NivelGeografico2;
 use api\models\NivelGeografico3;
+use api\models\CgEstados;
+
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use yii\helpers\FileHelper;
 use yii\web\UploadedFile;
@@ -65,7 +67,7 @@ class RegionalesController extends Controller{
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -73,15 +75,15 @@ class RegionalesController extends Controller{
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -216,7 +218,7 @@ class RegionalesController extends Controller{
                     'department'        => $dataRelation->nivelGeografico3->nivelGeografico2->nomNivelGeografico2, 
                     'municipality'      => $dataRelation->nivelGeografico3->nomNivelGeografico3,
                     'creacion'          => $dataRelation->creacionCgRegional,
-                    'statusText'        => Yii::t('app', 'statusTodoNumber')[$dataRelation->estadoCgRegional],
+                    'statusText'        => CgEstados::getTextoEstado('statusTodoText', $dataRelation->estadoCgRegional),
                     'status'            => $dataRelation->estadoCgRegional,
                     'rowSelect'         => false,
                     'idInitialList'     => 0
@@ -410,7 +412,7 @@ class RegionalesController extends Controller{
                 # Se valida que el nombre de la regional no exista
                 $validRegional = CgRegionales::find()
                     ->where(['nombreCgRegional' => $request['nombreCgRegional']])
-                    ->andWhere(['estadoCgRegional' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->andWhere(['estadoCgRegional' => CgEstados::getCodigoEstado('statustodoText', 'activo') ])
                 ->one();
 
                 # Sino existe se agrega el registro
@@ -556,7 +558,7 @@ class RegionalesController extends Controller{
                     ->where(['nombreCgRegional' => $modelRegional->nombreCgRegional])                    
                     ->andWhere(['idNivelGeografico3' => $modelRegional->idNivelGeografico3])     
                     ->andWhere(['<>','idCgRegional', $id])               
-                    ->andWhere(['estadoCgRegional' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->andWhere(['estadoCgRegional' => CgEstados::getCodigoEstado('statustodoText', 'activo') ])
                 ->one();
 
                 if(!is_null($validRegional)){
@@ -694,15 +696,15 @@ class RegionalesController extends Controller{
                     //->innerJoin('user', ' user . idGdTrdDependencia  =  gdTrdDependencias . idGdTrdDependencia ')
                     $dependenceUser = HelperQueryDb::getQuery('innerJoin', $dependenceUser, 'user', ['gdTrdDependencias' => 'idGdTrdDependencia', 'user' => 'idGdTrdDependencia']);
                     $dependenceUser = $dependenceUser->where(['gdTrdDependencias.idCgRegional' => $model->idCgRegional])
-                    ->andWhere(['gdTrdDependencias.estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']])
-                    //->andWhere(['user.status' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->andWhere(['gdTrdDependencias.estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statustodoText', 'activo')])
+                    //->andWhere(['user.status' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                 ->all();
 
                 # Se valida si la regional esta activa con la relación de proveedores
                 $regionalProvider = CgProveedoresRegional::find();
                     //->innerJoin('cgProveedores', ' cgProveedores . idCgProveedor  =  cgProveedoresRegional . idCgProveedor ')
                     $regionalProvider = HelperQueryDb::getQuery('innerJoin', $regionalProvider, 'cgProveedores', ['cgProveedoresRegional' => 'idCgProveedor', 'cgProveedores' => 'idCgProveedor']);    
-                    $regionalProvider = $regionalProvider->where(['cgProveedoresRegional.idCgRegional' => $model->idCgRegional, 'cgProveedores.estadoCgProveedor' => Yii::$app->params['statusTodoText']['Activo']])
+                    $regionalProvider = $regionalProvider->where(['cgProveedoresRegional.idCgRegional' => $model->idCgRegional, 'cgProveedores.estadoCgProveedor' => CgEstados::getCodigoEstado('statustodoText', 'activo')])
                 ->all();
 
                 # Si la regional no tiene ninguna relación anterior, se activará o inactivará
@@ -710,10 +712,10 @@ class RegionalesController extends Controller{
 
                     if ($model->save()) {
 
-                        if ($model->estadoCgRegional == Yii::$app->params['statusTodoText']['Activo']) {
-                            $model->estadoCgRegional = Yii::$app->params['statusTodoText']['Inactivo'];
+                        if ($model->estadoCgRegional == CgEstados::getCodigoEstado('statustodoText', 'activo')) {
+                            $model->estadoCgRegional = CgEstados::getCodigoEstado('statustodoText', 'inactivo');
                         } else {
-                            $model->estadoCgRegional = Yii::$app->params['statusTodoText']['Activo'];
+                            $model->estadoCgRegional = CgEstados::getCodigoEstado('statustodoText', 'activo');
                         }
 
                         /***    Log de Auditoria  ***/
@@ -722,7 +724,7 @@ class RegionalesController extends Controller{
                             Yii::$app->user->identity->id, //Id user
                             Yii::$app->user->identity->username, //username
                             Yii::$app->controller->route, //Modulo
-                            Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$model->estadoCgRegional] . ', id: '. $model->idCgRegional.' de la regional: '.$model->nombreCgRegional,// texto para almacenar en el evento
+                            Yii::$app->params['eventosLogText']['ChangeStatus'] . CgEstados::getTextoEstado('statusTodoText', $model->estadoCgRegional) . ', id: '. $model->idCgRegional.' de la regional: '.$model->nombreCgRegional,// texto para almacenar en el evento
                             [], //DataOld
                             [], //Data en string
                             array() //No validar estos campos
@@ -733,7 +735,7 @@ class RegionalesController extends Controller{
                         $dataResponse[] = array(
                             'id' => $model->idCgRegional, 
                             'status' => $model->estadoCgRegional, 
-                            'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgRegional], 
+                            'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgRegional), 
                             'idInitialList' => $dataExplode[1] * 1
                         );
 
@@ -760,12 +762,12 @@ class RegionalesController extends Controller{
                 } else {// Si existe información genera error y no inactiva la regional
 
                     # Si el cambio de estado es a Activo se salta la validacion
-                    if($model->estadoCgRegional == Yii::$app->params['statusTodoText']['Inactivo']){                            
+                    if($model->estadoCgRegional == CgEstados::getCodigoEstado('statustodoText', 'inactivo')){                            
 
-                        if ($model->estadoCgRegional == Yii::$app->params['statusTodoText']['Activo']) {
-                            $model->estadoCgRegional = Yii::$app->params['statusTodoText']['Inactivo'];
+                        if ($model->estadoCgRegional == CgEstados::getCodigoEstado('statustodoText', 'activo')) {
+                            $model->estadoCgRegional = CgEstados::getCodigoEstado('statustodoText', 'inactivo');
                         } else {
-                            $model->estadoCgRegional = Yii::$app->params['statusTodoText']['Activo'];
+                            $model->estadoCgRegional = CgEstados::getCodigoEstado('statustodoText', 'activo');
                         }
                         
                         if ($model->save()) {
@@ -775,7 +777,7 @@ class RegionalesController extends Controller{
                                 Yii::$app->user->identity->id, //Id user
                                 Yii::$app->user->identity->username, //username
                                 Yii::$app->controller->route, //Modulo
-                                Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$model->estadoCgRegional] . ', id: '. $model->idCgRegional.' de la regional: '.$model->nombreCgRegional,// texto para almacenar en el evento
+                                Yii::$app->params['eventosLogText']['ChangeStatus'] . CgEstados::getTextoEstado('statusTodoText', $model->estadoCgRegional) . ', id: '. $model->idCgRegional.' de la regional: '.$model->nombreCgRegional,// texto para almacenar en el evento
                                 [], //DataOld
                                 [], //Data en string
                                 array() //No validar estos campos
@@ -785,7 +787,7 @@ class RegionalesController extends Controller{
                             $dataResponse[] = array(
                                 'id' => $model->idCgRegional, 
                                 'status' => $model->estadoCgRegional, 
-                                'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgRegional], 
+                                'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgRegional), 
                                 'idInitialList' => $dataExplode[1] * 1
                             );
     
@@ -799,7 +801,7 @@ class RegionalesController extends Controller{
                         $dataResponse[] = array(
                             'id' => $model->idCgRegional, 
                             'status' => $model->estadoCgRegional, 
-                            'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgRegional], 
+                            'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgRegional), 
                             'idInitialList' => $dataExplode[1] * 1
                         );  
     
@@ -869,22 +871,32 @@ class RegionalesController extends Controller{
 
     public function actionIndexList()
     {
-        $dataList = [];
-        $regionales = CgRegionales::find()->where(['estadoCgRegional' => Yii::$app->params['statusTodoText']['Activo']])->orderBy(['nombreCgRegional' => SORT_ASC])->all();
+        try{
+            $dataList = [];
+            $regionales = CgRegionales::find()->where(['estadoCgRegional' => CgEstados::getCodigoEstado('statustodoText', 'activo')])->orderBy(['nombreCgRegional' => SORT_ASC])->all();
 
-        foreach ($regionales as $key => $region) {
-            $dataList[] = array(
-                "id" => $region->idCgRegional,
-                "val" => $region->nombreCgRegional,
-            );
+            foreach ($regionales as $key => $region) {
+                $dataList[] = array(
+                    "id" => $region->idCgRegional,
+                    "val" => $region->nombreCgRegional,
+                );
+            }
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => 'Ok',
+                'data' => $dataList,
+                'status' => 200,
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }catch (\Exception $e) {
+            Yii::error("Error en actionIndexList: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
+            ];
         }
-        Yii::$app->response->statusCode = 200;
-        $response = [
-            'message' => 'Ok',
-            'data' => $dataList,
-            'status' => 200,
-        ];
-        return HelperEncryptAes::encrypt($response, true);
     }
 
 
@@ -926,7 +938,7 @@ class RegionalesController extends Controller{
                         $dataLog .= 'Municipio: '.$model->nivelGeografico3->nomNivelGeografico3.', ';
                     break;  
                     case 'estadoCgRegional':
-                        $dataLog .= $labelModel[$key].': '.Yii::$app->params['statusTodoNumber'][$value].', ';
+                        $dataLog .= $labelModel[$key].': '.CgEstados::getTextoEstado('statusTodoText', $value).', ';
                     break; 
                     default:
                         $dataLog .= $labelModel[$key].': '.$value.', ';
@@ -1158,14 +1170,14 @@ class RegionalesController extends Controller{
             ***/
             # Listado de regionales
             $regional = [];
-            $modelRegional = CgRegionales::findAll(['estadoCgRegional' =>  Yii::$app->params['statusTodoText']['Activo']]);
+            $modelRegional = CgRegionales::findAll(['estadoCgRegional' =>  CgEstados::getCodigoEstado('statustodoText', 'activo')]);
                 foreach($modelRegional as $dataRegional){
                     $regional[$dataRegional['nombreCgRegional']] = $dataRegional['idCgRegional'];
                 }
            
             # Listado de municipios
             $municipalities = [];
-            $modelMunicipal = NivelGeografico3::findAll(['estadoNivelGeografico3' =>  Yii::$app->params['statusTodoText']['Activo']]);
+            $modelMunicipal = NivelGeografico3::findAll(['estadoNivelGeografico3' =>  CgEstados::getCodigoEstado('statustodoText', 'activo')]);
                 foreach($modelMunicipal as $dataMunicipal){
                     $municipalities[$dataMunicipal['nomNivelGeografico3']] = $dataMunicipal['nivelGeografico3'];
                 }

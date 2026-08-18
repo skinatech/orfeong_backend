@@ -1,0 +1,16 @@
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionSchedule', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionUploadFile', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionCorrespondenceTemplate', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionCorrespondenceTemplateExcel', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionReturnDelivery', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionSendReplyMail', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionSolicitaAnulacionRadicado', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionReturnFiling', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionSolicitaVobo', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionVobo', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionFinalizeFiling', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionReAsign', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionArchiveFiling', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionArchiveExpedient', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'actionReactivarRadicado', '10');
+INSERT INTO ng_configs (module, name, value) VALUES ('envioNotificaciones', 'informarReasignacion', '10');

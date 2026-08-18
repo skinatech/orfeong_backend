@@ -30,6 +30,7 @@ use yii\filters\auth\HttpBasicAuth;
 use yii\filters\auth\HttpBearerAuth;
 use yii\filters\auth\CompositeAuth;
 use yii\filters\auth\QueryParamAuth;
+use api\models\CgEstados;
 
 // use api\components\HelperValidatePermits;
 
@@ -48,7 +49,7 @@ class RolesModulosOperacionesController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -56,15 +57,15 @@ class RolesModulosOperacionesController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                 ],
@@ -85,7 +86,7 @@ class RolesModulosOperacionesController extends Controller
             $data = [];
 
             $findRolesModulosOperaciones = RolesModulosOperaciones::find()
-            ->where(['estadoRolModuloOperacion' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoRolModuloOperacion' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->orderBy(['nombreRolModuloOperacion'=>SORT_ASC])
             ->limit(Yii::$app->params['limitRecords'])
             ->all();

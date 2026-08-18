@@ -54,10 +54,10 @@ class GdTrdTmp extends \yii\db\ActiveRecord
         return [
             [['idGdTrdDependenciaTmp', 'idGdTrdSerieTmp', 'idGdTrdSubserieTmp', 'idGdTrdTipoDocumentalTmp', 'estadoGdTrdTmp'], 'integer'],
             [['creacionGdTrdTmp'], 'safe'],
-            [['idGdTrdDependenciaTmp'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependenciasTmp::className(), 'targetAttribute' => ['idGdTrdDependenciaTmp' => 'idGdTrdDependenciaTmp']],
-            [['idGdTrdSerieTmp'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSeriesTmp::className(), 'targetAttribute' => ['idGdTrdSerieTmp' => 'idGdTrdSerieTmp']],
-            [['idGdTrdSubserieTmp'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSubseriesTmp::className(), 'targetAttribute' => ['idGdTrdSubserieTmp' => 'idGdTrdSubserieTmp']],
-            [['idGdTrdTipoDocumentalTmp'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentalesTmp::className(), 'targetAttribute' => ['idGdTrdTipoDocumentalTmp' => 'idGdTrdTipoDocumentalTmp']],
+            [['idGdTrdDependenciaTmp'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependenciasTmp::class, 'targetAttribute' => ['idGdTrdDependenciaTmp' => 'idGdTrdDependenciaTmp']],
+            [['idGdTrdSerieTmp'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSeriesTmp::class, 'targetAttribute' => ['idGdTrdSerieTmp' => 'idGdTrdSerieTmp']],
+            [['idGdTrdSubserieTmp'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSubseriesTmp::class, 'targetAttribute' => ['idGdTrdSubserieTmp' => 'idGdTrdSubserieTmp']],
+            [['idGdTrdTipoDocumentalTmp'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentalesTmp::class, 'targetAttribute' => ['idGdTrdTipoDocumentalTmp' => 'idGdTrdTipoDocumentalTmp']],
         ];
     }
 
@@ -84,7 +84,7 @@ class GdTrdTmp extends \yii\db\ActiveRecord
      */
     public function getGdTrdDependenciaTmp()
     {
-        return $this->hasOne(GdTrdDependenciasTmp::className(), ['idGdTrdDependenciaTmp' => 'idGdTrdDependenciaTmp']);
+        return $this->hasOne(GdTrdDependenciasTmp::class, ['idGdTrdDependenciaTmp' => 'idGdTrdDependenciaTmp']);
     }
 
     /**
@@ -94,7 +94,7 @@ class GdTrdTmp extends \yii\db\ActiveRecord
      */
     public function getGdTrdSerieTmp()
     {
-        return $this->hasOne(GdTrdSeriesTmp::className(), ['idGdTrdSerieTmp' => 'idGdTrdSerieTmp']);
+        return $this->hasOne(GdTrdSeriesTmp::class, ['idGdTrdSerieTmp' => 'idGdTrdSerieTmp']);
     }
 
     /**
@@ -104,7 +104,7 @@ class GdTrdTmp extends \yii\db\ActiveRecord
      */
     public function getGdTrdSubserieTmp()
     {
-        return $this->hasOne(GdTrdSubseriesTmp::className(), ['idGdTrdSubserieTmp' => 'idGdTrdSubserieTmp']);
+        return $this->hasOne(GdTrdSubseriesTmp::class, ['idGdTrdSubserieTmp' => 'idGdTrdSubserieTmp']);
     }
 
     /**
@@ -114,7 +114,7 @@ class GdTrdTmp extends \yii\db\ActiveRecord
      */
     public function getGdTrdTipoDocumentalTmp()
     {
-        return $this->hasOne(GdTrdTiposDocumentalesTmp::className(), ['idGdTrdTipoDocumentalTmp' => 'idGdTrdTipoDocumentalTmp']);
+        return $this->hasOne(GdTrdTiposDocumentalesTmp::class, ['idGdTrdTipoDocumentalTmp' => 'idGdTrdTipoDocumentalTmp']);
     }
 
 }

@@ -71,6 +71,6 @@ class UserTipo extends \yii\db\ActiveRecord
      */
     public function getUsers()
     {
-        return $this->hasMany(User::className(), ['idUserTipo' => 'idUserTipo']);
+        return $this->hasMany(User::class, ['idUserTipo' => 'idUserTipo']);
     }
 }

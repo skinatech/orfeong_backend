@@ -48,8 +48,8 @@ class CgProveedoresServicios extends \yii\db\ActiveRecord
         return [
             [['idCgProveedor', 'idCgEnvioServicios'], 'required'],
             [['idCgProveedor', 'idCgEnvioServicios'], 'integer'],
-            [['idCgEnvioServicios'], 'exist', 'skipOnError' => true, 'targetClass' => CgEnvioServicios::className(), 'targetAttribute' => ['idCgEnvioServicios' => 'idCgEnvioServicio']],
-            [['idCgProveedor'], 'exist', 'skipOnError' => true, 'targetClass' => CgProveedores::className(), 'targetAttribute' => ['idCgProveedor' => 'idCgProveedor']],
+            [['idCgEnvioServicios'], 'exist', 'skipOnError' => true, 'targetClass' => CgEnvioServicios::class, 'targetAttribute' => ['idCgEnvioServicios' => 'idCgEnvioServicio']],
+            [['idCgProveedor'], 'exist', 'skipOnError' => true, 'targetClass' => CgProveedores::class, 'targetAttribute' => ['idCgProveedor' => 'idCgProveedor']],
         ];
     }
 
@@ -72,7 +72,7 @@ class CgProveedoresServicios extends \yii\db\ActiveRecord
      */
     public function getIdCgEnvioServicios0()
     {
-        return $this->hasOne(CgEnvioServicios::className(), ['idCgEnvioServicio' => 'idCgEnvioServicios']);
+        return $this->hasOne(CgEnvioServicios::class, ['idCgEnvioServicio' => 'idCgEnvioServicios']);
     }
 
     /**
@@ -82,6 +82,6 @@ class CgProveedoresServicios extends \yii\db\ActiveRecord
      */
     public function getIdCgProveedor0()
     {
-        return $this->hasOne(CgProveedores::className(), ['idCgProveedor' => 'idCgProveedor']);
+        return $this->hasOne(CgProveedores::class, ['idCgProveedor' => 'idCgProveedor']);
     }
 }

@@ -21,10 +21,10 @@
 
         <tr>
             <td rowspan="4" style="text-align: center;" width="18%">
-                <img style="margin-top:1px;" height="140" src="<?=  Yii::getAlias('@api/web/img/logo.png') ?>">
+                <img style="margin-top:1px;" height="140" src="<?=  Yii::getAlias('@api/web/img/logoEntidad.png') ?>">
             </td>
             <td style="text-align: center;" width="64%">
-                <b><?=  Yii::$app->params['cliente'] ?></b> <br><br>
+                <b><?= $configNombreCliente ?></b> <br><br>
             </td>
             <td width="9%"> <b>FECHA:</b> </td>
             <td width="9%"> <b>16/10/2019</b> </td>
@@ -57,25 +57,27 @@
 
         <tr class="table-bordered">
             <td width="18%"> <b>FECHA</b> </td>
-            <td width="64%" colspan="2">
+            <td width="64%" colspan="3">
             	<?=	$pdf_data['modelExpediente']->creacionGdExpediente; ?>
             </td>
-            <td width="18%"></td>
         </tr>
         <tr class="table-bordered">
             <td> <b>NOMBRE DE LA UNIDAD ADMINISTRATIVA</b> </td>
-            <td colspan="2">
+            <td >
             	<?= $pdf_data['nombreDependenciaPadre']; ?>
             </td>
-            <td></td>
+            <td> <b>NOMBRE DE LA OFICINA PRODUCTORA</b> </td>
+            <td >
+            	<?=	$pdf_data['modelDependenciaExpediente']->nombreGdTrdDependencia; ?>
+            </td>
         </tr>
-        <tr class="table-bordered">
+        <!-- <tr class="table-bordered">
             <td> <b>NOMBRE DE LA OFICINA PRODUCTORA</b> </td>
             <td colspan="2">
             	<?=	$pdf_data['modelDependenciaExpediente']->nombreGdTrdDependencia; ?>
             </td>
             <td></td>
-        </tr>
+        </tr> -->
         <tr class="table-bordered">
             <td> <b>SERIE</b> </td>
             <td>
@@ -98,11 +100,9 @@
         </tr>
         <tr>
             <td class="table-bordered"> <b>TÍTULO</b> </td>
-            <td class="table-bordered">
+            <td class="table-bordered" colspan="3">
             	<?=	$pdf_data['modelExpediente']->nombreGdExpediente; ?>
             </td>
-            <td></td>
-            <td></td>
         </tr>
 
     </tbody>
@@ -115,12 +115,13 @@
             <td style="text-align: center; vertical-align: middle" width="4%"> <b>NO.</b> </td>
             <td style="text-align: center; vertical-align: middle" width="14%"> <b>FECHA</b> </td>
             <td style="text-align: center; vertical-align: middle"> <b>TIPO DOCUMENTAL</b></td>
+            <td style="text-align: center; vertical-align: middle"> <b>DESCRIPCIÓN</b></td>
             <td style="text-align: center; vertical-align: middle" width="10%"> <b>FOLIOS</b></td>
             <td style="text-align: center; vertical-align: middle" width="18%">
             	<b>TIPO DE SOPORTE</b> <br> 
             	<b>(DIGITAL/FISICO)</b>
             </td>
-            <td style="text-align: center; vertical-align: middle" width="18%"> <b>OBSERVACIONES</b></td>
+            <!-- <td style="text-align: center; vertical-align: middle" width="18%"> <b>OBSERVACIONES</b></td> -->
         </tr>
 
 		<?php 
@@ -132,11 +133,14 @@
 	            <td style="text-align: center; vertical-align: middle" width="4%">
 	            	<?= $i; ?>
 	            </td>
-	            <td style="text-align: center; vertical-align: middle" width="14%">
+	            <td style="text-align: center; vertical-align: middle" width="20%">
 	            	<?= $row['creacionGdExpedienteInclusion']; ?>
 	            </td>
-	            <td style="text-align: center; vertical-align: middle">
+	            <td style="text-align: center; vertical-align: middle" width="40%">
 	            	<?= $row['nombreTipoDocumental']; ?>
+	            </td>
+                <td style="text-align: center; vertical-align: middle" width="40%">
+	            	<?= $row['descripcionGdExpediente']; ?>
 	            </td>
 	            <td style="text-align: center; vertical-align: middle" width="10%">
 					<?= $row['folios']; ?>
@@ -144,29 +148,24 @@
 	            <td style="text-align: center; vertical-align: middle" width="18%">
 	            	<?= $row['origen']; ?>
 	            </td>
-	            <td style="text-align: center; vertical-align: middle" width="18%">
+	            <!-- <td style="text-align: center; vertical-align: middle" width="18%">
 	            	
-	            </td>
+	            </td> -->
 	        </tr>
         <?php } ?> 
-
-        <tr style="">
-            <td colspan="2" style="vertical-align: middle; height: 100px; border-left: 1px solid #ddd"> <b>Nombre de quién elaboró:</b> </td>
-            <td colspan="3" style="text-align: center; vertical-align: middle">
-            	<u><b><?= $pdf_data['nameUserExpedient']?></b></u>
-        	</td>
-            <td class="table-bordered" style="vertical-align: middle" width="18%"> </td>
+        </tbody>
+</table>
+<table class="table">
+    <tbody>
+        <tr style="" class="table-bordered">
+            <td colspan="2" style="vertical-align: middle; border-left: 1px solid #ddd"> <b>Nombre de quién elaboró:</b> </td>
+            <td colspan="3" style="text-align: center;" ><?= $pdf_data['nameUserExpedient']?></td>
         </tr>
 
-        <tr>
+        <tr class="table-bordered">
             <td colspan="2" style="vertical-align: middle; border-left: 1px solid #ddd; border-bottom: 1px solid #ddd"> <b>Nombre de quién revisó:</b> </td>
             <td colspan="3" style="border-bottom: 1px solid #ddd"> </td>
-            <td class="table-bordered" style="vertical-align: middle;" width="18%"> </td>
         </tr>
 
     </tbody>
-<<<<<<< HEAD
 </table>
-=======
-</table>
->>>>>>> origin

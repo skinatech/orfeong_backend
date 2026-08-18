@@ -302,7 +302,7 @@ use yii\helpers\Html;
                     <table class="content" style=" width: 100%; color: #4d4d4d !important" cellspacing="0" cellpadding="0">
                         <tr>
                             <td style="vertical-align: middle;">
-                                <a href="https://www.fonprecon.gov.co/"><img style="max-width: 100%;width: 59%;" src="<?= $message->embed($imgCabezado); ?>" alt="Orfeo Ng"></a>
+                                <a href="#"><img style="max-width: 100%;width: 59%;" src="<?= $message->embed($imgCabezado); ?>" alt="Orfeo Ng"></a>
                             </td>
                         </tr>
                     </table>
@@ -334,7 +334,7 @@ use yii\helpers\Html;
                                 </p>
                             </td>
                             <td width="50%" style="padding: 15px 15px 15px 15px; color: #4d4d4d !important">
-                                <a href="" ><img style="max-width: 100%;width: 50%;" src="<?= $message->embed($imgLogoCliente); ?>" alt="logo"></a>
+                                <a href="" ><img style="max-width: 50%;width: 25%;" src="<?= $message->embed($imgLogoCliente); ?>" alt="logo"></a>
                             </td>
                         </tr>
                     </table>

@@ -50,7 +50,7 @@ class CgTiposRadicadosResoluciones extends \yii\db\ActiveRecord
             [['idCgTipoRadicado', 'numeracionCgTiposRadicadosResoluciones'], 'required'],
             [['idCgTipoRadicado', 'numeracionCgTiposRadicadosResoluciones', 'estadoCgTiposRadicadosResoluciones'], 'integer'],
             [['creacionCgTiposRadicadosResoluciones'], 'safe'],
-            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::className(), 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
+            [['idCgTipoRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => CgTiposRadicados::class, 'targetAttribute' => ['idCgTipoRadicado' => 'idCgTipoRadicado']],
         ];
     }
 
@@ -75,6 +75,6 @@ class CgTiposRadicadosResoluciones extends \yii\db\ActiveRecord
      */
     public function getIdCgTipoRadicado0()
     {
-        return $this->hasOne(CgTiposRadicados::className(), ['idCgTipoRadicado' => 'idCgTipoRadicado']);
+        return $this->hasOne(CgTiposRadicados::class, ['idCgTipoRadicado' => 'idCgTipoRadicado']);
     }
 }

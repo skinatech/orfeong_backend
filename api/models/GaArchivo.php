@@ -63,10 +63,10 @@ class GaArchivo extends \yii\db\ActiveRecord
             [['creacionGaArchivo'], 'safe'],
             [['unidadCampoGaArchivo'], 'string', 'max' => 20],
             [['cuerpoGaArchivo'], 'string', 'max' => 2],
-            [['idGdExpediente'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientes::className(), 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
-            [['idGaEdificio'], 'exist', 'skipOnError' => true, 'targetClass' => GaEdificio::className(), 'targetAttribute' => ['idGaEdificio' => 'idGaEdificio']],
-            [['idGaPiso'], 'exist', 'skipOnError' => true, 'targetClass' => GaPiso::className(), 'targetAttribute' => ['idGaPiso' => 'idGaPiso']],
-            [['idGaBodega'], 'exist', 'skipOnError' => true, 'targetClass' => GaBodega::className(), 'targetAttribute' => ['idGaBodega' => 'idGaBodega']],
+            [['idGdExpediente'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientes::class, 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
+            [['idGaEdificio'], 'exist', 'skipOnError' => true, 'targetClass' => GaEdificio::class, 'targetAttribute' => ['idGaEdificio' => 'idGaEdificio']],
+            [['idGaPiso'], 'exist', 'skipOnError' => true, 'targetClass' => GaPiso::class, 'targetAttribute' => ['idGaPiso' => 'idGaPiso']],
+            [['idGaBodega'], 'exist', 'skipOnError' => true, 'targetClass' => GaBodega::class, 'targetAttribute' => ['idGaBodega' => 'idGaBodega']],
         ];
     }
 
@@ -164,7 +164,7 @@ class GaArchivo extends \yii\db\ActiveRecord
      */
     public function getGdExpediente()
     {
-        return $this->hasOne(GdExpedientes::className(), ['idGdExpediente' => 'idGdExpediente']);
+        return $this->hasOne(GdExpedientes::class, ['idGdExpediente' => 'idGdExpediente']);
     }
 
     /**
@@ -174,7 +174,7 @@ class GaArchivo extends \yii\db\ActiveRecord
      */
     public function getGaEdificio()
     {
-        return $this->hasOne(GaEdificio::className(), ['idGaEdificio' => 'idGaEdificio']);
+        return $this->hasOne(GaEdificio::class, ['idGaEdificio' => 'idGaEdificio']);
     }
 
     /**
@@ -184,7 +184,7 @@ class GaArchivo extends \yii\db\ActiveRecord
      */
     public function getGaPiso()
     {
-        return $this->hasOne(GaPiso::className(), ['idGaPiso' => 'idGaPiso']);
+        return $this->hasOne(GaPiso::class, ['idGaPiso' => 'idGaPiso']);
     }
 
     /**
@@ -194,6 +194,6 @@ class GaArchivo extends \yii\db\ActiveRecord
      */
     public function getGaBodega()
     {
-        return $this->hasOne(GaBodega::className(), ['idGaBodega' => 'idGaBodega']);
+        return $this->hasOne(GaBodega::class, ['idGaBodega' => 'idGaBodega']);
     }
 }

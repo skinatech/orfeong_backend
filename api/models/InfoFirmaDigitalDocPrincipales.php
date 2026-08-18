@@ -54,8 +54,8 @@ class InfoFirmaDigitalDocPrincipales extends \yii\db\ActiveRecord
             [['idUser', 'idradiDocumentoPrincipal'], 'integer'],
             [['fechaFirmado','fechaVencimiento'], 'safe'],
             [['firmante'], 'string', 'max' => 100],
-            [['idradiDocumentoPrincipal'], 'exist', 'skipOnError' => true, 'targetClass' => RadiDocumentosPrincipales::className(), 'targetAttribute' => ['idradiDocumentoPrincipal' => 'idradiDocumentoPrincipal']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
+            [['idradiDocumentoPrincipal'], 'exist', 'skipOnError' => true, 'targetClass' => RadiDocumentosPrincipales::class, 'targetAttribute' => ['idradiDocumentoPrincipal' => 'idradiDocumentoPrincipal']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
         ];
     }
 
@@ -81,7 +81,7 @@ class InfoFirmaDigitalDocPrincipales extends \yii\db\ActiveRecord
      */
     public function getIdRadiDocumentosPrincipales()
     {
-        return $this->hasOne(RadiDocumentosPrincipales::className(), ['idradiDocumentoPrincipal' => 'idradiDocumentoPrincipal']);
+        return $this->hasOne(RadiDocumentosPrincipales::class, ['idradiDocumentoPrincipal' => 'idradiDocumentoPrincipal']);
     }
 
     /**
@@ -91,7 +91,7 @@ class InfoFirmaDigitalDocPrincipales extends \yii\db\ActiveRecord
      */
     public function getUser()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 
 }

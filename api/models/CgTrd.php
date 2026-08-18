@@ -73,7 +73,7 @@ class CgTrd extends \yii\db\ActiveRecord
             [['cellDependenciaCgTrd', 'cellTituloDependCgTrd', 'cellRegionalCgTrd', 'cellDatosCgTrd', 'cellDependenciaPadreCgTrd'], 'string', 'max' => 5],
             [['columnCodigoCgTrd', 'column2CodigoCgTrd', 'column3CodigoCgTrd', 'columnNombreCgTrd', 'columnAgCgTrd', 'columnAcCgTrd', 'columnCtCgTrd', 'columnECgTrd', 'columnSCgTrd', 'columnMCgTrd', 'columnProcessCgTrd', 'columnPSoporteCgTrd', 'columnESoporteCgTrd', 'columnOsoporteCgTrd', 'columnNormaCgTrd'], 'string', 'max' => 2],
             [['columnTipoDocCgTrd'], 'string', 'max' => 4],
-            [['idMascaraCgTrd'], 'exist', 'skipOnError' => true, 'targetClass' => CgTrdMascaras::className(), 'targetAttribute' => ['idMascaraCgTrd' => 'idCgTrdMascara']],
+            [['idMascaraCgTrd'], 'exist', 'skipOnError' => true, 'targetClass' => CgTrdMascaras::class, 'targetAttribute' => ['idMascaraCgTrd' => 'idCgTrdMascara']],
         ];
     }
 
@@ -116,6 +116,6 @@ class CgTrd extends \yii\db\ActiveRecord
      */
     public function getIdMascaraCgTrd0()
     {
-        return $this->hasOne(CgTrdMascaras::className(), ['idCgTrdMascara' => 'idMascaraCgTrd']);
+        return $this->hasOne(CgTrdMascaras::class, ['idCgTrdMascara' => 'idMascaraCgTrd']);
     }
 }

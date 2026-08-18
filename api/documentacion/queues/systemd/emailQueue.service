@@ -1,0 +1,13 @@
+[Unit]
+Description=Yii Queue Worker for sending emails
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/html
+ExecStart=/usr/bin/php /var/www/html/ng_backend/yii email-queue/listen
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

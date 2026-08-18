@@ -59,9 +59,9 @@ class GaPrestamos extends \yii\db\ActiveRecord
             [['idGdExpedienteInclusion', 'idUser', 'idGdTrdDependencia', 'idTipoPrestamoGaPrestamo', 'idRequerimientoGaPrestamo', 'estadoGaPrestamo'], 'integer'],
             [['fechaSolicitudGaPrestamo', 'creacionGaPrestamo'], 'safe'],
             [['observacionGaPrestamo'], 'string', 'max' => 255],
-            [['idGdExpedienteInclusion'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientesInclusion::className(), 'targetAttribute' => ['idGdExpedienteInclusion' => 'idGdExpedienteInclusion']],
-            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::className(), 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
+            [['idGdExpedienteInclusion'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientesInclusion::class, 'targetAttribute' => ['idGdExpedienteInclusion' => 'idGdExpedienteInclusion']],
+            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::class, 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
         ];
     }
 
@@ -181,7 +181,7 @@ class GaPrestamos extends \yii\db\ActiveRecord
     */ 
     public function getGaHistoricoPrestamos() 
     { 
-        return $this->hasMany(GaHistoricoPrestamo::className(), ['idGaPrestamo' => 'idGaPrestamo']); 
+        return $this->hasMany(GaHistoricoPrestamo::class, ['idGaPrestamo' => 'idGaPrestamo']); 
     } 
 
     /**
@@ -191,7 +191,7 @@ class GaPrestamos extends \yii\db\ActiveRecord
      */
     public function getIdGdExpedienteInclusion0()
     {
-        return $this->hasOne(GdExpedientesInclusion::className(), ['idGdExpedienteInclusion' => 'idGdExpedienteInclusion']);
+        return $this->hasOne(GdExpedientesInclusion::class, ['idGdExpedienteInclusion' => 'idGdExpedienteInclusion']);
     }
 
     /**
@@ -201,7 +201,7 @@ class GaPrestamos extends \yii\db\ActiveRecord
      */
     public function getIdGdTrdDependencia0()
     {
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'idGdTrdDependencia']);
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'idGdTrdDependencia']);
     }
 
     /**
@@ -211,6 +211,6 @@ class GaPrestamos extends \yii\db\ActiveRecord
      */
     public function getIdUser0()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 }

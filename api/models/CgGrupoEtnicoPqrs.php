@@ -27,6 +27,7 @@ use Yii;
  * @property string $nombreCgGrupoEtnicoPqrs
  * @property string $creacionCgGrupoEtnicoPqrs
  * @property int $estadoCgGrupoEtnicoPqrs
+ * @property int $homologacionCgGrupoEtnicoPqrs		
  */
 class CgGrupoEtnicoPqrs extends \yii\db\ActiveRecord
 {
@@ -46,7 +47,7 @@ class CgGrupoEtnicoPqrs extends \yii\db\ActiveRecord
         return [
             [['nombreCgGrupoEtnicoPqrs'], 'required'],
             [['creacionCgGrupoEtnicoPqrs'], 'safe'],
-            [['estadoCgGrupoEtnicoPqrs'], 'integer'],
+            [['estadoCgGrupoEtnicoPqrs','homologacionCgGrupoEtnicoPqrs'], 'integer'],
             [['nombreCgGrupoEtnicoPqrs'], 'string', 'max' => 250],
         ];
     }

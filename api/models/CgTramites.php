@@ -77,6 +77,6 @@ class CgTramites extends \yii\db\ActiveRecord
      */
     public function getRadiRadicados()
     {
-        return $this->hasMany(RadiRadicados::className(), ['idTramites' => 'idCgTramite']);
+        return $this->hasMany(RadiRadicados::class, ['idTramites' => 'idCgTramite']);
     }
 }

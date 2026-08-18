@@ -30,6 +30,7 @@ use api\models\RadiRadicadosResoluciones;
 use api\models\CgTransaccionesRadicados;
 use api\models\CgGeneral;
 use api\models\CgTiposRadicadosResoluciones;
+use api\models\CgEstados;
 
 class RadicadosResolucionesController extends Controller
 {
@@ -46,7 +47,7 @@ class RadicadosResolucionesController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -54,15 +55,15 @@ class RadicadosResolucionesController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'create' => ['POST'],
                 ],
@@ -96,7 +97,7 @@ class RadicadosResolucionesController extends Controller
             ->andWhere(['BETWEEN', 'creacionRadiRadicadoResolucion', $fechaInicialResoluciones, $fechaFinalResoluciones])
             ->count();
         $modelCgGeneral = CgGeneral::find()
-            ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoCgGeneral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->one();
         $modelCgTiposRadicadosResoluciones = CgTiposRadicadosResoluciones::find()
             ->where(['idCgTipoRadicado' => $modelCgGeneral->resolucionesIdCgGeneral])
@@ -171,7 +172,7 @@ class RadicadosResolucionesController extends Controller
                     ->andWhere(['BETWEEN', 'creacionRadiRadicadoResolucion', $fechaInicialResoluciones, $fechaFinalResoluciones])
                     ->count();
                 $modelCgGeneral = CgGeneral::find()
-                    ->where(['estadoCgGeneral' => Yii::$app->params['statusTodoText']['Activo']])
+                    ->where(['estadoCgGeneral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                     ->one();
                 $modelCgTiposRadicadosResoluciones = CgTiposRadicadosResoluciones::find()
                     ->where(['idCgTipoRadicado' => $modelCgGeneral->resolucionesIdCgGeneral])
@@ -189,7 +190,7 @@ class RadicadosResolucionesController extends Controller
                 $idTransacion = $modelTransacion->idCgTransaccionRadicado;
                 $observacion = Yii::$app->params['eventosLogTextRadicado']['createDetailResolution'].' Número resolución: '.$modelRadicadosResoluciones->numeroRadiRadicadoResolucion .', Fecha resolución: '. $modelRadicadosResoluciones->fechaRadiRadicadoResolucion .', Valor resolución: '. $modelRadicadosResoluciones->valorRadiRadicadoResolucion;
 
-                HelperLog::logAddFiling(
+                $workflowResponse = HelperLog::logAddFiling(
                     Yii::$app->user->identity->id, //Id user
                     Yii::$app->user->identity->idGdTrdDependencia, // Id dependencia
                     $modelRadicadosResoluciones->idRadiRadicado, //Id radicado
@@ -198,6 +199,13 @@ class RadicadosResolucionesController extends Controller
                     $modelRadicadosResoluciones->idRadiRadicado0,
                     array() //No validar estos campos
                 );
+                if($workflowResponse !== true){
+                    return [
+                        'status' => false,
+                        'data' => [],
+                        'errors' => ['error' => [$workflowResponse]],
+                    ];
+                }
 
                 HelperLog::logAdd(
                     false,

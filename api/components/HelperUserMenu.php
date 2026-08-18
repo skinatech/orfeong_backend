@@ -21,6 +21,7 @@ namespace api\components;
 
 use Yii;
 use api\models\User;
+use api\models\CgEstados;
 
 /**
  * Clase para enviar data al front que sirve para crear los menus de los usuarios
@@ -32,7 +33,7 @@ class HelperUserMenu
      * Crea el menu de los usuarios que estan en el sistema
      * Crea las usuarios que se les modificará el menu
      * Crea las operaciones de los usuarios asociados
-     * @param modelo con un usuarios o varios usuarios
+     * @param array $moduleUsers modelo con un usuarios o varios usuarios
      * @return array('idUsers' => $idUsers, 'menu' => $menu, 'operaciones' => $operacionesUsers, 'status' => true );
      */
 
@@ -87,7 +88,7 @@ class HelperUserMenu
 	        ksort($menuFilter);
 	        // Agrega el estado a cada opcion del menu
 	        foreach($menuFilter as $key => $menuFilterVal) {
-	            if ($menuFilterVal['statusModulo'] == Yii::$app->params['statusTodoText']['Activo']) {
+	            if ($menuFilterVal['statusModulo'] == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
                 // validaModulo Función que verifica si existe algún index para mostrar el modulo principal
                 $statusValidaModulo = self::validaModulo( $menuFilterVal['idModulo'], $operacionesData );
                 // Valida el retorno de la función Si existe el modulo
@@ -117,7 +118,7 @@ class HelperUserMenu
     }
     
     /**
-     * @param modelo de perfil a modificar
+     * @param object $moduleRoles modelo de perfil a modificar
      * Se envia el modelo de usuarios a createUserMenu
      * @return array('idUsers' => $idUsers, 'menu' => $menu, 'operaciones' => $operacionesUsers, 'status' => true );
      */

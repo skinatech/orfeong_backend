@@ -77,7 +77,7 @@ class RolesModulosOperaciones extends \yii\db\ActiveRecord
      */
     public function getNotificaciones()
     {
-        return $this->hasMany(Notificaciones::className(), ['idRolModuloOperacion' => 'idRolModuloOperacion']);
+        return $this->hasMany(Notificacion::class, ['idRolModuloOperacion' => 'idRolModuloOperacion']);
     }
 
     /**
@@ -85,6 +85,6 @@ class RolesModulosOperaciones extends \yii\db\ActiveRecord
      */
     public function getRolesOperaciones()
     {
-        return $this->hasMany(RolesOperaciones::className(), ['idRolModuloOperacion' => 'idRolModuloOperacion']);
+        return $this->hasMany(RolesOperaciones::class, ['idRolModuloOperacion' => 'idRolModuloOperacion']);
     }
 }

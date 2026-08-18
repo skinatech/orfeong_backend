@@ -24,6 +24,7 @@ return [
         '@npm'   => '@vendor/npm-asset',
     ],
     'vendorPath' => dirname(dirname(__DIR__)) . '/vendor',
+    'bootstrap' => ['indiceElectronicoQueue', 'emailQueue'],
     'components' => [
         'cache' => [
             'class' => 'yii\caching\FileCache',
@@ -40,6 +41,16 @@ return [
                     // ],
                 ],
             ],
+        ],
+        'indiceElectronicoQueue' => [
+            'class' => \yii\queue\file\Queue::class,
+            'path' => '@api/runtime/indice_electronico_queue',
+            'attempts' => 3, // Max number of attempts
+        ],
+        'emailQueue' => [
+            'class' => \yii\queue\file\Queue::class,
+            'path' => '@api/runtime/email_queue',
+            'attempts' => 5, // Max number of attempts
         ],
     ],
    

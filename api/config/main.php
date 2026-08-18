@@ -25,9 +25,9 @@ $params = array_merge(
 
 return [
     'id' => 'app-api',
-    'name' => 'Orfeo Ng',
+    'name' => 'Orfeo NG',
     'basePath' => dirname(__DIR__),
-    'bootstrap' => ['log'],
+    'bootstrap' => ['log','debug'],
     'language' => 'es',
     'timeZone' => 'America/Bogota',
     'controllerNamespace' => 'api\controllers',
@@ -35,6 +35,7 @@ return [
         'version1' => [
             'class' => 'api\modules\version1\Version1',
         ],
+        'debug' => 'yii\debug\Module',
     ],
     'components' => [
         'request' => [
@@ -59,14 +60,22 @@ return [
         'log' => [
             'traceLevel' => YII_DEBUG ? 3 : 0,
             'targets' => [
-                    [
+                [
                     'class' => 'yii\log\FileTarget',
+                    'levels' => ['error', 'warning'],
+                    //'levels' => ['error', 'warning', 'info', 'trace', 'profile'],
+                ],
+                [
+                    'class' => 'yii\log\SyslogTarget',
                     'levels' => ['error', 'warning'],
                 ],
             ],
         ],
+        'phpWord' => [
+            'class' => 'PhpOffice\PhpWord\PhpWord',
+        ],
         'errorHandler' => [
-            'errorAction' => 'site/error',
+            'class' => 'api\components\HelperErrorHandler',
         ],
         'urlManager' => [
             'enablePrettyUrl' => true,

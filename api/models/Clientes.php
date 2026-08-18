@@ -26,6 +26,9 @@ use Yii;
  * @property int $idCliente
  * @property int $idTipoPersona
  * @property string $nombreCliente
+ * @property string $segundoNombreCliente
+ * @property string $primerApellidoCliente
+ * @property string $segundoApellidoCliente
  * @property string $numeroDocumentoCliente
  * @property string $correoElectronicoCliente
  * @property string $direccionCliente
@@ -74,16 +77,17 @@ class Clientes extends \yii\db\ActiveRecord
     {
         return [
             [['idTipoPersona', 'nombreCliente', 'numeroDocumentoCliente','direccionCliente', 'idNivelGeografico1', 'idNivelGeografico3', 'idNivelGeografico2'], 'required'],
-            [['idTipoPersona', 'estadoCliente', 'idNivelGeografico1', 'idNivelGeografico3', 'idNivelGeografico2'], 'integer'],
+            [['idTipoPersona', 'estadoCliente', 'idNivelGeografico1', 'idNivelGeografico3', 'idNivelGeografico2', 'telefonoCliente'], 'integer'],
             [['creacionCliente'], 'safe'],
-            [['nombreCliente'], 'string', 'max' => 150],
-            [['numeroDocumentoCliente', 'telefonoCliente'], 'string', 'max' => 15],
-            [['correoElectronicoCliente'], 'string', 'max' => 80],
+            [['nombreCliente','segundoNombreCliente', 'primerApellidoCliente', 'segundoApellidoCliente'], 'string', 'max' => 150],
+            [['numeroDocumentoCliente'], 'string', 'max' => 15],
+            [['numeroDocumentoCliente'], 'string', 'max' => 30],
+            [['correoElectronicoCliente'], 'string', 'max' => 200],
             [['direccionCliente'], 'string', 'max' => 150],
-            [['idNivelGeografico2'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico2::className(), 'targetAttribute' => ['idNivelGeografico2' => 'nivelGeografico2']],
-            [['idNivelGeografico1'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico1::className(), 'targetAttribute' => ['idNivelGeografico1' => 'nivelGeografico1']],
-            [['idNivelGeografico3'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico3::className(), 'targetAttribute' => ['idNivelGeografico3' => 'nivelGeografico3']],
-            [['idTipoPersona'], 'exist', 'skipOnError' => true, 'targetClass' => TiposPersonas::className(), 'targetAttribute' => ['idTipoPersona' => 'idTipoPersona']],
+            [['idNivelGeografico2'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico2::class, 'targetAttribute' => ['idNivelGeografico2' => 'nivelGeografico2']],
+            [['idNivelGeografico1'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico1::class, 'targetAttribute' => ['idNivelGeografico1' => 'nivelGeografico1']],
+            [['idNivelGeografico3'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico3::class, 'targetAttribute' => ['idNivelGeografico3' => 'nivelGeografico3']],
+            [['idTipoPersona'], 'exist', 'skipOnError' => true, 'targetClass' => TiposPersonas::class, 'targetAttribute' => ['idTipoPersona' => 'idTipoPersona']],
             [['codigoSap'], 'string', 'max' => 20],
         ];
     }
@@ -97,6 +101,9 @@ class Clientes extends \yii\db\ActiveRecord
             'idCliente' => '',
             'idTipoPersona' => '',
             'nombreCliente' => 'Nombre Cliente',
+            'segundoNombreCliente' => 'Nombre Cliente',
+            'primerApellidoCliente' => 'Nombre Cliente',
+            'segundoApellidoCliente' => 'Nombre Cliente',
             'numeroDocumentoCliente' => 'Número Documento Cliente',
             'correoElectronicoCliente' => 'Correo Electrónico Cliente',
             'direccionCliente' => 'Dirección Cliente',
@@ -117,7 +124,7 @@ class Clientes extends \yii\db\ActiveRecord
      */
     public function getIdNivelGeografico20()
     {
-        return $this->hasOne(NivelGeografico2::className(), ['nivelGeografico2' => 'idNivelGeografico2']);
+        return $this->hasOne(NivelGeografico2::class, ['nivelGeografico2' => 'idNivelGeografico2']);
     }
 
     /**
@@ -127,7 +134,7 @@ class Clientes extends \yii\db\ActiveRecord
      */
     public function getIdNivelGeografico10()
     {
-        return $this->hasOne(NivelGeografico1::className(), ['nivelGeografico1' => 'idNivelGeografico1']);
+        return $this->hasOne(NivelGeografico1::class, ['nivelGeografico1' => 'idNivelGeografico1']);
     }
 
     /**
@@ -137,7 +144,7 @@ class Clientes extends \yii\db\ActiveRecord
      */
     public function getIdNivelGeografico30()
     {
-        return $this->hasOne(NivelGeografico3::className(), ['nivelGeografico3' => 'idNivelGeografico3']);
+        return $this->hasOne(NivelGeografico3::class, ['nivelGeografico3' => 'idNivelGeografico3']);
     }
 
 
@@ -146,7 +153,7 @@ class Clientes extends \yii\db\ActiveRecord
      */
     public function getTipoPersona()
     {
-        return $this->hasOne(TiposPersonas::className(), ['idTipoPersona' => 'idTipoPersona']);
+        return $this->hasOne(TiposPersonas::class, ['idTipoPersona' => 'idTipoPersona']);
     }
 
     /**
@@ -154,7 +161,7 @@ class Clientes extends \yii\db\ActiveRecord
      */
     public function getClientesCiudadanosDetalles()
     {
-        return $this->hasOne(ClientesCiudadanosDetalles::className(), ['idCliente' => 'idCliente']);
+        return $this->hasOne(ClientesCiudadanosDetalles::class, ['idCliente' => 'idCliente']);
     }
 
     /**
@@ -162,6 +169,12 @@ class Clientes extends \yii\db\ActiveRecord
      */
     public function getRadiRadicados()
     {
-        return $this->hasMany(RadiRadicados::className(), ['idCliente' => 'idCliente']);
+        return $this->hasMany(RadiRadicados::class, ['idCliente' => 'idCliente']);
     }
+
+    public function getFullName()
+    {
+        return "$this->nombreCliente $this->segundoNombreCliente $this->primerApellidoCliente $this->segundoApellidoCliente";
+    }
+
 }

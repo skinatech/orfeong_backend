@@ -52,8 +52,8 @@ class EncuestaCalificaciones extends \yii\db\ActiveRecord
             [['idCgEncuestaPregunta', 'idClienteEncuesta', 'calificacionEncuestaPregunta'], 'required'],
             [['idCgEncuestaPregunta', 'idClienteEncuesta', 'calificacionEncuestaPregunta', 'estadoEncuestaPregunta'], 'integer'],
             [['creacionEncuestaPregunta'], 'safe'],
-            [['idCgEncuestaPregunta'], 'exist', 'skipOnError' => true, 'targetClass' => CgEncuestaPreguntas::className(), 'targetAttribute' => ['idCgEncuestaPregunta' => 'idCgEncuestaPregunta']],
-            [['idClienteEncuesta'], 'exist', 'skipOnError' => true, 'targetClass' => ClienteEncuestas::className(), 'targetAttribute' => ['idClienteEncuesta' => 'idClienteEncuesta']],
+            [['idCgEncuestaPregunta'], 'exist', 'skipOnError' => true, 'targetClass' => CgEncuestaPreguntas::class, 'targetAttribute' => ['idCgEncuestaPregunta' => 'idCgEncuestaPregunta']],
+            [['idClienteEncuesta'], 'exist', 'skipOnError' => true, 'targetClass' => ClienteEncuestas::class, 'targetAttribute' => ['idClienteEncuesta' => 'idClienteEncuesta']],
         ];
     }
 
@@ -79,7 +79,7 @@ class EncuestaCalificaciones extends \yii\db\ActiveRecord
      */
     public function getIdCgEncuestaPregunta0()
     {
-        return $this->hasOne(CgEncuestaPreguntas::className(), ['idCgEncuestaPregunta' => 'idCgEncuestaPregunta']);
+        return $this->hasOne(CgEncuestaPreguntas::class, ['idCgEncuestaPregunta' => 'idCgEncuestaPregunta']);
     }
 
     /**
@@ -89,6 +89,6 @@ class EncuestaCalificaciones extends \yii\db\ActiveRecord
      */
     public function getIdClienteEncuesta0()
     {
-        return $this->hasOne(ClienteEncuestas::className(), ['idClienteEncuesta' => 'idClienteEncuesta']);
+        return $this->hasOne(ClienteEncuestas::class, ['idClienteEncuesta' => 'idClienteEncuesta']);
     }
 }

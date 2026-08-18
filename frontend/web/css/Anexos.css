@@ -568,7 +568,7 @@
 }
 
 .input-group-append{
-    width: 20%;
+    width: 30%;
 }
 .fileinput-remove {
     width: 50%;
@@ -577,7 +577,8 @@
     display:none;
 } */
 .btn-file{
-    width: 50%;
+    width: 100%;
+    height: 38px;
 }
 .form-holder i {
     right: 0px!important;

@@ -73,6 +73,6 @@ class RolesNivelesBusqueda extends \yii\db\ActiveRecord
      */
     public function getRoles()
     {
-        return $this->hasMany(Roles::className(), ['idRolNivelBusqueda' => 'idRolNivelBusqueda']);
+        return $this->hasMany(Roles::class, ['idRolNivelBusqueda' => 'idRolNivelBusqueda']);
     }
 }

@@ -51,7 +51,7 @@ class GaPiso extends \yii\db\ActiveRecord
             [['numeroGaPiso', 'idGaEdificio'], 'required'],
             [['numeroGaPiso', 'idGaEdificio', 'estadoGaPiso'], 'integer'],
             [['creacionGaPiso'], 'safe'],
-            [['idGaEdificio'], 'exist', 'skipOnError' => true, 'targetClass' => GaEdificio::className(), 'targetAttribute' => ['idGaEdificio' => 'idGaEdificio']],
+            [['idGaEdificio'], 'exist', 'skipOnError' => true, 'targetClass' => GaEdificio::class, 'targetAttribute' => ['idGaEdificio' => 'idGaEdificio']],
         ];
     }
 
@@ -76,7 +76,7 @@ class GaPiso extends \yii\db\ActiveRecord
      */
     public function getGaBodegas()
     {
-        return $this->hasMany(GaBodega::className(), ['idGaPiso' => 'idGaPiso']);
+        return $this->hasMany(GaBodega::class, ['idGaPiso' => 'idGaPiso']);
     }
 
     /**
@@ -86,6 +86,6 @@ class GaPiso extends \yii\db\ActiveRecord
      */
     public function getIdGaEdificio0()
     {
-        return $this->hasOne(GaEdificio::className(), ['idGaEdificio' => 'idGaEdificio']);
+        return $this->hasOne(GaEdificio::class, ['idGaEdificio' => 'idGaEdificio']);
     }
 }

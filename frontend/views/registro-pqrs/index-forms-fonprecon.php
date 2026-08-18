@@ -47,7 +47,7 @@ $this->params['breadcrumbs'][] = $this->title;
             <div class="row form-group">
                 <div class="col-12 col-sm-6 form-holder">
                     <label class="pb-3">Tipo de trámite</label>
-                    <?= $form->field($model_registro_pqrs, 'tipoTramite')->widget(Select2::classname(), [
+                    <?= $form->field($model_registro_pqrs, 'tipoTramite')->widget(Select2::class, [
                             'data' => $list_formulario_pqrs,
                             'language' => 'es',
                             'options' => [
@@ -62,7 +62,7 @@ $this->params['breadcrumbs'][] = $this->title;
                 </div>
                 <div class="col-12 col-sm-6 form-holder">
                     <label class="pb-3">Tipo de solicitud</label>
-                    <?= $form->field($model_registro_pqrs, 'tipoSolicitud')->widget(Select2::classname(), [
+                    <?= $form->field($model_registro_pqrs, 'tipoSolicitud')->widget(Select2::class, [
                             'data' => $list_formulario_pqrs_detalle,
                             'language' => 'es',
                             'options' => [
@@ -113,7 +113,7 @@ $this->params['breadcrumbs'][] = $this->title;
                 </div>
                 <div class="col-12 col-sm-4 form-holder">
                     <label class="pb-3">Seleccione el medio de envío de respuesta</label>
-                    <?= $form->field($form_fonprecon, 'medioRespuesta')->widget(Select2::classname(), [
+                    <?= $form->field($form_fonprecon, 'medioRespuesta')->widget(Select2::class, [
                             'data' => $list_medio_respuesta,
                             'language' => 'es',
                             'options' => [
@@ -129,7 +129,7 @@ $this->params['breadcrumbs'][] = $this->title;
                 </div>
                 <div class="col-12 col-sm-4 form-holder">
                     <label class="pb-3">Calidad del causante</label>
-                    <?= $form->field($form_fonprecon, 'calidadCausante')->widget(Select2::classname(), [
+                    <?= $form->field($form_fonprecon, 'calidadCausante')->widget(Select2::class, [
                             'data' => $list_calidad_causante,
                             'language' => 'es',
                             'options' => [
@@ -145,7 +145,7 @@ $this->params['breadcrumbs'][] = $this->title;
                 </div>
                 <div class="col-12 col-sm-4 form-holder">
                     <label class="pb-4">Tipo de empleador</label>
-                    <?= $form->field($form_fonprecon, 'tipoEmpleador')->widget(Select2::classname(), [
+                    <?= $form->field($form_fonprecon, 'tipoEmpleador')->widget(Select2::class, [
                             'data' => $list_tipo_empleador,
                             'language' => 'es',
                             'options' => [
@@ -163,7 +163,7 @@ $this->params['breadcrumbs'][] = $this->title;
                 <?php if (count($list_categoria_prestacion) > 0) { ?>
                     <div id="categoriaPrestacionContainer" class="col-12 col-sm-4 form-holder">
                         <label class="pb-3">Seleccione categoria de prestación</label>
-                        <?= $form->field($form_fonprecon, 'categoriaPrestacion')->widget(Select2::classname(), [
+                        <?= $form->field($form_fonprecon, 'categoriaPrestacion')->widget(Select2::class, [
                                 'data' => $list_categoria_prestacion,
                                 'language' => 'es',
                                 'options' => [
@@ -181,7 +181,7 @@ $this->params['breadcrumbs'][] = $this->title;
                     <?php if ($activar_select_beneficiario) { ?>
                         <div id="calidadBeneficiarioContainer" class="col-12 col-sm-4 form-holder">
                             <label class="pb-3">Calidad del beneficiario que solicita</label>
-                            <?= $form->field($form_fonprecon, 'calidadBeneficiario')->widget(Select2::classname(), [
+                            <?= $form->field($form_fonprecon, 'calidadBeneficiario')->widget(Select2::class, [
                                     'data' => $list_calidad_beneficiario,
                                     'language' => 'es',
                                     'options' => [
@@ -244,7 +244,7 @@ $this->params['breadcrumbs'][] = $this->title;
 
             <?php if ($activar_guardar) { ?>
                 <!-- <div id="reCaptchaContainer" class="pt-4 mt-3"> -->
-                    <?php //echo  $form->field($form_fonprecon, 'reCaptcha')->widget(\himiklab\yii2\recaptcha\ReCaptcha2::className()) ?>
+                    <?php //echo  $form->field($form_fonprecon, 'reCaptcha')->widget(\himiklab\yii2\recaptcha\ReCaptcha2::class) ?>
                     <?php //echo $form->field($form_fonprecon, 'reCaptcha')->widget(\kekaadrenalin\recaptcha3\ReCaptchaWidget::class) ?>
                 <!-- </div> -->
 

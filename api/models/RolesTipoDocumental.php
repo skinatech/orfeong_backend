@@ -48,8 +48,8 @@ class RolesTipoDocumental extends \yii\db\ActiveRecord
         return [
             [['idRol', 'idGdTrdTipoDocumental'], 'required'],
             [['idRol', 'idGdTrdTipoDocumental'], 'integer'],
-            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::className(), 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
-            [['idRol'], 'exist', 'skipOnError' => true, 'targetClass' => Roles::className(), 'targetAttribute' => ['idRol' => 'idRol']],
+            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::class, 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
+            [['idRol'], 'exist', 'skipOnError' => true, 'targetClass' => Roles::class, 'targetAttribute' => ['idRol' => 'idRol']],
         ];
     }
 
@@ -72,7 +72,7 @@ class RolesTipoDocumental extends \yii\db\ActiveRecord
      */
     public function getIdGdTrdTipoDocumental0()
     {
-        return $this->hasOne(GdTrdTiposDocumentales::className(), ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
+        return $this->hasOne(GdTrdTiposDocumentales::class, ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
     }
 
     /**
@@ -82,6 +82,6 @@ class RolesTipoDocumental extends \yii\db\ActiveRecord
      */
     public function getIdRol0()
     {
-        return $this->hasOne(Roles::className(), ['idRol' => 'idRol']);
+        return $this->hasOne(Roles::class, ['idRol' => 'idRol']);
     }
 }

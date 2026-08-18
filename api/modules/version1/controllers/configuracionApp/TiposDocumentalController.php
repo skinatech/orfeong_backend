@@ -25,6 +25,7 @@ use api\components\HelperLog;
 use api\components\HelperValidatePermits;
 use api\models\GdTrdTiposDocumentales;
 use api\models\RolesTipoDocumental;
+use api\models\CgEstados;
 
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
@@ -51,7 +52,7 @@ class TiposDocumentalController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -59,15 +60,15 @@ class TiposDocumentalController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -132,7 +133,7 @@ class TiposDocumentalController extends Controller
                     'id' => $tipoDocumental->idGdTrdTipoDocumental,
                     'nombreTipoDocumental' => $tipoDocumental->nombreTipoDocumental,
                     'diasTramite' => $tipoDocumental->diasTramiteTipoDocumental,
-                    'statusText' => Yii::$app->params['statusTodoNumber'][$tipoDocumental->estadoTipoDocumental],
+                    'statusText' => CgEstados::getTextoEstado('statusTodoNumber', $tipoDocumental->estadoTipoDocumental),
                     'status' => $tipoDocumental->estadoTipoDocumental,
                     'rowSelect' => false,
                     'idInitialList' => 0
@@ -193,7 +194,7 @@ class TiposDocumentalController extends Controller
             $rolesTiposDocumentales = [];
             
             //Se consulta que el estado este activo
-            $findTiposDocumentales = GdTrdTiposDocumentales::find()->where(['estadoTipoDocumental' => Yii::$app->params['statusTodoText']['Activo']])->all();
+            $findTiposDocumentales = GdTrdTiposDocumentales::find()->where(['estadoTipoDocumental' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
             $findRolesTipoDocumental = RolesTipoDocumental::find()->where(['idRol' => $id ])->all();
 
             foreach($findRolesTipoDocumental as $key => $rolTipoDocumental) {
@@ -608,14 +609,14 @@ class TiposDocumentalController extends Controller
                 $dataExplode = explode('|', $value);
 
                 $model = $this->findModel($dataExplode[0]);
-                if ($model->estadoTipoDocumental == yii::$app->params['statusTodoText']['Activo']) {
-                    $model->estadoTipoDocumental = yii::$app->params['statusTodoText']['Inactivo'];
+                if ($model->estadoTipoDocumental == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                    $model->estadoTipoDocumental = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                 } else {
-                    $model->estadoTipoDocumental = yii::$app->params['statusTodoText']['Activo'];
+                    $model->estadoTipoDocumental = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                 }
 
                 if ($model->save()) {
-                    $dataResponse[] = array('id' => $model->idRol, 'status' => $model->estadoTipoDocumental, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoTipoDocumental], 'idInitialList' => $dataExplode[1] * 1);
+                    $dataResponse[] = array('id' => $model->idRol, 'status' => $model->estadoTipoDocumental, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoTipoDocumental), 'idInitialList' => $dataExplode[1] * 1);
                 } else {
                     $errors[] = $model->getErrors();
                     $saveDataValid = false;

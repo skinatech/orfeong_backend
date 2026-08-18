@@ -51,7 +51,7 @@ class RadiCorreosRadicados extends \yii\db\ActiveRecord
             [['idRadiRadicado', 'idCorreo'], 'integer'],
             [['bandeja'], 'string', 'max' => 100],
             [['email'], 'string', 'max' => 255],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
         ];
     }
 
@@ -76,7 +76,7 @@ class RadiCorreosRadicados extends \yii\db\ActiveRecord
      */
     public function getIdRadiRadicado0()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 }
 

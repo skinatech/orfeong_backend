@@ -161,7 +161,8 @@ class FacturacionElectronica extends Model
             try{
                 $zip->extractTo($dirExtract);
             }catch (\Throwable $th) {
-                var_dump($th);
+                //var_dump($th);
+                error_log(json_encode($th));
             }
             $zip->close();
             $filesExtracted = scandir($dirExtract);
@@ -184,11 +185,11 @@ class FacturacionElectronica extends Model
     public function unzipDescAttachment($attachment) {
         $dirFile = Yii::getAlias('@webroot') . "/tmp_mail";
         $dirTemp = time();
-        $filename = $attachment->id;
-        $content = file_get_contents($attachment->filePath);
+        $filename = $attachment['id'];
+        $content = file_get_contents($attachment['filePath']);
         $rutaOk = true;
         $zip = new \ZipArchive();
-        if($zip->open($attachment->filePath)){
+        if($zip->open($attachment['filePath'])){
             $dirExtract = $dirFile .'/'. $dirTemp . '/' . $filename;
             // Verificar que la carpeta exista y crearla en caso de no exista
             if (!file_exists($dirExtract)) {
@@ -200,7 +201,8 @@ class FacturacionElectronica extends Model
             try{
                 $zip->extractTo($dirExtract);
             }catch (\Throwable $th) {
-                var_dump($th);
+                //var_dump($th);
+                error_log(json_encode($th));
             }
 
             $zip->close();

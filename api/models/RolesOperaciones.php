@@ -55,7 +55,7 @@ class RolesOperaciones extends \yii\db\ActiveRecord
             [['estadoRolOperacion', 'idRolModuloOperacion'], 'integer'],
             [['creacionRolOperacion'], 'safe'],
             [['nombreRolOperacion', 'aliasRolOperacion', 'moduloRolOperacion'], 'string', 'max' => 80],
-            [['idRolModuloOperacion'], 'exist', 'skipOnError' => true, 'targetClass' => RolesModulosOperaciones::className(), 'targetAttribute' => ['idRolModuloOperacion' => 'idRolModuloOperacion']],
+            [['idRolModuloOperacion'], 'exist', 'skipOnError' => true, 'targetClass' => RolesModulosOperaciones::class, 'targetAttribute' => ['idRolModuloOperacion' => 'idRolModuloOperacion']],
         ];
     }
 
@@ -80,7 +80,7 @@ class RolesOperaciones extends \yii\db\ActiveRecord
      */
     public function getRolModuloOperacion()
     {
-        return $this->hasOne(RolesModulosOperaciones::className(), ['idRolModuloOperacion' => 'idRolModuloOperacion']);
+        return $this->hasOne(RolesModulosOperaciones::class, ['idRolModuloOperacion' => 'idRolModuloOperacion']);
     }
 
     /**
@@ -88,6 +88,6 @@ class RolesOperaciones extends \yii\db\ActiveRecord
      */
     public function getRolesTiposOperaciones()
     {
-        return $this->hasMany(RolesTiposOperaciones::className(), ['idRolOperacion' => 'idRolOperacion']);
+        return $this->hasMany(RolesTiposOperaciones::class, ['idRolOperacion' => 'idRolOperacion']);
     }
 }

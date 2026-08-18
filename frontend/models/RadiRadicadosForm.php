@@ -69,6 +69,7 @@ class RadiRadicadosForm extends \yii\db\ActiveRecord
 {
     public $nombreRemitente;
     public $autorizacionEnvio;
+    public $UserCode;
     public $reCaptcha;
     public $cgFormulariosPqrs;
     public $cgFormulariosPqrsDetalle;
@@ -96,8 +97,8 @@ class RadiRadicadosForm extends \yii\db\ActiveRecord
             [['foliosRadiRadicado'], 'string', 'max' => 20],
             [['observacionRadiRadicado'], 'string'],
             [['numeroRadiRadicado'], 'unique']       
-            // [['reCaptcha'], \himiklab\yii2\recaptcha\ReCaptchaValidator2::className(), 'uncheckedMessage' => 'Por favor confirma que no eres un robot']   
-            // [['reCaptcha'], \kekaadrenalin\recaptcha3\ReCaptchaValidator::className(), 'acceptance_score' => 0]
+            // [['reCaptcha'], \himiklab\yii2\recaptcha\ReCaptchaValidator2::class, 'uncheckedMessage' => 'Por favor confirma que no eres un robot']   
+            // [['reCaptcha'], \kekaadrenalin\recaptcha3\ReCaptchaValidator::class, 'acceptance_score' => 0]
         ];
     }
 

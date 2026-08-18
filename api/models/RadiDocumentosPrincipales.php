@@ -27,6 +27,7 @@ use Yii;
  * @property int $idRadiRadicado identificador de la tabla radiRadicados
  * @property int $idUser Identificador del usuario que cargo el documento
  * @property string $nombreRadiDocumentoPrincipal Nombre que se le da al documento que se carga
+ * @property string $diskcgTipoAlmacenamiento Nombre unico del disco de almacenamiento del documento segun el proveedor
  * @property string $rutaRadiDocumentoPrincipal Ruta donde se encuentra el documento que se cargo para el radicado
  * @property string $extensionRadiDocumentoPrincipal Guarda la extensión del documento que se esta cargando    
  * @property int $imagenPrincipalRadiDocumento
@@ -57,14 +58,15 @@ class RadiDocumentosPrincipales extends \yii\db\ActiveRecord
     {
         return [
             [['idRadiRadicado', 'idUser', 'nombreRadiDocumentoPrincipal', 'rutaRadiDocumentoPrincipal', 'extensionRadiDocumentoPrincipal', 'tamanoRadiDocumentoPrincipal'], 'required'],
-            [['idRadiRadicado', 'idUser', 'imagenPrincipalRadiDocumento', 'estadoRadiDocumentoPrincipal', 'publicoPagina', 'idRadiRespuesta', 'fechaEpochCreacionArchivo', 'paginas'], 'integer'],
+            [['idRadiRadicado', 'idUser', 'imagenPrincipalRadiDocumento', 'estadoRadiDocumentoPrincipal', 'publicoPagina', 'idRadiRespuesta', 'fechaEpochCreacionArchivo', 'paginas', 'diskcgTipoAlmacenamiento'], 'integer'],
             [['creacionRadiDocumentoPrincipal'], 'safe'],
             [['nombreRadiDocumentoPrincipal'], 'string', 'max' => 80],
+            [['diskcgTipoAlmacenamiento'], 'string', 'max' => 100],
             [['rutaRadiDocumentoPrincipal'], 'string', 'max' => 255],
             [['extensionRadiDocumentoPrincipal', 'tamanoRadiDocumentoPrincipal'], 'string', 'max' => 20],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
-            [['idRadiRespuesta'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRespuesta' => 'idRadiRadicado']], 
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
+            [['idRadiRespuesta'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRespuesta' => 'idRadiRadicado']], 
         ];
     }
 
@@ -78,6 +80,7 @@ class RadiDocumentosPrincipales extends \yii\db\ActiveRecord
             'idRadiRadicado' => 'Id radicado',
             'idUser' => 'Usuario creador',
             'nombreRadiDocumentoPrincipal' => 'Nombre',
+            'diskcgTipoAlmacenamiento' => 'Nombre de disco de almacenamiento',
             'rutaRadiDocumentoPrincipal' => 'Ruta',
             'extensionRadiDocumentoPrincipal' => 'Extensión',
             'imagenPrincipalRadiDocumento' => 'Imagen principal',
@@ -99,7 +102,7 @@ class RadiDocumentosPrincipales extends \yii\db\ActiveRecord
      */
     public function getIdRadiRadicado0()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -109,7 +112,7 @@ class RadiDocumentosPrincipales extends \yii\db\ActiveRecord
      */
     public function getUser()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 
     /** 
@@ -119,6 +122,6 @@ class RadiDocumentosPrincipales extends \yii\db\ActiveRecord
     */ 
     public function getIdRadiRespuesta0() 
     { 
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRespuesta']); 
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRespuesta']); 
     } 
 }

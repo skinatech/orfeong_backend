@@ -54,11 +54,11 @@ class GdHistoricoExpedientes extends \yii\db\ActiveRecord
         return [
             [['idGdExpediente', 'idUser', 'idGdTrdDependencia', 'operacionGdHistoricoExpediente', 'observacionGdHistoricoExpediente'], 'required'],
             [['idGdExpediente', 'idUser', 'idGdTrdDependencia', 'operacionGdHistoricoExpediente', 'estadoGdHistoricoExpediente'], 'integer'],
-            [['observacionGdHistoricoExpediente'], 'string', 'max' => 500],
+            [['observacionGdHistoricoExpediente'], 'string'],
             [['creacionGdHistoricoExpediente'], 'safe'],
-            [['idGdExpediente'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientes::className(), 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']], 
-            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::className(), 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
+            [['idGdExpediente'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientes::class, 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']], 
+            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::class, 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
         ];
     }
 
@@ -86,7 +86,7 @@ class GdHistoricoExpedientes extends \yii\db\ActiveRecord
      */
     public function getGdExpediente()
     {
-        return $this->hasOne(GdExpedientes::className(), ['idGdExpediente' => 'idGdExpediente']);
+        return $this->hasOne(GdExpedientes::class, ['idGdExpediente' => 'idGdExpediente']);
     }
 
     /**
@@ -96,7 +96,7 @@ class GdHistoricoExpedientes extends \yii\db\ActiveRecord
      */
     public function getUserHistoricoExpediente()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 
     /**
@@ -106,7 +106,7 @@ class GdHistoricoExpedientes extends \yii\db\ActiveRecord
      */
     public function getGdTrdDependencia()
     {
-        return $this->hasOne(GdtrdDependencias::className(), ['idGdTrdDependencia' => 'idGdTrdDependencia']);
+        return $this->hasOne(GdtrdDependencias::class, ['idGdTrdDependencia' => 'idGdTrdDependencia']);
     }
 
 }

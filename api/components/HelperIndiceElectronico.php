@@ -5,8 +5,8 @@
  * Descripcion Larga
  *
  * @category     Gestion Documental
- * @package      Orfeo NG 
- * @subpackage   XXXX 
+ * @package      Orfeo NG
+ * @subpackage   XXXX
  * @author       Skina Technologies SAS (http://www.skinatech.com)
  * @license      Mixta <https://orfeolibre.org/inicio/licencia-de-orfeo-ng/>
  * @license      ./LICENSE.txt
@@ -17,45 +17,53 @@
  */
 namespace api\components;
 
-use Yii;
-use yii\helpers\FileHelper;
-
 use api\models\GdIndices;
+use DOMDocument;
+use Yii;
+
 use api\models\User;
-use api\models\UserDetalles;
 use api\models\RadiRadicados;
 use api\models\RadiDocumentos;
 use api\models\RadiDocumentosPrincipales;
 use api\models\GdExpedientes;
 use api\models\GdExpedientesInclusion;
 use api\models\GdTrdTiposDocumentales;
+use api\models\CgEstados;
+use api\components\GenerarIndiceElectronicoJob;
 
+class HelperIndiceElectronico
+{
 
-class HelperIndiceElectronico {    
+    public static function addFilingDocumentsToIndex($idRadicado, $modelExpedienteInclusion)
+    {
 
-    public static function addFilingDocumentsToIndex($idRadicado, $modelExpedienteInclusion){   
-        
         $xml = self::getXmlParams($modelExpedienteInclusion->gdExpediente);
 
         $modelRadicado = RadiRadicados::find()
             ->where(['idRadiRadicado' => $idRadicado])
-        ->one();
+            ->one();
 
         $docuemntosPrincipales = RadiDocumentosPrincipales::find()
             ->where(['idRadiRadicado' => $idRadicado])
-            //->andWhere(['imagenPrincipalRadiDocumento' => Yii::$app->params['statusTodoText']['Activo']])
-            ->andWhere(['estadoRadiDocumentoPrincipal' => Yii::$app->params['statusDocsPrincipales']['Firmado']])
-        ->asArray()->all();
+            //->andWhere(['imagenPrincipalRadiDocumento' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+            ->andWhere([
+                'estadoRadiDocumentoPrincipal' => [
+                    CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado'),
+                    CgEstados::getCodigoEstado('statusDocsPrincipales', 'FirmadoFisicamente'),
+                    CgEstados::getCodigoEstado('statusDocsPrincipales', 'firmadoDigitalmente'),
+                ]
+            ])
+            ->asArray()->all();
 
         $docuemntos = RadiDocumentos::find()
-            ->where(['idRadiRadicado' => $idRadicado])            
-        ->asArray()->all();
-       
+            ->where(['idRadiRadicado' => $idRadicado])
+            ->asArray()->all();
+
         $documentosMerge = array_merge($docuemntosPrincipales, $docuemntos);
 
-        foreach($documentosMerge as $documentoItem){            
+        foreach ($documentosMerge as $documentoItem) {
             $result = self::addDocumentToIndex($documentoItem, $modelExpedienteInclusion, $xml, $modelRadicado);
-            if(!$result['ok']){
+            if (!$result['ok']) {
 
                 return [
                     'ok' => false,
@@ -63,58 +71,72 @@ class HelperIndiceElectronico {
                         'response' => $result['data']['response'],
                     ]
                 ];
-                
+
             }
+
         }
-        
+
         return [
             'ok' => true
         ];
-
-    }    
+    }
 
     /**
      * Función donde valida que se ha agregado un documento ya sea anexo o plantilla
      * @param $documento [Model de RadiDocumentos o RadiDocumentosPrincipales]
      * @param $modelExpedienteInclusion [Model de expediente inclusion]
+     * @return array<string, mixed>
      *  */
-    public static function addDocumentToIndex($documento, $modelExpedienteInclusion, $xml, $radicado=null){        
-        
+    public static function addDocumentToIndex($documento, $modelExpedienteInclusion, $xml, $radicado = null)
+    {
         # Se obtiene la numeración del expediente
         $modelExpediente = $modelExpedienteInclusion->gdExpediente;
-        $orden = $modelExpediente->numeracionGdExpediente;
-        $orden++;
 
         # Datos del usuario
         $modelUser = User::find()
             ->where(['id' => $documento['idUser']])
-        ->one();        
-        
+            ->one();
+
+        $userId = $modelUser->id;
+        $userName = $modelUser->username;
         $usuario = $modelUser->userDetalles->nombreUserDetalles . ' ' . $modelUser->userDetalles->apellidoUserDetalles;
         $userDependencia = $modelUser->gdTrdDependencia->nombreGdTrdDependencia;
-        
-        # Se almacena información a indices.
-        $modelIndice = new GdIndices();
+
+        $fechaIncorporacion = $modelExpedienteInclusion->creacionGdExpedienteInclusion;
 
         # Si el estado es combinación de correspondencia se agrega la información de la planilla al indice
-        if(isset($documento['estadoRadiDocumentoPrincipal'])){
+        if (isset($documento['estadoRadiDocumentoPrincipal'])) {
 
             # Una ves se valida que es imagen principal para poderlo agregar al indece se valida que sea firmado
-            if($documento['estadoRadiDocumentoPrincipal'] == Yii::$app->params['statusDocsPrincipales']['Firmado']){
-                $modelIndice->indiceContenidoGdIndice = $modelExpediente->numeroGdExpediente .$orden .'TD';
-                $modelIndice->idGdExpedienteInclusion = $modelExpedienteInclusion->idGdExpedienteInclusion;
-                $modelIndice->valorHuellaGdIndice = $xml['hash']['encryptedData']['encrypted'];
-                $modelIndice->funcionResumenGdIndice = $xml['hash']['function'];
-                $modelIndice->ordenDocumentoGdIndice = $orden;
-                $modelIndice->tamanoGdIndice = $documento['tamanoRadiDocumentoPrincipal'];
-                $modelIndice->rutaXmlGdIndice = $xml['rutaXml'];
-                $modelIndice->nombreDocumentoGdIndice = $documento['nombreRadiDocumentoPrincipal'];
-                $modelIndice->idGdTrdTipoDocumental = $radicado['idTrdTipoDocumental'];
-                $modelIndice->creacionDocumentoGdIndice = $documento['creacionRadiDocumentoPrincipal'];
-                $modelIndice->formatoDocumentoGdIndice = $documento['extensionRadiDocumentoPrincipal'];
-                $modelIndice->descripcionGdIndice =  'Documento principal';
-                $modelIndice->usuarioGdIndice = $usuario . ' - ' .  $userDependencia;
-                $modelIndice->origenGdIndice = Yii::$app->params['origen']['Electronico'];
+            if (
+                $documento['estadoRadiDocumentoPrincipal'] == CgEstados::getCodigoEstado('statusDocsPrincipales', 'Firmado')
+                || $documento['estadoRadiDocumentoPrincipal'] == CgEstados::getCodigoEstado('statusDocsPrincipales', 'FirmadoFisicamente')
+                || $documento['estadoRadiDocumentoPrincipal'] == CgEstados::getCodigoEstado('statusDocsPrincipales', 'firmadoDigitalmente')
+            ) {
+                $path = dirname($documento['rutaRadiDocumentoPrincipal']);
+                $fileName = basename($documento['rutaRadiDocumentoPrincipal']);
+                $numPages = self::getNumPages($documento['extensionRadiDocumentoPrincipal'], $path, $fileName);
+
+                self::pushToQueue([
+                    'expedienteId' => $modelExpediente->idGdExpediente,
+                    'xml' => $xml,
+                    'idGdExpedienteInclusion' => $modelExpedienteInclusion->idGdExpedienteInclusion,
+                    'idGdExpedienteDocumento' => null,
+                    'idGdReferenciaCruzada' => null,
+                    'tamanoGdIndice' => $documento['tamanoRadiDocumentoPrincipal'],
+                    'nombreDocumentoGdIndice' => $documento['nombreRadiDocumentoPrincipal'],
+                    'idGdTrdTipoDocumental' => $radicado['idTrdTipoDocumental'],
+                    'creacionDocumentoGdIndice' => $documento['creacionRadiDocumentoPrincipal'],
+                    'formatoDocumentoGdIndice' => $documento['extensionRadiDocumentoPrincipal'],
+                    'descripcionGdIndice' => 'Documento principal',
+                    'usuarioGdIndice' => $usuario . ' - ' . $userDependencia,
+                    'origenGdIndice' => Yii::$app->params['origen']['Electronico'],
+                    'numPages' => $numPages,
+                    'fechaIncorporacion' => $fechaIncorporacion,
+                    'usuario' => $usuario,
+                    'userId' => $userId,
+                    'userName' => $userName,
+                ]);
             } else {
                 // No se necesita indexar al expediente
                 return [
@@ -122,167 +144,106 @@ class HelperIndiceElectronico {
                 ];
             }
 
+        } else { //Si no, es un anexo y almacena la información de radiDocumentos
+            $numPages = self::getNumPages($documento['extencionRadiDocumento'], $documento['rutaRadiDocumento'], $documento['nombreRadiDocumento']);
 
-        } else { //Sino es un anexo y almacena la información de radiDocumentos.          
-
-            $modelIndice->indiceContenidoGdIndice = $modelExpediente->numeroGdExpediente .$orden .'TD'; 
-            $modelIndice->idGdExpedienteInclusion = $modelExpedienteInclusion->idGdExpedienteInclusion;
-            $modelIndice->valorHuellaGdIndice = $xml['hash']['encryptedData']['encrypted'];
-            $modelIndice->funcionResumenGdIndice = $xml['hash']['function'];
-            $modelIndice->ordenDocumentoGdIndice = $orden;
-            $modelIndice->tamanoGdIndice = $documento['tamanoRadiDocumento'];
-            $modelIndice->rutaXmlGdIndice = $xml['rutaXml'];
-            $modelIndice->nombreDocumentoGdIndice = $documento['nombreRadiDocumento'];
-            $modelIndice->idGdTrdTipoDocumental = $documento['idGdTrdTipoDocumental'];
-            $modelIndice->creacionDocumentoGdIndice = $documento['creacionRadiDocumento'];
-            $modelIndice->formatoDocumentoGdIndice = $documento['extencionRadiDocumento'];
-            $modelIndice->descripcionGdIndice =  $documento['descripcionRadiDocumento'];
-            $modelIndice->usuarioGdIndice = $usuario . ' - ' .  $userDependencia;
-            $modelIndice->origenGdIndice = Yii::$app->params['origen']['Digitalizado'];
-        }  
-
-        if($modelIndice->save()){
-
-            $numeroExpediente = $modelExpediente->numeroGdExpediente;
-            $fechaIncorporacion = $modelExpedienteInclusion->creacionGdExpedienteInclusion;
-
-            # Genera el xml
-            $generacionIndice = self::generateIndiceXml($modelIndice, $numeroExpediente, $fechaIncorporacion);        
-            if(!$generacionIndice['ok']){                
-                return [
-                    'ok' => false,
-                    'data' => [
-                        'response' => [
-                            'message' => Yii::t('app', 'errorValidacion'),
-                            'data' => $generacionIndice['data']['message'],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ]
-                    ]
-                ];
-            }
-            $modelExpediente->numeracionGdExpediente = $orden;
-            $modelExpediente->save();
-
-        } else {            
-            $return = [
-                'ok' => false,
-                'data' => [
-                    'response' => [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => $modelIndice->getErrors(),
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ]
-                ]
-            ];
-
-            return $return;           
+            self::pushToQueue([
+                'expedienteId' => $modelExpediente->idGdExpediente,
+                'xml' => $xml,
+                'idGdExpedienteInclusion' => $modelExpedienteInclusion->idGdExpedienteInclusion,
+                'idGdExpedienteDocumento' => null,
+                'idGdReferenciaCruzada' => null,
+                'tamanoGdIndice' => $documento['tamanoRadiDocumento'],
+                'nombreDocumentoGdIndice' => $documento['nombreRadiDocumento'],
+                'idGdTrdTipoDocumental' => $documento['idGdTrdTipoDocumental'],
+                'creacionDocumentoGdIndice' => $documento['creacionRadiDocumento'],
+                'formatoDocumentoGdIndice' => $documento['extencionRadiDocumento'],
+                'descripcionGdIndice' => $documento['descripcionRadiDocumento'],
+                'usuarioGdIndice' => $usuario . ' - ' . $userDependencia,
+                'origenGdIndice' => Yii::$app->params['origen']['Digitalizado'],
+                'numPages' => $numPages,
+                'fechaIncorporacion' => $fechaIncorporacion,
+                'usuario' => $usuario,
+                'userId' => $userId,
+                'userName' => $userName,
+            ]);
         }
-        
+
         return [
-            'ok' => true            
+            'ok' => true
         ];
-    
+    }
+
+    /**
+     * Borra un documento del índice.
+     * @param RadiDocumentos $documento modelo del documento
+     * @param GdExpedientesInclusion $modelExpedienteInclusion Modelo de inclusión en expediente
+     */
+    public static function deleteDocumentFromIndex($documento, $modelExpedienteInclusion)
+    {
+        Yii::$app->indiceElectronicoQueue->push(new BorrarIndiceElectronicoJob([
+            'expedienteId' => $modelExpedienteInclusion->idGdExpediente,
+            'idGdExpedienteInclusion' => $modelExpedienteInclusion->idGdExpedienteInclusion,
+            'idGdExpedienteDocumento' => null,
+            'idGdReferenciaCruzada' => null,
+            'nombreDocumentoGdIndice' => $documento['nombreRadiDocumento'],
+            'bodegaXml' => Yii::$app->params['routeElectronicIndex']
+        ]));
+
+        return [
+            'ok' => true
+        ];
     }
 
     /**
      * Función donde valida que se ha agregado un documento de forma manual al expediente
      * @param $documento [Model de GdExpedienteDocumentos]
-     * @param $modelExpediente [Model de expediente]  
-     * 
-    */
-    public static function addDocumentUploadToExpedient($documento, $modelExpediente, $xml){
-
-        # Se obtiene la numeración del expediente
-        $orden = $modelExpediente->numeracionGdExpediente;
-        $orden++;       
-
+     * @param $modelExpediente [Model de expediente]
+     * @return array<string, mixed>
+     */
+    public static function addDocumentUploadToExpedient($documento, $modelExpediente, $xml)
+    {
         # Datos del usuario
         $modelUser = User::find()
             ->where(['id' => $documento->idUser])
-        ->one();
-        
+            ->one();
+
         $usuario = $modelUser->userDetalles->nombreUserDetalles . ' ' . $modelUser->userDetalles->apellidoUserDetalles;
         $userDependencia = $modelUser->gdTrdDependencia->nombreGdTrdDependencia;
+        $numPages = self::getNumPages($documento['extensionGdExpedienteDocumento'], $documento['rutaGdExpedienteDocumento'], $documento['nombreGdExpedienteDocumento']);
 
-        # Se almacena información a indices.
-        $modelIndice = new GdIndices();
+        self::pushToQueue([
+            'expedienteId' => $modelExpediente->idGdExpediente,
+            'xml' => $xml,
+            'idGdExpedienteInclusion' => null,
+            'idGdExpedienteDocumento' => $documento->idGdExpedienteDocumento,
+            'idGdReferenciaCruzada' => null,
+            'tamanoGdIndice' => $documento->tamanoGdExpedienteDocumento,
+            'nombreDocumentoGdIndice' => $documento->nombreGdExpedienteDocumento,
+            'idGdTrdTipoDocumental' => $documento->idGdTrdTipoDocumental,
+            'creacionDocumentoGdIndice' => $documento->creacionGdExpedienteDocumento,
+            'formatoDocumentoGdIndice' => $documento->extensionGdExpedienteDocumento,
+            'descripcionGdIndice' => $documento->observacionGdExpedienteDocumento,
+            'usuarioGdIndice' => $usuario . ' - ' . $userDependencia,
+            'origenGdIndice' => Yii::$app->params['origen']['Digitalizado'],
+            'numPages' => $numPages,
+            'fechaIncorporacion' => $documento->creacionGdExpedienteDocumento,
+            'usuario' => $usuario,
+        ]);
 
-        $modelIndice->indiceContenidoGdIndice = $modelExpediente->numeroGdExpediente .$orden .'TD';
-        $modelIndice->idGdExpedienteInclusion = null;
-        $modelIndice->idGdExpedienteDocumento = $documento->idGdExpedienteDocumento;
-        $modelIndice->valorHuellaGdIndice = $xml['hash']['encryptedData']['encrypted'];
-        $modelIndice->funcionResumenGdIndice = $xml['hash']['function'];
-        $modelIndice->ordenDocumentoGdIndice = $orden;
-        $modelIndice->tamanoGdIndice = $documento->tamanoGdExpedienteDocumento;
-        $modelIndice->rutaXmlGdIndice = $xml['rutaXml'];
-        $modelIndice->nombreDocumentoGdIndice = $documento->nombreGdExpedienteDocumento;
-        $modelIndice->idGdTrdTipoDocumental = $documento->idGdTrdTipoDocumental;
-        $modelIndice->creacionDocumentoGdIndice = $documento->creacionGdExpedienteDocumento;
-        $modelIndice->formatoDocumentoGdIndice = $documento->extensionGdExpedienteDocumento;
-        $modelIndice->descripcionGdIndice = $documento->observacionGdExpedienteDocumento;
-        $modelIndice->usuarioGdIndice = $usuario . ' - ' .  $userDependencia;
-        $modelIndice->origenGdIndice = Yii::$app->params['origen']['Digitalizado'];
-
-        if($modelIndice->save()){
-
-            $numeroExpediente = $modelExpediente->numeroGdExpediente;
-            $fechaIncorporacion = $documento->creacionGdExpedienteDocumento;
-            $generacionIndice = self::generateIndiceXml($modelIndice, $numeroExpediente, $fechaIncorporacion);            
-
-            if(!$generacionIndice['ok']){                
-                return  [
-                    'ok' => false,
-                    'data' => [
-                        'response' => [
-                            'message' => Yii::t('app', 'errorValidacion'),
-                            'data' => $generacionIndice['data']['message'],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ]
-                    ]
-                ];
-            }
-
-            self::logIndice($modelIndice, $modelExpediente, $usuario);
-
-            $modelExpediente->numeracionGdExpediente = $orden;
-            $modelExpediente->save();
-
-        } else {            
-            $return = [
-                'ok' => false,
-                'data' => [
-                    'response' => [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => $modelIndice->getErrors(),
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ]
-                ]
-            ];
-
-            return $return;           
-        }
-        
         return [
-            'ok' => true,
-            'data' => [
-                'orden' => $orden,
-            ]
+            'ok' => true
         ];
-
     }
 
     /**
      * Función donde valida que se ha agregado una referencia cruzada al expediente
      * @param $documento [Model de GdReferenciasCruzadas]
-     * @param $modelExpediente [Model de expediente]  
-     * 
-    */
-    public static function addCrossReferenceToExpedient($documento, $modelExpediente, $xml, $tamano){
-
-        # Se obtiene la numeración del expediente
-        $orden = $modelExpediente->numeracionGdExpediente;
-        $orden++;
-
+     * @param $modelExpediente [Model de expediente]
+     * @return array<string, mixed>
+     */
+    public static function addCrossReferenceToExpedient($documento, $modelExpediente, $xml, $tamano)
+    {
         # Datos del usuario
         $modelUser = User::find()
             ->where(['id' => $documento->idUserGdReferenciaCruzada])
@@ -291,124 +252,48 @@ class HelperIndiceElectronico {
         $usuario = $modelUser->userDetalles->nombreUserDetalles . ' ' . $modelUser->userDetalles->apellidoUserDetalles;
         $userDependencia = $modelUser->gdTrdDependencia->nombreGdTrdDependencia;
 
-        # Se almacena información a indices.
-        $modelIndice = new GdIndices();
+        $numPages = self::getPDFNumPages($documento->rutaGdReferenciasCruzada, $documento->nombreGdReferenciaCruzada);
 
-        $modelIndice->indiceContenidoGdIndice = $modelExpediente->numeroGdExpediente .$orden .'TD';
-        $modelIndice->idGdExpedienteInclusion = null;
-        $modelIndice->idGdReferenciaCruzada = $documento->idGdReferenciaCruzada;
-        $modelIndice->valorHuellaGdIndice = $xml['hash']['encryptedData']['encrypted'];
-        $modelIndice->funcionResumenGdIndice = $xml['hash']['function'];
-        $modelIndice->ordenDocumentoGdIndice = $orden;
-        $modelIndice->tamanoGdIndice = $tamano;
-        $modelIndice->rutaXmlGdIndice = $xml['rutaXml'];
-        $modelIndice->nombreDocumentoGdIndice = $documento->nombreGdReferenciaCruzada;
-        $modelIndice->idGdTrdTipoDocumental = $documento->idGdTrdTipoDocumental;
-        $modelIndice->creacionDocumentoGdIndice = $documento->creacionGdReferenciaCruzada;
-        $modelIndice->formatoDocumentoGdIndice = 'pdf';
-        $modelIndice->descripcionGdIndice = 'Referencia cruzada';
-        $modelIndice->usuarioGdIndice = $usuario . ' - ' .  $userDependencia;
-        $modelIndice->origenGdIndice = Yii::$app->params['origen']['Fisico'];
+        self::pushToQueue([
+            'expedienteId' => $modelExpediente->idGdExpediente,
+            'xml' => $xml,
+            'idGdExpedienteInclusion' => null,
+            'idGdExpedienteDocumento' => null,
+            'idGdReferenciaCruzada' => $documento->idGdReferenciaCruzada,
+            'tamanoGdIndice' => $tamano,
+            'nombreDocumentoGdIndice' => $documento->nombreGdReferenciaCruzada,
+            'idGdTrdTipoDocumental' => $documento->idGdTrdTipoDocumental,
+            'creacionDocumentoGdIndice' => $documento->creacionGdReferenciaCruzada,
+            'formatoDocumentoGdIndice' => 'pdf',
+            'descripcionGdIndice' => 'Referencia cruzada',
+            'usuarioGdIndice' => $usuario . ' - ' . $userDependencia,
+            'origenGdIndice' => Yii::$app->params['origen']['Fisico'],
+            'numPages' => $numPages,
+            'fechaIncorporacion' => $documento->creacionGdReferenciaCruzada,
+            'usuario' => $usuario,
+        ]);
 
-        if($modelIndice->save()){
-
-            $numeroExpediente = $modelExpediente->numeroGdExpediente;
-            $fechaIncorporacion = $documento->creacionGdReferenciaCruzada;
-            $generacionIndice = self::generateIndiceXml($modelIndice, $numeroExpediente, $fechaIncorporacion);
-
-            if(!$generacionIndice['ok']){
-                return  [
-                    'ok' => false,
-                    'data' => [
-                        'response' => [
-                            'message' => Yii::t('app', 'errorValidacion'),
-                            'data' => $generacionIndice['data']['message'],
-                            'status' => Yii::$app->params['statusErrorValidacion'],
-                        ]
-                    ]
-                ];
-            }
-
-            self::logIndice($modelIndice, $modelExpediente, $usuario);
-
-            $modelExpediente->numeracionGdExpediente = $orden;
-            $modelExpediente->save();
-
-        } else {
-            $return = [
-                'ok' => false,
-                'data' => [
-                    'response' => [
-                        'message' => Yii::t('app', 'errorValidacion'),
-                        'data' => $modelIndice->getErrors(),
-                        'status' => Yii::$app->params['statusErrorValidacion'],
-                    ]
-                ]
-            ];
-
-            return $return;
-        }
-        
         return [
-            'ok' => true,
-            'data' => [
-                'orden' => $orden,
-            ]
+            'ok' => true
         ];
-
     }
 
-    public static function getXmlParams($gdExpediente){
-        $xml['pathXml'] =   Yii::getAlias('@webroot') . '/bodega/indices_xml/';
-        $xml['fileNameXml'] = 'indice_electronico_'.$gdExpediente->numeroGdExpediente . '.xml';                    
-        $xml['rutaXml'] = $xml['pathXml'] .  $xml['fileNameXml'];
+    public static function getXmlParams($gdExpediente)
+    {
+        $xml['pathXml'] = 'indices_xml';
+        $xml['fileNameXml'] = 'indice_electronico_' . $gdExpediente->numeroGdExpediente . '.xml';
+        $xml['rutaXml'] = $xml['pathXml'] . "/" . $xml['fileNameXml'];
         $xml['hash'] = self::createHash($gdExpediente->idGdExpediente);
-        
+
         return $xml;
     }
-    
-    public static function logIndice($modelIndice, $modelExpediente, $usuario){
-        
-        $numeroExpediente = $modelExpediente->numeroGdExpediente;
-            
-        $tipoDocuental = GdTrdTiposDocumentales::find()
-            ->where(['idGdTrdTipoDocumental' => $modelIndice->idGdTrdTipoDocumental])
-        ->one()->nombreTipoDocumental;           
-        
-        $dataIndice = 'Id: ' . $modelIndice->idGdIndice;
-        $dataIndice .= ', Índice contenido: ' . $modelIndice->indiceContenidoGdIndice;
-        $dataIndice .= ', Función resumen: ' . $modelIndice->funcionResumenGdIndice;
-        $dataIndice .= ', Nombre documento: ' . $modelIndice->nombreDocumentoGdIndice;
-        $dataIndice .= ', Orden documento: ' . $modelIndice->ordenDocumentoGdIndice;
-        $dataIndice .= ', Tamaño documento: ' . $modelIndice->tamanoGdIndice;
-        $dataIndice .= ', Fecha documento: ' . $modelIndice->creacionDocumentoGdIndice;
-        $dataIndice .= ', Formato documento: '. $modelIndice->formatoDocumentoGdIndice;
-        $dataIndice .= ', Tipo documental: ' .  $tipoDocuental;
-        $dataIndice .= ', Descripción: ' . $modelIndice->descripcionGdIndice;
-        $dataIndice .= ', Ruta xml: ' . $modelIndice->rutaXmlGdIndice;
-        $dataIndice .= ', Origen: ' . Yii::$app->params['origenNumber'][$modelIndice->origenGdIndice];
-        $dataIndice .= ', Fecha creación: ' . $modelIndice->CreacionGdIndice;        
-        $dataIndice .= ', Usuario: ' . $usuario;
 
-        /***    Log de Auditoria  ***/
-        HelperLog::logAdd(
-            true,
-            Yii::$app->user->identity->id, //Id user
-            Yii::$app->user->identity->username, //username
-            Yii::$app->controller->route, //Modulo
-            Yii::$app->params['eventosLogText']['crear'] . ", en la tabla gdIndices relacionado al expediente con número: $numeroExpediente", //texto para almacenar en el evento
-            '',
-            $dataIndice, //Data
-            array() //No validar estos campos
-        );                  
-        /***    Fin log Auditoria   ***/
-    }
-    
-      /**
+    /**
      * Función que permite crear el hash por cada radicado incluido en el expediente
      * @param $idExpediente [Int] [Id del expediente de inclusión]
      **/
-    public static function createHash($idExpediente){
+    public static function createHash($idExpediente)
+    {
 
         # Consulta de radicados incluidos en expedientes 
         $tablaInclusion = GdExpedientesInclusion::tableName() . ' AS EIN';
@@ -419,14 +304,14 @@ class HelperIndiceElectronico {
 
         $modelRelation = (new \yii\db\Query())
             ->from($tablaInclusion);
-            // ->innerJoin($tablaRadicado, '`rd`.`idRadiRadicado` = `in`.`idRadiRadicado`')
-            $modelRelation = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation, $tablaRadicado, ['RD' => 'idRadiRadicado', 'EIN' => 'idRadiRadicado']);
-            // ->innerJoin($tablaExpediente, '`ex`.`idGdExpediente` = `in`.`idGdExpediente`')
-            $modelRelation = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation, $tablaExpediente, ['EX' => 'idGdExpediente', 'EIN' => 'idGdExpediente']);
-            // ->innerJoin($tablaTipoDoc, '`td`.`idGdTrdTipoDocumental` = `rd`.`idTrdTipoDocumental`')
-            $modelRelation = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation, $tablaTipoDoc, ['TD' => 'idGdTrdTipoDocumental', 'RD' => 'idTrdTipoDocumental']);
-            $modelRelation = $modelRelation->where([ 'EIN.idGdExpedienteInclusion' => $idExpediente])
-        ->all();
+        // ->innerJoin($tablaRadicado, '`rd`.`idRadiRadicado` = `in`.`idRadiRadicado`')
+        $modelRelation = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation, $tablaRadicado, ['RD' => 'idRadiRadicado', 'EIN' => 'idRadiRadicado']);
+        // ->innerJoin($tablaExpediente, '`ex`.`idGdExpediente` = `in`.`idGdExpediente`')
+        $modelRelation = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation, $tablaExpediente, ['EX' => 'idGdExpediente', 'EIN' => 'idGdExpediente']);
+        // ->innerJoin($tablaTipoDoc, '`td`.`idGdTrdTipoDocumental` = `rd`.`idTrdTipoDocumental`')
+        $modelRelation = HelperQueryDb::getQuery('innerJoinAlias', $modelRelation, $tablaTipoDoc, ['TD' => 'idGdTrdTipoDocumental', 'RD' => 'idTrdTipoDocumental']);
+        $modelRelation = $modelRelation->where(['EIN.idGdExpedienteInclusion' => $idExpediente])
+            ->all();
 
 
         $data = [];
@@ -452,87 +337,174 @@ class HelperIndiceElectronico {
         return $response;
     }
 
+    private static function pushToQueue(array $config)
+    {
+        $config['bodegaXml'] = Yii::$app->params['routeElectronicIndex'];
+        $config['ipCliente'] = HelperLog::getIpCliente();
+        $config['identityUserId'] = Yii::$app->user->identity->id ?? $config['userId']; //Id user
+        $config['identityUsername'] = Yii::$app->user->identity->username ??  $config['userName']; //username
+        $config['controllerRoute'] = Yii::$app->controller->route; //Modulo
+        $config['crearEventoTextLog'] = Yii::$app->params['eventosLogText']['crear'];
+        $config['origenText'] = $config['origenGdIndice'];
+
+        Yii::$app->indiceElectronicoQueue->push(new GenerarIndiceElectronicoJob($config));
+    }
 
     /**
-        * Función para general Xml indice
-    **/
-    public static function generateIndiceXml($modelIndice, $numeroExpediente, $fechaIncorporacion){
+     * Función para general Xml Inventario
+     **/
+    public static function generateInventarioXml($filename, $pathUploadFile, $data, $dataUser)
+    {
 
-        $bodegaXml = Yii::getAlias('@webroot') . Yii::$app->params['routeElectronicIndex'];
+        $filename = $filename . '.xml';
+        $GdExpedientePdf = $data['GdExpedientePdf'][0];
 
-        $path = $bodegaXml;
-        $fileName = 'indice_electronico_'.$numeroExpediente . '.xml';
-        
-        $rutaOk = true;
-
-        # Origen de la tabla GdIndices
-        $origen = Yii::$app->params['origenNumber'][$modelIndice->origenGdIndice];
-
-        // Verificar que la carpeta exista y crearla en caso de no exista
-        if (!file_exists($path)) {
-            if (!FileHelper::createDirectory($path, $mode = 0775, $recursive = true)) {
-                $rutaOk = false;
-            }
-        }
-
-        /*** Validar creación de la carpeta***/
-        if ($rutaOk == false) {            
-            return  [
-                'ok' => false,
-                'data' => [                    
-                    'message' => Yii::t('app', 'notPermissionsDirectory')                        
-                ]                
-            ];
-        }
-        /*** Fin Validar creación de la carpeta***/
-        
         /** Verifica si ya existe el indice electronico en html */
-        if (file_exists($path . $fileName)) {
-            $archivoExistente = fopen($path . $fileName, 'r');
-
+        if (file_exists($pathUploadFile . $filename)) {
+            $archivoExistente = fopen($pathUploadFile . $filename, 'r');
             $xml = '';
 
-            while(!feof($archivoExistente)){
+            while (!feof($archivoExistente)) {
                 $xml .= fgets($archivoExistente);
             }
-
-            $xml = str_replace('</TipoDocumentoFoliado>' , '' ,$xml);            
-
-        }else{
+            $xml = str_replace('</TipoDocumentoFoliado>', '', $xml);
+        } else {
             $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
             $xml .= "\n";
             $xml .= '<TipoDocumentoFoliado xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">';
             $xml .= "\n";
-        }           
-            
+            $xml .= " <Titulo>FORMATO UNICO DE INVENTIARIO DOCUMENTAL</Titulo>\n ";
+        }
         $xml .= " <DocumentoIndizado>\n";
 
-        $xml .= " <Id>$modelIndice->indiceContenidoGdIndice></Id>\n ";
-        $xml .= " <Nombre_Documento>$modelIndice->nombreDocumentoGdIndice</Nombre_Documento>\n ";
-        $xml .= " <Tipologia_Documental>".$modelIndice->gdTrdTipoDocumental->nombreTipoDocumental."</Tipologia_Documental>\n ";
-        $xml .= " <Fecha_Creacion_Documento>$modelIndice->creacionDocumentoGdIndice</Fecha_Creacion_Documento>\n ";
-        $xml .= " <Fecha_Incorporacion_Expediente>".$fechaIncorporacion."</Fecha_Incorporacion_Expediente>\n ";
-        $xml .= " <Valor_Huella>$modelIndice->valorHuellaGdIndice</Valor_Huella>\n ";
-        $xml .= " <Funcion_Resumen>$modelIndice->funcionResumenGdIndice</Funcion_Resumen>\n ";
-        $xml .= " <Orden_Documento_Expediente>$modelIndice->ordenDocumentoGdIndice</Orden_Documento_Expediente>\n ";
-        $xml .= " <Pagina_Inicio>$modelIndice->paginaInicioGdIndice</Pagina_Inicio>\n ";
-        $xml .= " <Pagina_Fin>$modelIndice->paginaFinalGdIndice</Pagina_Fin>\n ";
-        $xml .= " <Formato>$modelIndice->formatoDocumentoGdIndice</Formato>\n ";
-        $xml .= " <Tamano>$modelIndice->tamanoGdIndice</Tamano>\n ";             
-        $xml .= " <Origen>$origen</Origen>\n ";             
-            
-        $xml .= " </DocumentoIndizado>\n";        
-    
+        $xml .= " <NoOrden>" . $GdExpedientePdf['no_orden'] . "</NoOrden>\n ";
+        $xml .= " <OficinaProductora>" . $data['oficinaProductora'] . "</OficinaProductora>\n ";
+        $xml .= " <CodigoOficina>" . $data['codigoOficina'] . "</CodigoOficina>\n ";
+        $xml .= " <NumeroExpediente>" . $GdExpedientePdf['no_expediente'] . "</NumeroExpediente>\n ";
+        $xml .= " <Serie>" . $GdExpedientePdf['codigo_serie'] . "</Serie>\n ";
+        $xml .= " <Subserie>" . $GdExpedientePdf['codigo_subserie'] . "</Subserie>\n ";
+        $xml .= " <FechaExternaInicial>" . $GdExpedientePdf['fechas_extrena_inicial'] . "</FechaExternaInicial>\n ";
+        $xml .= " <FechaExternaFinal>" . $GdExpedientePdf['fechas_extrena_final'] . "</FechaExternaFinal>\n ";
+        $xml .= " <UnidadObservacion>" . $GdExpedientePdf['unidad_conservacion'] . "</UnidadObservacion>\n ";
+        $xml .= " <NoCarpetas>" . $GdExpedientePdf['numero_carpetas'] . "</NoCarpetas>\n ";
+        $xml .= " <NoFolios>" . $GdExpedientePdf['numero_folios'] . "</NoFolios>\n ";
+        $xml .= " <SoporteDocumental>" . $GdExpedientePdf['soporte_documental'] . "</SoporteDocumental>\n ";
+        $xml .= " <Observaciones>" . $GdExpedientePdf['observaciones'] . "</Observaciones>\n ";
+        $xml .= " <Titulo>ELABORADO POR</Titulo>\n ";
+        $xml .= " <Nombre>" . $dataUser['nombre'] . "</Nombre>\n ";
+        $xml .= " <Cargo>" . $dataUser['cargo'] . "</Cargo>\n ";
+        $xml .= " <FechaCreacion>" . $dataUser['fecha'] . "</FechaCreacion>\n ";
+
+        $xml .= " </DocumentoIndizado>\n";
         $xml .= " </TipoDocumentoFoliado>\n";
 
-        $archivo = fopen($path . $fileName, 'w+');
+        $archivo = fopen($pathUploadFile . $filename, 'w+');
 
-        fwrite($archivo,  $xml);    
+        fwrite($archivo, $xml);
         fclose($archivo);
 
         return [
             'ok' => true,
             'data' => []
-        ];        
+        ];
+    }
+
+    /**
+     * Función para general Xml Inventario Documental
+     **/
+    public static function generateInventarioDocumentalXml($filename, $pathUploadFile, $data, $dataUser)
+    {
+
+        $filename = $filename . '.xml';
+        $GdExpedienteXmls = $data['GdExpedientePdf'];
+
+        /** Verifica si ya existe el indice electronico en html */
+        if (file_exists($pathUploadFile . $filename)) {
+            $archivoExistente = fopen($pathUploadFile . $filename, 'r');
+            $xml = '';
+
+            while (!feof($archivoExistente)) {
+                $xml .= fgets($archivoExistente);
+            }
+            $xml = str_replace('</TipoDocumentoFoliado>', '', $xml);
+        } else {
+            $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+            $xml .= "\n";
+            $xml .= '<TipoDocumentoFoliado xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">';
+            $xml .= "\n";
+            $xml .= " <Titulo>FORMATO UNICO DE INVENTIARIO DOCUMENTAL</Titulo>\n ";
+        }
+        $xml .= " <DocumentoIndizado>\n";
+        $xml .= " <EntidadProductora>" . $data['entidadProductora'] . "</EntidadProductora>\n ";
+        $xml .= " <EntidadAdministrativa>" . $data['entidadAdministrativa'] . "</EntidadAdministrativa>\n ";
+        $xml .= " <OficinaProductora>" . $data['codigoOficina'] . "</OficinaProductora>\n ";
+        $xml .= " <Objeto>" . $data['objeto'] . "</Objeto>\n ";
+
+        foreach ($GdExpedienteXmls as $GdExpedientePdf) {
+            $xml .= " <Document>\n";
+            $xml .= " <NoOrden>" . $GdExpedientePdf['no_orden'] . "</NoOrden>\n ";
+            $xml .= " <NumeroExpediente>" . $GdExpedientePdf['no_expediente'] . "</NumeroExpediente>\n ";
+            $xml .= " <Serie>" . $GdExpedientePdf['codigo_serie'] . "</Serie>\n ";
+            $xml .= " <Subserie>" . $GdExpedientePdf['codigo_subserie'] . "</Subserie>\n ";
+            $xml .= " <FechaExternaInicial>" . $GdExpedientePdf['fechas_extrena_inicial'] . "</FechaExternaInicial>\n ";
+            $xml .= " <FechaExternaFinal>" . $GdExpedientePdf['fechas_extrena_final'] . "</FechaExternaFinal>\n ";
+            $xml .= " <UnidadObservacion>" . $GdExpedientePdf['unidad_conservacion'] . "</UnidadObservacion>\n ";
+            $xml .= " <NoCarpetas>" . $GdExpedientePdf['numero_carpeta'] . "</NoCarpetas>\n ";
+            $xml .= " <NoFolios>" . $GdExpedientePdf['numero_folios'] . "</NoFolios>\n ";
+            $xml .= " <SoporteDocumental>" . $GdExpedientePdf['soporte_documental'] . "</SoporteDocumental>\n ";
+            $xml .= " <Observaciones>" . $GdExpedientePdf['observaciones'] . "</Observaciones>\n ";
+            $xml .= " </Document>\n";
+        }
+
+        $xml .= " <Titulo>ELABORADO POR</Titulo>\n ";
+        $xml .= " <Nombre>" . $dataUser['nombre'] . "</Nombre>\n ";
+        $xml .= " <Cargo>" . $dataUser['cargo'] . "</Cargo>\n ";
+        $xml .= " <FechaCreacion>" . $dataUser['fecha'] . "</FechaCreacion>\n ";
+
+        $xml .= " </DocumentoIndizado>\n\n";
+
+        $xml .= " </TipoDocumentoFoliado>\n";
+
+        $archivo = fopen($pathUploadFile . $filename, 'w+');
+
+        fwrite($archivo, $xml);
+        fclose($archivo);
+
+        return [
+            'ok' => true,
+            'data' => []
+        ];
+    }
+
+    private static function getPDFNumPages($path, $filename)
+    {
+        $tempPath = HelperTempDocs::getTempPath("HIE", $filename);
+        HelperBodega::downloadToFile($path, $filename, $tempPath);
+        exec('pdfinfo ' . escapeshellarg($tempPath), $output);
+
+        @unlink($tempPath);
+
+        $numPages = 1;
+        foreach ($output as $line) {
+            if (strpos($line, 'Pages:') !== false) {
+                $parts = explode(':', $line);
+                $numPages = trim($parts[1]);
+                $numPages = (int) $numPages;
+                break;
+            }
+        }
+
+        return $numPages;
+    }
+
+    private static function getNumPages($extension, $path, $filename)
+    {
+        if ($extension === 'pdf') {
+            $numPages = self::getPDFNumPages($path, $filename);
+        } else {
+            $numPages = 1;
+        }
+
+        return $numPages;
     }
 }

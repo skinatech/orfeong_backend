@@ -38,6 +38,7 @@ use yii\filters\auth\HttpBearerAuth;
 use yii\filters\auth\QueryParamAuth;
 use yii\filters\auth\CompositeAuth;
 
+use api\models\CgEstados;
 
 /**
  * EspacioFisicoController implements the CRUD actions.
@@ -58,7 +59,7 @@ class EspacioFisicoController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -66,15 +67,15 @@ class EspacioFisicoController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -442,7 +443,7 @@ class EspacioFisicoController extends Controller
                 # Se valida que el edificio no exista
                 $validBuilding = GaEdificio::find()
                     ->where(['nombreGaEdificio' => $request['nombreGaEdificio']])
-                    ->andWhere(['estadoGaEdificio' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->andWhere(['estadoGaEdificio' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                 ->one();
                
                 # Sino existe se agrega el registro del edificio
@@ -461,7 +462,7 @@ class EspacioFisicoController extends Controller
                             $validFloor = GaPiso::find()
                                 ->where(['idGaEdificio' => $modelBuilding->idGaEdificio])
                                 ->andWhere(['numeroGaPiso' => $floor])
-                                ->andWhere(['estadoGaPiso' => Yii::$app->params['statusTodoText']['Activo'] ])
+                                ->andWhere(['estadoGaPiso' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                             ->one();  
 
                             # Sino existe se agrega el piso, la bodega y su contenido
@@ -516,7 +517,7 @@ class EspacioFisicoController extends Controller
                             $validFloor = GaPiso::find()
                                 ->where(['idGaEdificio' => $validBuilding->idGaEdificio])
                                 ->andWhere(['numeroGaPiso' => $floor])
-                                ->andWhere(['estadoGaPiso' => Yii::$app->params['statusTodoText']['Activo'] ])
+                                ->andWhere(['estadoGaPiso' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                             ->one();                           
                            
                             # Sino existe se agrega el piso, la bodega y su contenido
@@ -739,7 +740,7 @@ class EspacioFisicoController extends Controller
         $validWarehouse = GaBodega::find()
             ->where(['gaBodega.nombreGaBodega' => $nameWarehouse])
             ->andWhere(['gaBodega.idGaPiso' => $validFloor->idGaPiso])
-            ->andWhere(['gaBodega.estadoGaBodega' => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(['gaBodega.estadoGaBodega' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
         ->one();
 
         if(!empty($validWarehouse)) {
@@ -947,7 +948,7 @@ class EspacioFisicoController extends Controller
                             $modelGaPisoNew = new GaPiso();
                             $modelGaPisoNew->numeroGaPiso = $request['numeroGaPiso'];
                             $modelGaPisoNew->idGaEdificio = $modelGaPiso->idGaEdificio;
-                            $modelGaPisoNew->estadoGaPiso = Yii::$app->params['statusTodoText']['Activo'];
+                            $modelGaPisoNew->estadoGaPiso = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                             $modelGaPisoNew->creacionGaPiso = date('Y-m-d H:i:s');
 
                             if (!$modelGaPisoNew->save()) {
@@ -996,7 +997,7 @@ class EspacioFisicoController extends Controller
                     ->where(['nombreGaBodega' => $modelWarehouse->nombreGaBodega])
                     ->andWhere(['idGaPiso' => $modelWarehouse->idGaPiso])
                     ->andWhere(['<>','idGaBodega', $id])
-                    ->andWhere(['estadoGaBodega' => Yii::$app->params['statusTodoText']['Activo'] ])
+                    ->andWhere(['estadoGaBodega' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
                 ->one();
 
 
@@ -1174,16 +1175,16 @@ class EspacioFisicoController extends Controller
                 $model = $this->findModelBodega($dataExplode[0]);
                 $modelBuilding = $this->findModel($model->idGaPiso0->idGaEdificio);
 
-                $modelArchive = GaArchivo::findOne(['idGaBodega' => $model->idGaBodega, 'estadoGaArchivo' => yii::$app->params['statusTodoText']['Activo']]);
+                $modelArchive = GaArchivo::findOne(['idGaBodega' => $model->idGaBodega, 'estadoGaArchivo' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
                 # Se valida que el espacio fisico no este asignado a un radicado o expediente
                 if(is_null($modelArchive)) {
 
-                    if ($model->estadoGaBodega == yii::$app->params['statusTodoText']['Activo']) {
-                        $model->estadoGaBodega = yii::$app->params['statusTodoText']['Inactivo'];
+                    if ($model->estadoGaBodega == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                        $model->estadoGaBodega = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
 
                     } else {
-                        $model->estadoGaBodega = yii::$app->params['statusTodoText']['Activo'];
+                        $model->estadoGaBodega = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                     }
 
                     if ($model->save()) {
@@ -1306,7 +1307,7 @@ class EspacioFisicoController extends Controller
     {
         $dataidGaEdificio = [];
         $modelidGaEdificio= GaEdificio::find()
-        ->where(["estadoGaEdificio" => yii::$app->params['statusTodoText']['Activo'] ])
+        ->where(["estadoGaEdificio" => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
         ->orderBy(['nombreGaEdificio' => SORT_ASC])
         ->all();
 

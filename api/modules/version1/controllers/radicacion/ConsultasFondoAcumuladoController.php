@@ -30,8 +30,6 @@ use api\components\HelperEncryptAes;
 use api\components\HelperLog;
 use api\components\HelperValidatePermits;
 use api\components\HelperDynamicForms;
-use api\components\HelperOtherConnectionsDb;
-use api\modules\version1\controllers\correo\CorreoController;
 use yii\filters\auth\HttpBasicAuth;
 use yii\filters\auth\HttpBearerAuth;
 use yii\filters\auth\CompositeAuth;
@@ -41,6 +39,7 @@ use yii\data\ActiveDataProvider;
 
 use api\models\CgGeneralBasesDatos;
 use api\components\HelperQueryDb;
+use api\models\CgEstados;
 
 /**
  * Consultas Avanzada Controller
@@ -60,7 +59,7 @@ class ConsultasFondoAcumuladoController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -68,15 +67,15 @@ class ConsultasFondoAcumuladoController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET']
                 ],

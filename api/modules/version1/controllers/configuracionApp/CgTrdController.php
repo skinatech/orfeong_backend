@@ -25,6 +25,7 @@ use api\components\HelperLog;
 use api\components\HelperValidatePermits;
 use api\components\HelperDynamicForms;
 use api\models\CgTrd;
+use api\models\CgEstados;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 
@@ -54,7 +55,7 @@ class CgTrdController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -62,15 +63,15 @@ class CgTrdController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                      'index'  => ['GET'],
                      'index-list'  => ['GET'],
@@ -139,7 +140,7 @@ class CgTrdController extends Controller
                 //->leftJoin('cgTrdMascaras', ' cgTrdMascaras . idCgTrdMascara  =  cgTrd . idMascaraCgTrd ')
             $relationTrd = HelperQueryDb::getQuery('leftJoin', $relationTrd, 'cgTrdMascaras', ['cgTrd' => 'idMascaraCgTrd', 'cgTrdMascaras' => 'idCgTrdMascara']);
 
-            $relationTrd = $relationTrd->where(['cgTrd.estadoCgTrd' => Yii::$app->params['statusTodoText']['Activo']]);
+            $relationTrd = $relationTrd->where(['cgTrd.estadoCgTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
                 
             //Se reitera $dataWhere para solo obtener los campos con datos
             foreach($dataWhere as $field => $value){
@@ -185,7 +186,7 @@ class CgTrdController extends Controller
                     'columnESoporteCgTrd'   => ($infoRelation->columnESoporteCgTrd) ? $infoRelation->columnESoporteCgTrd : 'N/A',      
                     'columnOsoporteCgTrd'   => ($infoRelation->columnOsoporteCgTrd) ? $infoRelation->columnOsoporteCgTrd : 'N/A',      
                     'columnNormaCgTrd'      => ($infoRelation->columnNormaCgTrd) ? $infoRelation->columnNormaCgTrd : 'N/A',      
-                    'statusText'            => Yii::t('app', 'statusTodoNumber')[$infoRelation->estadoCgTrd],
+                    'statusText'            => CgEstados::getTextoEstado('statusTodoText', $infoRelation->estadoCgTrd),
                     'status'                => $infoRelation->estadoCgTrd,
                     'rowSelect'             => false,
                     'idInitialList'         => 0
@@ -344,7 +345,7 @@ class CgTrdController extends Controller
                 $deleteCgTrd = CgTrd::deleteAll(
                     [   
                         'AND', 
-                        ['estadoCgTrd' => (int) Yii::$app->params['statusTodoText']['Activo']]
+                        ['estadoCgTrd' => (int) cgEstados::getCodigoEstado('statusTodoText', 'activo')]
                     ]
                 );
   

@@ -47,8 +47,8 @@ class CgEncuestaPreguntas extends \yii\db\ActiveRecord
     public function rules()
     {
         return [
-            [['idCgEncuesta', 'preguntaCgEncuestaPregunta'], 'required'],
-            [['idCgEncuesta', 'estadoEncuestaPregunta'], 'integer'],
+            [['idCgEncuesta', 'preguntaCgEncuestaPregunta', 'TypeCgEncuestaPregunta'], 'required'],
+            [['idCgEncuesta', 'estadoEncuestaPregunta', 'TypeCgEncuestaPregunta', 'PrioridadCgEncuestaPregunta', 'sectionCgEncuestaPregunta', 'calCgEncuestaPregunta'], 'integer'],
             [['preguntaCgEncuestaPregunta'], 'string'],
             [['creacionEncuestaPregunta'], 'safe'],
             [['idCgEncuesta'], 'exist', 'skipOnError' => true, 'targetClass' => CgEncuestas::className(), 'targetAttribute' => ['idCgEncuesta' => 'idCgEncuesta']],
@@ -64,6 +64,10 @@ class CgEncuestaPreguntas extends \yii\db\ActiveRecord
             'idCgEncuestaPregunta' => 'Id Cg Encuesta Pregunta',
             'idCgEncuesta' => 'Id Cg Encuesta',
             'preguntaCgEncuestaPregunta' => 'Pregunta Cg Encuesta Pregunta',
+            'TypeCgEncuestaPregunta' => 'Tipo de respuesta a la pregunta',
+            'PrioridadCgEncuestaPregunta' => 'Prioridad de respuesta',
+            'sectionCgEncuestaPregunta' => 'Seccion adicional al tipo de respuesta',
+            'calCgEncuestaPregunta' => 'Respuesta asociada a la seccion',
             'creacionEncuestaPregunta' => 'Fecha Creacion Encuesta Pregunta',
             'estadoEncuestaPregunta' => 'Estado Creacion Encuesta Pregunta',
         ];

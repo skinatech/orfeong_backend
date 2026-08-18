@@ -54,8 +54,8 @@ class Notificacion extends \yii\db\ActiveRecord
             [['idUserCreador', 'idUserNotificado', 'estadoNotificacion'], 'integer'],
             [['creacionNotificacion'], 'safe'],
             [['notificacion', 'urlNotificacion'], 'string', 'max' => 80],
-            [['idUserCreador'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUserCreador' => 'id']],
-            [['idUserNotificado'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUserNotificado' => 'id']],
+            [['idUserCreador'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUserCreador' => 'id']],
+            [['idUserNotificado'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUserNotificado' => 'id']],
         ];
     }
 
@@ -82,7 +82,7 @@ class Notificacion extends \yii\db\ActiveRecord
      */
     public function getIdUserCreador0()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUserCreador']);
+        return $this->hasOne(User::class, ['id' => 'idUserCreador']);
     }
 
     /**
@@ -92,6 +92,6 @@ class Notificacion extends \yii\db\ActiveRecord
      */
     public function getIdUserNotificado0()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUserNotificado']);
+        return $this->hasOne(User::class, ['id' => 'idUserNotificado']);
     }
 }

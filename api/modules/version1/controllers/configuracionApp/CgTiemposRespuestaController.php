@@ -41,6 +41,7 @@ use api\models\RolesTipoDocumental;
 use api\models\CgTransaccionesRadicados;
 use api\models\CgHorarioLaboral;
 use api\models\RadiRadicados;
+use api\models\CgEstados;
 
 
 /**
@@ -62,7 +63,7 @@ class CgTiemposRespuestaController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -70,15 +71,15 @@ class CgTiemposRespuestaController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -205,7 +206,7 @@ class CgTiemposRespuestaController extends Controller
                     'fechaFin' => $horaFinal,
                     'createdate' => $horarioLaboral->fechaCgHorarioLaboral,
                     'status' => $horarioLaboral->estadoCgHorarioLaboral,
-                    'statusText' =>  Yii::t('app', 'statusTodoNumber')[$horarioLaboral->estadoCgHorarioLaboral], 
+                    'statusText' =>  CgEstados::getTextoEstado('statusTodoText',$horarioLaboral->estadoCgHorarioLaboral), 
                     'rowSelect' => false,
                     'idInitialList' => 0
                 ];
@@ -281,13 +282,13 @@ class CgTiemposRespuestaController extends Controller
                     //Validar si existen radicados creados con el tipo
                     $statusOld = $model->estadoCgHorarioLaboral;
 
-                    if ($model->estadoCgHorarioLaboral == yii::$app->params['statusTodoText']['Activo']) {
-                        $model->estadoCgHorarioLaboral = yii::$app->params['statusTodoText']['Inactivo'];
+                    if ($model->estadoCgHorarioLaboral == cgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                        $model->estadoCgHorarioLaboral = cgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                     } else {
-                        $model->estadoCgHorarioLaboral = yii::$app->params['statusTodoText']['Activo'];
+                        $model->estadoCgHorarioLaboral = cgEstados::getCodigoEstado('statusTodoText', 'activo');
                     }
                     
-                    $updateAllmodel = CgHorarioLaboral::updateAll(['estadoCgHorarioLaboral' => Yii::$app->params['statusTodoText']['Inactivo']]);
+                    $updateAllmodel = CgHorarioLaboral::updateAll(['estadoCgHorarioLaboral' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')]);
 
                     if ($model->save()) {
 
@@ -297,7 +298,8 @@ class CgTiemposRespuestaController extends Controller
                             Yii::$app->user->identity->id, //Id user
                             Yii::$app->user->identity->username, //username
                             Yii::$app->controller->route, //Modulo
-                            Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$model->estadoCgHorarioLaboral] . ' el ' . CgHorarioLaboral::instance()->getAttributeLabel('idCgHorarioLaboral') . ': ' . $model->idCgHorarioLaboral . ' de la tabla ' . CgHorarioLaboral::tableName(),                            [], //DataOld
+                            Yii::$app->params['eventosLogText']['ChangeStatus'] . CgEstados::getTextoEstado('statusTodoText',$model->estadoCgHorarioLaboral). ' el ' . CgHorarioLaboral::instance()->getAttributeLabel('idCgHorarioLaboral') . ': ' . $model->idCgHorarioLaboral . ' de la tabla '. CgHorarioLaboral::tableName(), 
+                            [], //DataOld
                             [], //Data
                             array() //No validar estos campos
                         );
@@ -305,8 +307,9 @@ class CgTiemposRespuestaController extends Controller
 
                         $dataResponse[] = array(
                             'id' => $model->idCgHorarioLaboral, 'idInitialList' => $dataExplode[1] * 1,
-                            'status' => $model->estadoCgHorarioLaboral, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgHorarioLaboral],
-                            'statusOld' => $statusOld, 'statusTextOld' => Yii::t('app', 'statusTodoNumber')[$statusOld]
+                            'status' => $model->estadoCgHorarioLaboral,
+                            'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgHorarioLaboral),
+                            'statusOld' => $statusOld, 'statusTextOld' => CgEstados::getTextoEstado('statusTodoText', $statusOld)
                         );
                     } else {
                         $errs[] = $model->getErrors();
@@ -316,9 +319,7 @@ class CgTiemposRespuestaController extends Controller
 
                 if ($saveDataValid) {
                     /** Validar si existe al menos un registro activo  */
-                    $valActive = CgHorarioLaboral::find()
-                        ->where(['estadoCgHorarioLaboral' => Yii::$app->params['statusTodoText']['Activo']])
-                        ->count();
+                    $valActive = CgHorarioLaboral::find()->where(['estadoCgHorarioLaboral' => cgEstados::getCodigoEstado('statusTodoText', 'activo')])->count();
                     if ($valActive == 0) {
                         $transaction->rollBack();
                         $dataResponse = $this->returnSameDataChangeStatus($request);
@@ -337,13 +338,12 @@ class CgTiemposRespuestaController extends Controller
 
                     $data = [];
                     foreach ($dataResponse as $value) {
-                        $model = CgHorarioLaboral::find()->select(['estadoCgHorarioLaboral'])
-                            ->where(['idCgHorarioLaboral' => $value['id']])->one();
+                        $model = CgHorarioLaboral::find()->select(['estadoCgHorarioLaboral'])->where(['idCgHorarioLaboral' => $value['id']])->one();
                         $data[] = array(
                             'id' => $value['id'],
                             'idInitialList' => $value['idInitialList'],
                             'status' => $model['estadoCgHorarioLaboral'],
-                            'statusText' => Yii::t('app', 'statusTodoNumber')[$model['estadoCgHorarioLaboral']],
+                            'statusText' => CgEstados::getTextoEstado('statusTodoText', $model['estadoCgHorarioLaboral']),
                         );
                     }
 
@@ -406,7 +406,8 @@ class CgTiemposRespuestaController extends Controller
             if ($model != null) {
                 $dataResponse[] = array(
                     'id' => $dataExplode[0], 'idInitialList' => $dataExplode[1] * 1,
-                    'status' => $model['estadoCgHorarioLaboral'], 'statusText' => Yii::t('app', 'statusTodoNumber')[$model['estadoCgHorarioLaboral']]
+                    'status' => $model['estadoCgHorarioLaboral'],
+                    'statusText' => CgEstados::getTextoEstado('statusTodoText', $model['estadoCgHorarioLaboral'])
                 );
             } else {
                 throw new NotFoundHttpException(Yii::t('app', 'notFoundHttpException'));
@@ -549,7 +550,7 @@ class CgTiemposRespuestaController extends Controller
                 $data[] = ['alias' => 'Día Fin',              'value' => $arrayDias[$model->diaFinCgHorarioLaboral]];
                 $data[] = ['alias' => 'Horario Inicio',       'value' => $horaInicial];
                 $data[] = ['alias' => 'Horario Finalizacion', 'value' => $horaFinal];
-                $data[] = ['alias' => 'Estado',               'value' => Yii::t('app', 'statusTodoNumber')[$model->estadoCgHorarioLaboral]];
+                $data[] = ['alias' => 'Estado',               'value' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCgHorarioLaboral)];
                 $data[] = ['alias' => 'Fecha de creación',    'value' => $model->fechaCgHorarioLaboral];
 
                 Yii::$app->response->statusCode = 200;
@@ -613,7 +614,7 @@ class CgTiemposRespuestaController extends Controller
 
                 $dataLog = '';
 
-                $request['estadoCgHorarioLaboral'] = Yii::$app->params['statusTodoText']['Activo'];
+                $request['estadoCgHorarioLaboral'] = CgEstados::getCodigoEstado('statusTodoText', 'activo');
          
                 $request['horaInicioCgHorarioLaboral'] = date("H:i:s",strtotime($request['horaInicioCgHorarioLaboral']));
                 $request['horaFinCgHorarioLaboral'] = date("H:i:s",strtotime($request['horaFinCgHorarioLaboral']));
@@ -622,8 +623,8 @@ class CgTiemposRespuestaController extends Controller
                 $model->attributes = $request;
                 $model->fechaCgHorarioLaboral = date("Y-m-d H:i:s");
 
-                if( $request['estadoCgHorarioLaboral'] ==  Yii::$app->params['statusTodoText']['Activo']){
-                    $updateAllmodel = CgHorarioLaboral::updateAll(['estadoCgHorarioLaboral' => Yii::$app->params['statusTodoText']['Inactivo']]);
+                if( $request['estadoCgHorarioLaboral'] ==  CgEstados::getCodigoEstado('statusTodoText', 'activo')){
+                    $updateAllmodel = CgHorarioLaboral::updateAll(['estadoCgHorarioLaboral' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')]);
                 }
 
                 if ($model->save()){
@@ -733,12 +734,12 @@ class CgTiemposRespuestaController extends Controller
                 # Se obtiene la información para el log
                 $dataOldLog = self::dataLog($modelOld);
 
-                if( $request['estadoCgHorarioLaboral'] ==  Yii::$app->params['statusTodoText']['Activo']){
+                if( $request['estadoCgHorarioLaboral'] ==  CgEstados::getCodigoEstado('statusTodoText', 'activo')){
                     $CgHorarioLaboral = CgHorarioLaboral::find()->count();
 
                     if($CgHorarioLaboral != 1){
                         $updateAllmodel = CgHorarioLaboral::updateAll(
-                           ['estadoCgHorarioLaboral' => Yii::$app->params['statusTodoText']['Inactivo']],
+                           ['estadoCgHorarioLaboral' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')],
                            ['and', ['<>','idCgHorarioLaboral',$request['id']]] 
                         );
                     }
@@ -753,7 +754,7 @@ class CgTiemposRespuestaController extends Controller
 
                     /** Validar si existe al menos un registro activo  */
                     $valActive = CgHorarioLaboral::find()
-                        ->where(['estadoCgHorarioLaboral' => Yii::$app->params['statusTodoText']['Activo']])
+                        ->where(['estadoCgHorarioLaboral' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                         ->count();
                     if ($valActive == 0) {                       
                         
@@ -857,7 +858,7 @@ class CgTiemposRespuestaController extends Controller
 
                 $model = $this->findModel($request['id']);
 
-                if ($model->estadoCgHorarioLaboral == yii::$app->params['statusTodoText']['Activo']) {
+                if ($model->estadoCgHorarioLaboral == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
 
                     Yii::$app->response->statusCode = 200;
                     $response = [
@@ -946,7 +947,7 @@ class CgTiemposRespuestaController extends Controller
 
                 switch ($key) {
                     case 'estadoCgHorarioLaboral':
-                        $dataLog .= $labelModel[$key].': '.Yii::$app->params['statusTodoNumber'][$value].', ';
+                        $dataLog .= $labelModel[$key].': '. CgEstados::getTextoEstado('statusTodoText', $value) .', ';
                     break;  
                     case 'diaInicioCgHorarioLaboral':
                     case 'diaFinCgHorarioLaboral':

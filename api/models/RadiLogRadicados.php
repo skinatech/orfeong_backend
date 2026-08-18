@@ -55,11 +55,11 @@ class RadiLogRadicados extends \yii\db\ActiveRecord
             [['idUser', 'idDependencia', 'idRadiRadicado', 'idTransaccion', 'observacionRadiLogRadicado'], 'required'],
             [['idUser', 'idDependencia', 'idRadiRadicado', 'idTransaccion'], 'integer'],
             [['fechaRadiLogRadicado'], 'safe'],
-            [['observacionRadiLogRadicado'], 'string', 'max' => 500],
-            [['idDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::className(), 'targetAttribute' => ['idDependencia' => 'idGdTrdDependencia']],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
-            [['idTransaccion'], 'exist', 'skipOnError' => true, 'targetClass' => CgTransaccionesRadicados::className(), 'targetAttribute' => ['idTransaccion' => 'idCgTransaccionRadicado']],
-            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUser' => 'id']],
+            [['observacionRadiLogRadicado'], 'string', 'max' => 2000],
+            [['idDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::class, 'targetAttribute' => ['idDependencia' => 'idGdTrdDependencia']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idTransaccion'], 'exist', 'skipOnError' => true, 'targetClass' => CgTransaccionesRadicados::class, 'targetAttribute' => ['idTransaccion' => 'idCgTransaccionRadicado']],
+            [['idUser'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUser' => 'id']],
         ];
     }
 
@@ -123,7 +123,7 @@ class RadiLogRadicados extends \yii\db\ActiveRecord
      */
     public function getDependencia()
     {
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'idDependencia']);
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'idDependencia']);
     }
 
     /**
@@ -131,7 +131,7 @@ class RadiLogRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiRadicado()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -139,7 +139,7 @@ class RadiLogRadicados extends \yii\db\ActiveRecord
      */
     public function getTransaccion()
     {
-        return $this->hasOne(CgTransaccionesRadicados::className(), ['idCgTransaccionRadicado' => 'idTransaccion']);
+        return $this->hasOne(CgTransaccionesRadicados::class, ['idCgTransaccionRadicado' => 'idTransaccion']);
     }
 
     /**
@@ -147,6 +147,6 @@ class RadiLogRadicados extends \yii\db\ActiveRecord
      */
     public function getUser()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUser']);
+        return $this->hasOne(User::class, ['id' => 'idUser']);
     }
 }

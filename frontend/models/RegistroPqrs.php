@@ -23,14 +23,23 @@ class RegistroPqrs extends \yii\db\ActiveRecord
     public $tipoTramite; //Tipo de trámite
     public $tipoSolicitud; //Tipo de solicitud
     public $tipoClasificacion; //Tipo de Clasificación
+    // public $epsRadiRadicadosDetallePqrs;
+    // public $idCgCentroAtencionPqrs;
 
+    public static function tableName()
+    {
+        return 'registroPqrs';
+    }
     /**
      * {@inheritdoc}
      */
     public function rules()
     {
         return [
-            [['tipoTramite', 'tipoSolicitud', 'tipoClasificacion'], 'integer'],
+
+            [['tipoTramite', 'tipoSolicitud', 'tipoClasificacion', 'UserCode'], 'integer'],
+            // [['epsRadiRadicadosDetallePqrs'], 'string'],
+            // [['epsRadiRadicadosDetallePqrs'], 'required'],
         ];
     }
 
@@ -42,7 +51,10 @@ class RegistroPqrs extends \yii\db\ActiveRecord
         return [
             'tipoTramite' => '',
             'tipoSolicitud' => '',
-            'tipoClasificacion' => ''
+            'tipoClasificacion' => '',
+            'UserCode' => '',
+            // 'epsRadiRadicadosDetallePqrs' => '',
+            // 'idCgCentroAtencionPqrs' => ''
         ];
     }
 

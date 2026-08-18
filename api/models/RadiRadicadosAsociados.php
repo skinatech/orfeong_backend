@@ -53,8 +53,8 @@ class RadiRadicadosAsociados extends \yii\db\ActiveRecord
             [['idRadiAsociado', 'idRadiCreado'], 'required'],
             [['idRadiAsociado', 'idRadiCreado', 'estadoRadicadoAsociado'], 'integer'],
             [['creacionRadicadoAsociado'], 'safe'],
-            [['idRadiCreado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiCreado' => 'idRadiRadicado']],
-            [['idRadiAsociado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiAsociado' => 'idRadiRadicado']],
+            [['idRadiCreado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiCreado' => 'idRadiRadicado']],
+            [['idRadiAsociado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiAsociado' => 'idRadiRadicado']],
         ];
     }
 
@@ -79,7 +79,7 @@ class RadiRadicadosAsociados extends \yii\db\ActiveRecord
      */
     public function getIdRadiAsociado0()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiAsociado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiAsociado']);
     }
 
     /** 
@@ -89,6 +89,6 @@ class RadiRadicadosAsociados extends \yii\db\ActiveRecord
      */ 
     public function getIdRadiCreado0() 
     { 
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiCreado']); 
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiCreado']); 
     }
 }

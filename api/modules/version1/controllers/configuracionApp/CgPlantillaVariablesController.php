@@ -38,6 +38,7 @@ use yii\filters\auth\QueryParamAuth;
 
 use yii\data\ActiveDataProvider;
 use api\models\CgPlantillaVariables;
+use api\models\CgEstados;
 
 /**
  * CgGestionPlantillasController implements the CRUD actions for CgPlantillas model.
@@ -57,7 +58,7 @@ class CgPlantillaVariablesController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -65,15 +66,15 @@ class CgPlantillaVariablesController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -216,17 +217,17 @@ class CgPlantillaVariablesController extends Controller
                     //Validar si existen radicados creados con el tipo
                     $statusOld = $model->estadoCgPlantillaVariable;
 
-                    if ($model->estadoCgPlantillaVariable == yii::$app->params['statusTodoText']['Activo']) {
-                        $model->estadoCgPlantillaVariable = yii::$app->params['statusTodoText']['Inactivo'];
+                    if ($model->estadoCgPlantillaVariable == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                        $model->estadoCgPlantillaVariable = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                     } else {
-                        $model->estadoCgPlantillaVariable = yii::$app->params['statusTodoText']['Activo'];
+                        $model->estadoCgPlantillaVariable = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                     }
                     
                     if ($model->save()) {
 
                         $labels = $model->attributeLabels();
-                        $dataOld = $labels['estadoCgPlantillaVariable'] . ': ' . Yii::$app->params['statusTodoNumber'][$statusOld];
-                        $dataNew = $labels['estadoCgPlantillaVariable'] . ': ' . Yii::$app->params['statusTodoNumber'][$model->estadoCgPlantillaVariable];
+                        $dataOld = $labels['estadoCgPlantillaVariable'] . ': ' . CgEstados::getTextoEstado('statusTodoText', $statusOld);                        
+                        $dataNew = $labels['estadoCgPlantillaVariable'] . ': ' . CgEstados::getTextoEstado('statusTodoText', $model->estadoCgPlantillaVariable);
 
                         /***    Log de Auditoria  ***/
                         HelperLog::logAdd(
@@ -234,7 +235,7 @@ class CgPlantillaVariablesController extends Controller
                             Yii::$app->user->identity->id, //Id user
                             Yii::$app->user->identity->username, //username
                             Yii::$app->controller->route, //Modulo
-                            Yii::$app->params['eventosLogText']['ChangeStatus2'] . " de la variable " . $model->nombreCgPlantillaVariable . ', ahora está ' . Yii::$app->params['statusTodoNumber'][$model->estadoCgPlantillaVariable], //texto para almacenar en el evento
+                            Yii::$app->params['eventosLogText']['ChangeStatus2'] . " de la variable " . $model->nombreCgPlantillaVariable . ', ahora está ' . CgEstados::getTextoEstado('statusTodoText', $model->estadoCgPlantillaVariable), //texto para almacenar en el evento
                             $dataOld, //DataOld
                             $dataNew, //Data
                             array() //No validar estos campos
@@ -322,8 +323,8 @@ class CgPlantillaVariablesController extends Controller
                 $dataResponse[] = array(
                     'id' => $dataExplode[0], 
                     'idInitialList' => $dataExplode[1] * 1,
-                    'status' => $model['estadoCgPlantillaVariable'], 
-                    'statusText' => Yii::t('app', 'statusTodoNumber')[$model['estadoCgPlantillaVariable']]
+                    'status' => $model['estadoCgPlantillaVariable'],
+                    'statusText' => cgEstados::getTextoEstado('statusTodoText', $model['estadoCgPlantillaVariable'])
                 );
             } else {
                 throw new NotFoundHttpException(Yii::t('app', 'notFoundHttpException'));

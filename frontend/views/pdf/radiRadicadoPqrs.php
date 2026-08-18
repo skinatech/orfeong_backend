@@ -36,7 +36,7 @@
     </p>
 
     <p> <?= Yii::t('app', 'MsjRadiExterna')['destino']; ?> <?= $pdf_data['dependencias'] ?>  <?= Yii::t('app', 'MsjRadiExterna')['dependencia']; ?>  <?= $pdf_data['cliente'] ?>  </p>
-    <p> <?= Yii::t('app', 'MsjRadiExterna')['consulteTramite']; ?> </p> URL: https://pqr.fonprecon.gov.co/ng_backend/frontend/web/consulta-pqrs/index
+    <p> <?= Yii::t('app', 'MsjRadiExterna')['consulteTramite']; ?> </p> URL: <?= Yii::$app->params['urlBaseApiPublic']?>/consulta-pqrs/index
 
 </div>
 
@@ -45,7 +45,7 @@
 
 <div style="width:80%; float:left; text-align:left; margin-top:100px;">
     <p> <span style="font-size:13px;"><?= $pdf_data['clienteUbicacion']; ?> <?=  $pdf_data['fecha']; ?></span></p>
-    <p> <?=  Yii::$app->params['cliente'] ?></p>
+    <p> <?= $configNombreCliente; ?></p>
     
     <p style="margin-top:30px;"> <strong><?=  Yii::t('app', 'MsjRadiExterna')['asunto'].':</strong> '.$pdf_data['asuntoTitulo']; ?> </p><br>
 </div>

@@ -55,14 +55,14 @@ class GdTrd extends \yii\db\ActiveRecord
     public function rules()
     {
         return [
-            [['idGdTrdDependencia', 'idGdTrdSerie', 'idGdTrdSubserie', 'idGdTrdTipoDocumental', 'estadoGdTrd', 'versionGdTrd'], 'integer'],
+            [['idGdTrdDependencia', 'idGdTrdSerie', 'idGdTrdSubserie', 'idGdTrdTipoDocumental', 'estadoGdTrd', 'versionGdTrd', 'estadoControlAcceso', 'estadoControlAccesoConsultar', 'estadoControlAccesoCopiar', 'estadoControlAccesoDivulgar', 'estadoControlAccesoIdRol'], 'integer'],
             [['identificadorUnicoGdTrd'], 'string'],
             [['identificadorUnicoGdTrd'], 'string', 'max' => 13],
             [['creacionGdTrd'], 'safe'],
-            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::className(), 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
-            [['idGdTrdSerie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSeries::className(), 'targetAttribute' => ['idGdTrdSerie' => 'idGdTrdSerie']],
-            [['idGdTrdSubserie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSubseries::className(), 'targetAttribute' => ['idGdTrdSubserie' => 'idGdTrdSubserie']],
-            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::className(), 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
+            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::class, 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
+            [['idGdTrdSerie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSeries::class, 'targetAttribute' => ['idGdTrdSerie' => 'idGdTrdSerie']],
+            [['idGdTrdSubserie'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdSubseries::class, 'targetAttribute' => ['idGdTrdSubserie' => 'idGdTrdSubserie']],
+            [['idGdTrdTipoDocumental'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdTiposDocumentales::class, 'targetAttribute' => ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']],
         ];
     }
 
@@ -79,6 +79,12 @@ class GdTrd extends \yii\db\ActiveRecord
             'idGdTrdTipoDocumental' => 'Id Trd tipo documental',
             'estadoGdTrd' => 'Estado Trd',
             'creacionGdTrd' => 'Creación Trd',
+            'estadoControlAcceso' => 'Estado control de acceso',
+            'estadoControlAccesoConsultar' => 'Estado control de acceso consultar',
+            'estadoControlAccesoCopiar' => 'Estado control de acceso copiar',
+            'estadoControlAccesoDivulgar' => 'Estado control de acceso divulgar',
+            'estadoControlAccesoIdRol' => 'Estado control de acceso id Rol',
+            'homologacionGdTrd' => 'Homologación Orfeo Anterior',
         ];
     }
 
@@ -89,7 +95,7 @@ class GdTrd extends \yii\db\ActiveRecord
      */
     public function getGdTrdDependencia()
     {
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'idGdTrdDependencia']);
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'idGdTrdDependencia']);
     }
 
     /**
@@ -99,7 +105,7 @@ class GdTrd extends \yii\db\ActiveRecord
      */
     public function getGdTrdSerie()
     {
-        return $this->hasOne(GdTrdSeries::className(), ['idGdTrdSerie' => 'idGdTrdSerie']);
+        return $this->hasOne(GdTrdSeries::class, ['idGdTrdSerie' => 'idGdTrdSerie']);
     }
 
     /**
@@ -109,7 +115,7 @@ class GdTrd extends \yii\db\ActiveRecord
      */
     public function getGdTrdSubserie()
     {
-        return $this->hasOne(GdTrdSubseries::className(), ['idGdTrdSubserie' => 'idGdTrdSubserie']);
+        return $this->hasOne(GdTrdSubseries::class, ['idGdTrdSubserie' => 'idGdTrdSubserie']);
     }
 
     /**
@@ -119,6 +125,6 @@ class GdTrd extends \yii\db\ActiveRecord
      */
     public function getGdTrdTipoDocumental()
     {
-        return $this->hasOne(GdTrdTiposDocumentales::className(), ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
+        return $this->hasOne(GdTrdTiposDocumentales::class, ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
     }
 }

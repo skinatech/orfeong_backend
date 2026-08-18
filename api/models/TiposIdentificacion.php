@@ -69,6 +69,6 @@ class TiposIdentificacion extends \yii\db\ActiveRecord
      */
     public function getUserDetalles()
     {
-        return $this->hasMany(UserDetalles::className(), ['idTipoIdentificacion' => 'idTipoIdentificacion']);
+        return $this->hasMany(UserDetalles::class, ['idTipoIdentificacion' => 'idTipoIdentificacion']);
     }
 }

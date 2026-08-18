@@ -17,11 +17,13 @@
  */
 
 return [
-    'adminEmail' => 'orfeo@sesquile.orfeoexpress.com',
-    'supportEmail' => 'orfeo@sesquile.orfeoexpress.com',
-    'senderEmail' => 'orfeo@sesquile.orfeoexpress.com',
-    'senderName' => 'Sesquile Orfeo',
+    'adminEmail' => 'admin@example.com',
+    'supportEmail' => 'support@example.com',
+    'senderEmail' => 'noreply@example.com',
+    'senderName' => 'OrfeoNg',
     'user.passwordResetTokenExpire' => 3600,
-
     'maxIntentosLogueo' => 3, //Cantidad maxima de intentos de logueo
+
+    'pathAuth' => 'auth', // Ruta de directorio para guardar archivo de credenciales para almacenamiento
+    'googleAuthName' => 'google_drive_auth_config.json', // Nombre de archivo de credenciales para Google Drive
 ];

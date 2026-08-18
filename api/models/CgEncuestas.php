@@ -5,8 +5,8 @@
  * Descripcion Larga
  *
  * @category     Gestion Documental
- * @package      Orfeo NG 
- * @subpackage   XXXX 
+ * @package      Orfeo NG
+ * @subpackage   XXXX
  * @author       Skina Technologies SAS (http://www.skinatech.com)
  * @license      Mixta <https://orfeolibre.org/inicio/licencia-de-orfeo-ng/>
  * @license      ./LICENSE.txt
@@ -32,6 +32,7 @@ use Yii;
  * @property CgEncuestaPreguntas[] $cgEncuestaPreguntas
  * @property User $idUserCreador0
  */
+
 class CgEncuestas extends \yii\db\ActiveRecord
 {
     /**
@@ -48,11 +49,12 @@ class CgEncuestas extends \yii\db\ActiveRecord
     public function rules()
     {
         return [
-            [['nombreCgEncuesta', 'idUserCreador'], 'required'],
+            [['nombreCgEncuesta', 'descriptionCgEncuesta', 'idUserCreador'], 'required'],
             [['creacionCgEncuesta'], 'safe'],
             [['estadoCgEncuesta', 'idUserCreador'], 'integer'],
             [['nombreCgEncuesta'], 'string', 'max' => 80],
-            [['idUserCreador'], 'exist', 'skipOnError' => true, 'targetClass' => User::className(), 'targetAttribute' => ['idUserCreador' => 'id']],
+            [['descriptionCgEncuesta'], 'string', 'max' => 500],
+            [['idUserCreador'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['idUserCreador' => 'id']],
         ];
     }
 
@@ -64,6 +66,7 @@ class CgEncuestas extends \yii\db\ActiveRecord
         return [
             'idCgEncuesta' => 'Id encuesta',
             'nombreCgEncuesta' => 'Nombre encuesta',
+            'descriptionCgEncuesta' => 'Descripcion Encuesta',
             'creacionCgEncuesta' => 'Fecha creación',
             'estadoCgEncuesta' => 'Estado',
             'idUserCreador' => 'Id user creador',
@@ -77,7 +80,7 @@ class CgEncuestas extends \yii\db\ActiveRecord
      */
     public function getCgEncuestaPreguntas()
     {
-        return $this->hasMany(CgEncuestaPreguntas::className(), ['idCgEncuesta' => 'idCgEncuesta']);
+        return $this->hasMany(CgEncuestaPreguntas::class, ['idCgEncuesta' => 'idCgEncuesta']);
     }
 
     /**
@@ -87,6 +90,7 @@ class CgEncuestas extends \yii\db\ActiveRecord
      */
     public function getUserCreador()
     {
-        return $this->hasOne(User::className(), ['id' => 'idUserCreador']);
+        return $this->hasOne(User::class, ['id' => 'idUserCreador']);
     }
 }
+

@@ -20,10 +20,12 @@
 namespace api\components;
 
 use Yii;
+use api\models\CgTransaccionesRadicados;
 use api\models\Log;
 use api\models\RadiLogRadicados;
 use api\models\GdHistoricoExpedientes;
 use api\models\RadiRadicados;
+use api\models\workflow\WfWorkflowRadicado;
 
 /**
 * Clase para encriptar parametros
@@ -31,38 +33,77 @@ use api\models\RadiRadicados;
 class HelperLog
 {
 
-    public static function logAdd($type = false, $id, $username, $modulo, $evento, $dataOld, $data, $exceptions)
+    public static function logAdd($type, $id, $username, $modulo, $evento, $dataOld, $data, $exceptions, $ipCliente = null)
     {
+        /// Ip del cliente
+        if ($ipCliente == null) {
+            $ipCliente = self::getIpCliente();
+        }
+        ///    Fin ip del cliente
+
+        //pais de conexion
+        //$url = "https://ipinfo.io/{$ipCliente}/json";
+        //$json = file_get_contents($url);
+        //$details = json_decode($json);
+        $details = "";
 
         /***
-            Ip del cliente
+            info ordenador
         ***/
-        $ipCliente = "0.0.0.0";
-        if(isset($_SERVER["HTTP_CLIENT_IP"]))
-        {
-            $ipCliente = $_SERVER["HTTP_CLIENT_IP"];
-        }
-        elseif(isset($_SERVER["HTTP_X_FORWARDED_FOR"]))
-        {
-            $ipCliente = $_SERVER["HTTP_X_FORWARDED_FOR"];
-        }
-        elseif(isset($_SERVER["HTTP_X_FORWARDED"]))
-        {
-            $ipCliente = $_SERVER["HTTP_X_FORWARDED"];
-        }
-        elseif(isset($_SERVER["HTTP_FORWARDED_FOR"]))
-        {
-            $ipCliente = $_SERVER["HTTP_FORWARDED_FOR"];
-        }
-        elseif(isset($_SERVER["HTTP_FORWARDED"]))
-        {
-            $ipCliente = $_SERVER["HTTP_FORWARDED"];
-        } else {
-            $ipCliente = $_SERVER["REMOTE_ADDR"];
-        }
-        /***
-            Fin ip del cliente
-        ***/
+        if(isset($_SERVER['HTTP_USER_AGENT'])){
+
+            $userAgent = $_SERVER['HTTP_USER_AGENT'];
+
+            // Detectando el sistema operativo
+            if (preg_match('/linux/i', $userAgent)) {
+                $os = 'OS Linux';
+            } elseif (preg_match('/macintosh|mac os x/i', $userAgent)) {
+                $os = 'OS Mac';
+            } elseif (preg_match('/windows|win32/i', $userAgent)) {
+                $os = 'OS Windows';
+            } elseif (preg_match('/android/i', $userAgent)) {
+                $os = 'OS Android';
+            } elseif (preg_match('/iphone|ipad/i', $userAgent)) {
+                $os = 'OS iOS';
+            }
+
+            // Detectando el navegador
+            if (preg_match('/MSIE/i', $userAgent) && !preg_match('/Opera/i', $userAgent)) {
+                $browser = 'Internet Explorer';
+            } elseif (preg_match('/Firefox/i', $userAgent)) {
+                $browser = 'Mozilla Firefox';
+            } elseif (preg_match('/Chrome/i', $userAgent)) {
+                $browser = 'Google Chrome';
+            } elseif (preg_match('/Safari/i', $userAgent)) {
+                $browser = 'Safari';
+            } elseif (preg_match('/Opera/i', $userAgent)) {
+                $browser = 'Opera';
+            } elseif (preg_match('/Netscape/i', $userAgent)) {
+                $browser = 'Netscape';
+            }
+
+            // Detectando el tipo de dispositivo
+            if (preg_match('/mobile/i', $userAgent)) {
+                $device = 'Mobile';
+            } elseif (preg_match('/tablet/i', $userAgent)) {
+                $device = 'Tablet';
+            } elseif (preg_match('/desktop/i', $userAgent)) {
+                $device = 'Desktop';
+            } elseif (preg_match('/bot|crawl|slurp|spider/i', $userAgent)) {
+                $device = 'Bot';
+            } else {
+                $device = 'Desktop';
+            }
+            /***
+                Fin info ordenador
+            ***/
+
+        }else{
+            $userAgent = 'Desde skinascan';
+            $device = 'Unknown Device';
+            $os = 'Unknown OS';
+            $browser = 'Unknown Browser';
+        }    
 
         /***
             Valida cambios en el save de cada acción, si es manual se almacena el antes y el despues directamente sin validar atributos
@@ -259,9 +300,26 @@ class HelperLog
         $modelLog->idTransaccion = $idTransaccion;
         $modelLog->observacionRadiLogRadicado = $observaciones. ' '.$despues;
         $modelLog->fechaRadiLogRadicado = date("Y-m-d H:i:s");
-
+        
+        // notificacion del workflow
+        $transaccion = CgTransaccionesRadicados::findOne([
+            'idCgTransaccionRadicado' => $idTransaccion
+        ]);
+        
         if($modelLog->validate())  {
-            $modelLog->save();            
+           
+            $wfWorkflowRadicado = WfWorkflowRadicado::findOne(['idRadiRadicado' => $idRadiRadicado]);
+
+            if($wfWorkflowRadicado){
+                $workflowStatusNotificacion = HelperWorkflow::guardarPasoNodo($idRadiRadicado, $transaccion->descripcionCgTransaccionRadicado, $idUser, $idDependencia, $observaciones. ' '.$despues);
+                // return $workflowStatusNotificacion;
+                //$statusNotificacionWf['status'] === true;
+                if(is_array($workflowStatusNotificacion) && $workflowStatusNotificacion['workflow']['status'] === false){
+                    return $workflowStatusNotificacion;
+                }
+            }
+            
+            $modelLog->save();
             return true;
         } else {
             return $modelLog->getErrors();
@@ -332,5 +390,22 @@ class HelperLog
         return $nombreModulo;
     }
 
+    public static function getIpCliente()
+    {
+        if (isset($_SERVER["HTTP_CLIENT_IP"])) {
+            $ipCliente = $_SERVER["HTTP_CLIENT_IP"];
+        } elseif (isset($_SERVER["HTTP_X_FORWARDED_FOR"])) {
+            $ipCliente = $_SERVER["HTTP_X_FORWARDED_FOR"];
+        } elseif (isset($_SERVER["HTTP_X_FORWARDED"])) {
+            $ipCliente = $_SERVER["HTTP_X_FORWARDED"];
+        } elseif (isset($_SERVER["HTTP_FORWARDED_FOR"])) {
+            $ipCliente = $_SERVER["HTTP_FORWARDED_FOR"];
+        } elseif (isset($_SERVER["HTTP_FORWARDED"])) {
+            $ipCliente = $_SERVER["HTTP_FORWARDED"];
+        } else {
+            $ipCliente = $_SERVER["REMOTE_ADDR"];
+        }
+
+        return $ipCliente;
+    }
 }
-?>

@@ -53,6 +53,9 @@ use Yii;
  * @property ClientesCiudadanosDetalles[] $clientesCiudadanosDetalles
  * @property Notificacion[] $notificacions
  * @property Notificacion[] $notificacions0
+ * @property text access_token
+ * @property text refresh_token
+ * @property string expires
  */
 class User extends \yii\db\ActiveRecord
 {   
@@ -79,14 +82,14 @@ class User extends \yii\db\ActiveRecord
             [['username'], 'unique'],
             [['email'], 'checkEmail'],
             [['password_reset_token'], 'unique'],
-            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::className(), 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
-            [['idRol'], 'exist', 'skipOnError' => true, 'targetClass' => Roles::className(), 'targetAttribute' => ['idRol' => 'idRol']],
-            [['idUserTipo'], 'exist', 'skipOnError' => true, 'targetClass' => UserTipo::className(), 'targetAttribute' => ['idUserTipo' => 'idUserTipo']],
+            [['idGdTrdDependencia'], 'exist', 'skipOnError' => true, 'targetClass' => GdTrdDependencias::class, 'targetAttribute' => ['idGdTrdDependencia' => 'idGdTrdDependencia']],
+            [['idRol'], 'exist', 'skipOnError' => true, 'targetClass' => Roles::class, 'targetAttribute' => ['idRol' => 'idRol']],
+            [['idUserTipo'], 'exist', 'skipOnError' => true, 'targetClass' => UserTipo::class, 'targetAttribute' => ['idUserTipo' => 'idUserTipo']],
         ];
     }
 
     public function checkEmail($attribute, $params, $validator)
-    {
+    {   
         if ($this->id != null) {
             $user = User::find()->where(['id' => $this->id])->one();
         }
@@ -99,9 +102,9 @@ class User extends \yii\db\ActiveRecord
             }
             $user = $user->one();
 
-            if ($user != null) {
-                $this->addError($attribute, HelperLanguageSelector::getTranslation('correoExistente') . $this->id );
-            }
+            // if ($user != null) {
+            //     $this->addError($attribute, HelperLanguageSelector::getTranslation('correoExistente') . $this->id );
+            // }
 
         }
     }
@@ -129,7 +132,10 @@ class User extends \yii\db\ActiveRecord
             'ldap' => 'Ldap',
             'verification_token' => 'Verification Token',
             'idGdTrdDependencia' => 'Id Gd Trd Dependencia',
-            'licenciaAceptada' => 'licencia Aceptada'
+            'licenciaAceptada' => 'licencia Aceptada',
+            'access_token' => 'Token Acceso Oauth2',
+            'refresh_token' => 'Token de refresco Oauth2',
+            'expires' => 'Tiempo de expiración token Oauth2',
         ];
     }
 
@@ -140,7 +146,7 @@ class User extends \yii\db\ActiveRecord
      */
     public function getClientesCiudadanosDetalles()
     {
-        return $this->hasMany(ClientesCiudadanosDetalles::className(), ['idUser' => 'id']);
+        return $this->hasMany(ClientesCiudadanosDetalles::class, ['idUser' => 'id']);
     }
 
      /**
@@ -150,7 +156,7 @@ class User extends \yii\db\ActiveRecord
      */
     public function getNotificacions()
     {
-        return $this->hasMany(Notificacion::className(), ['idUserCreador' => 'id']);
+        return $this->hasMany(Notificacion::class, ['idUserCreador' => 'id']);
     }
 
     /**
@@ -160,7 +166,7 @@ class User extends \yii\db\ActiveRecord
      */
     public function getNotificacions0()
     {
-        return $this->hasMany(Notificacion::className(), ['idUserNotificado' => 'id']);
+        return $this->hasMany(Notificacion::class, ['idUserNotificado' => 'id']);
     }
 
     /**
@@ -168,7 +174,7 @@ class User extends \yii\db\ActiveRecord
      */
     public function getLogs()
     {
-        return $this->hasMany(Log::className(), ['idUser' => 'id']);
+        return $this->hasMany(Log::class, ['idUser' => 'id']);
     }
 
     /**
@@ -176,7 +182,7 @@ class User extends \yii\db\ActiveRecord
      */
     public function getGdTrdDependencia()
     {
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'idGdTrdDependencia']);
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'idGdTrdDependencia']);
     }
 
     /**
@@ -184,7 +190,7 @@ class User extends \yii\db\ActiveRecord
      */
     public function getRol()
     {
-        return $this->hasOne(Roles::className(), ['idRol' => 'idRol']);
+        return $this->hasOne(Roles::class, ['idRol' => 'idRol']);
     }
 
     /**
@@ -192,7 +198,7 @@ class User extends \yii\db\ActiveRecord
      */
     public function getUserTipo()
     {
-        return $this->hasOne(UserTipo::className(), ['idUserTipo' => 'idUserTipo']);
+        return $this->hasOne(UserTipo::class, ['idUserTipo' => 'idUserTipo']);
     }
 
     /**
@@ -200,7 +206,7 @@ class User extends \yii\db\ActiveRecord
      */
     public function getUserDetalles()
     {
-        return $this->hasOne(UserDetalles::className(), ['idUser' => 'id']);
+        return $this->hasOne(UserDetalles::class, ['idUser' => 'id']);
     }
 
     /**
@@ -208,7 +214,7 @@ class User extends \yii\db\ActiveRecord
      */
     public function getUserHistoryPasswords()
     {
-        return $this->hasMany(UserHistoryPassword::className(), ['idUser' => 'id']);
+        return $this->hasMany(UserHistoryPassword::class, ['idUser' => 'id']);
     }
 
     /**
@@ -218,7 +224,7 @@ class User extends \yii\db\ActiveRecord
     */
     public function getRadiRadicadoAnulados()
     {
-        return $this->hasMany(RadiRadicadoAnulado::className(), ['idResponsable' => 'id']);
+        return $this->hasMany(RadiRadicadoAnulado::class, ['idResponsable' => 'id']);
     }
 
     /** 
@@ -228,6 +234,6 @@ class User extends \yii\db\ActiveRecord
     */ 
     public function getGaPrestamos() 
     { 
-        return $this->hasMany(GaPrestamos::className(), ['idUser' => 'id']); 
+        return $this->hasMany(GaPrestamos::class, ['idUser' => 'id']); 
     } 
 }

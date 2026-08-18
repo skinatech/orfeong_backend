@@ -55,8 +55,8 @@ class GdExpedientesInclusion extends \yii\db\ActiveRecord
             [['idRadiRadicado', 'idGdExpediente'], 'required'],
             [['idRadiRadicado', 'idGdExpediente', 'estadoGdExpedienteInclusion'], 'integer'],
             [['creacionGdExpedienteInclusion'], 'safe'],
-            [['idGdExpediente'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientes::className(), 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idGdExpediente'], 'exist', 'skipOnError' => true, 'targetClass' => GdExpedientes::class, 'targetAttribute' => ['idGdExpediente' => 'idGdExpediente']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
         ];
     }
 
@@ -81,7 +81,7 @@ class GdExpedientesInclusion extends \yii\db\ActiveRecord
      */
     public function getGdExpediente()
     {
-        return $this->hasOne(GdExpedientes::className(), ['idGdExpediente' => 'idGdExpediente']);
+        return $this->hasOne(GdExpedientes::class, ['idGdExpediente' => 'idGdExpediente']);
     }
 
     /**
@@ -91,7 +91,7 @@ class GdExpedientesInclusion extends \yii\db\ActiveRecord
      */
     public function getRadiRadicado()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -101,7 +101,7 @@ class GdExpedientesInclusion extends \yii\db\ActiveRecord
      */
     public function getGdHistoricoExpedientes()
     {
-        return $this->hasMany(GdHistoricoExpedientes::className(), ['idGdExpedienteInclusion' => 'idGdExpedienteInclusion']);
+        return $this->hasMany(GdHistoricoExpedientes::class, ['idGdExpedienteInclusion' => 'idGdExpedienteInclusion']);
     }
 
 
@@ -111,6 +111,6 @@ class GdExpedientesInclusion extends \yii\db\ActiveRecord
     */
     public function getGaPrestamos()
     {
-        return $this->hasMany(GaPrestamos::className(), ['idGdExpedienteInclusion' => 'idGdExpedienteInclusion']);
+        return $this->hasMany(GaPrestamos::class, ['idGdExpedienteInclusion' => 'idGdExpedienteInclusion']);
     }
 }

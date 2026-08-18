@@ -196,6 +196,105 @@ class HelperGenerateExcel
     }
 
     /**
+     * Función para generar el excel de historico de expedientes 
+     * @param $path [String][Lugar de alojamiento del archivo de la expedientes]
+     * @param $fileName [String][Nombre del archivo]
+     * @param $sheets [Array][Estructura del archivo de excel] 
+     **/
+    public static function generarExcelExped($path, $fileName, $sheets){
+        // Crea un  nuevo archivo
+        $file = new Spreadsheet();
+
+        //Recorre todas las hojas a crear en el arhicvo excel
+        foreach($sheets as $sheetIndex => $sheetData){
+            //Crear una nueva hoja
+            if($sheetIndex > 0){
+                $file->createSheet();
+            }
+            //Se modifica las celdas            
+            $sheet = $file->setActiveSheetIndex($sheetIndex);
+            $sheet->setTitle($sheetData['sheetName']); // Nombre de las hojas del excel
+            //Seccion de modificacion por celdas
+            foreach ($sheetData['arrayExcel'] as $cell => $value) {
+                $sheet->SetCellValue($cell, $value);
+
+                //Autoajustar tamaño de la celda
+                $column = self::getColumn($cell);
+                $sheet->getColumnDimension('A')->setWidth(17);
+                $sheet->getColumnDimension('B')->setWidth(32);
+                $sheet->getColumnDimension('C')->setWidth(35);
+                $sheet->getColumnDimension('D')->setWidth(100);
+                $sheet->getStyle('D')->getAlignment()->setWrapText(true);
+                $sheet->getColumnDimension('E')->setWidth(20);
+                $sheet->getColumnDimension($column)->setAutoSize(false);            
+            }
+            foreach ($sheetData['mergeCells'] as $key => $value) {
+                $sheet->mergeCells($value);
+                $sheet->getStyle($value)->getAlignment()->setHorizontal('center');
+                $sheet->getStyle($value)->getFont()->setName('Arial');
+                $sheet->getStyle($value)->getFont()->setSize(10);
+            }
+    
+           
+            foreach ($sheetData['arrayTitulos'] as $key => $value) {
+                $sheet->getStyle($value)->getAlignment()->setHorizontal('left');
+                $sheet->getStyle($value)->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('22409A');
+                $sheet->getStyle($value)->getFont()->getColor()->setARGB('FFFFFF');
+                $sheet->getStyle($value)->getAlignment()->setHorizontal('center');
+                $sheet->getStyle($value)->getAlignment()->setVertical('center');
+                $sheet->getStyle($value)->getAlignment()->setWrapText(true); 
+                $sheet->getStyle($value)->getFont()->setName('Arial');
+                $sheet->getStyle($value)->getFont()->setSize(10);
+            }
+            
+            foreach ($sheetData['arrayCabeceras'] as $key => $value) {
+                $sheet->getStyle($value)->getFont()->setBold(true);
+                $sheet->getStyle($value)->getAlignment()->setHorizontal('center');
+                $sheet->getStyle($value)->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setARGB('22409A');
+                $sheet->getStyle($value)->getFont()->getColor()->setARGB('FFFFFF');
+            }
+    
+            # Este estilo de cuerpo es solo cuando se requiera alinear la información a la derecha
+            foreach ($sheetData['arrayCuerpo'] as $key => $value) {
+    
+                $sheet->getStyle($value)->getFont()->setName('Arial');
+                $sheet->getStyle($value)->getFont()->setSize(9);
+                $columnaAfectada = substr($value, 0, 1);
+                $sheet->getStyle($value)->getAlignment()->setHorizontal('center');
+                
+            }
+        }
+
+        /*** Validar creación de la carpeta ***/
+        $pathUploadFile = Yii::getAlias('@webroot') . "/" . $path . '/';
+
+        // Verificar ruta de la carpeta y crearla en caso de que no exista
+        if (!file_exists($pathUploadFile)) {
+            if (!FileHelper::createDirectory($pathUploadFile, $mode = 0775, $recursive = true)) {
+                return [
+                    'status'  => false,
+                    'message' => Yii::t('app', 'errorValidacion'),
+                    'errors' => ['error' => Yii::t('app', 'errorPathExcel') ],
+                    'rutaDocumento' => $pathUploadFile
+                ];
+            }
+        }
+        /*** Validar creación de la carpeta ***/
+
+        $rutaDocumento = $pathUploadFile . $fileName;        
+            
+        $writer = IOFactory::createWriter($file, 'Xlsx');
+        $writer->save($rutaDocumento);
+
+        return [
+            'status'  => true,
+            'message' => 'Ok',
+            'errors'  => [],
+            'rutaDocumento' => $rutaDocumento
+        ];
+    }
+
+    /**
      * Función para generar el excel de las TRDs 
      * @param $path [String][Lugar de alojamiento del archivo de la TRD]
      * @param $fileName [String][Nombre del archivo]
@@ -398,6 +497,7 @@ class HelperGenerateExcel
             if(isset($sheetData['columnDimensions'])){
                 foreach($sheetData['columnDimensions'] as $column => $dimension){
                     $sheet->getColumnDimension($column)->setWidth($dimension);
+                    $sheet->getStyle($column)->getAlignment()->setWrapText(true); 
                 }
             }
 
@@ -562,7 +662,7 @@ class HelperGenerateExcel
         $initRow = 2;
         foreach($content as $key => $data) {
             foreach($titles as $key2 => $title) {
-                $sheetDocument->setCellValueByColumnAndRow($key2 + 1, $initRow, strval($content[$key][$titles[$key2]['data']]));
+                $sheetDocument->setCellValue([$key2 + 1, $initRow], strval($content[$key][$titles[$key2]['data']]));
             }
 
             $initRow++;

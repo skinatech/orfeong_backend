@@ -21,13 +21,14 @@ use Yii;
 use yii\helpers\FileHelper;
 
 use api\models\CgGeneral;
+use api\models\CgEstados;
 
 
 class HelperFiles {
 
     public static function validateCgTamanoArchivo($fileUpload){
 
-        $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  Yii::$app->params['statusTodoText']['Activo']]);
+        $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
         if(!is_null($modelCgGeneral)){
                     

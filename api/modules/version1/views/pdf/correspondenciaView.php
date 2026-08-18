@@ -20,16 +20,16 @@
   <tbody>
 
     <tr>
-        <td rowspan="6" style="text-align: center;"> <img style="margin-top:20px;" height="160" width="160" src="<?=  Yii::getAlias('@api/web/img/logo.png') ?>"></td>
+        <td rowspan="6" style="text-align: center;"> <img style="margin-top:20px;" height="160" width="160" src="<?=  Yii::getAlias('@api/web/img/logoEntidad.png') ?>"></td>
     </tr>
 
     <tr>
-        <td colspan="4"> <b>  <?=  Yii::$app->params['cliente'] ?>  </b> </td>
+        <td colspan="4"> <b>  <?= $configNombreCliente; ?>  </b> </td>
     </tr>
 
     <tr>
         <td colspan="2"> <b> <?=  Yii::t('app', 'MsjDistriEnvioPdf')['NIT']; ?>  </b>  </td>
-        <td colspan="2"> <?= Yii::$app->params['nit'] ?> </td>
+        <td colspan="2"> <?= $configNitCliente; ?> </td>
     </tr>
 
     <tr>

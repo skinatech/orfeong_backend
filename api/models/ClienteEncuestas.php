@@ -55,7 +55,7 @@ class ClienteEncuestas extends \yii\db\ActiveRecord
             [['tokenClienteEncuesta', 'email'], 'string', 'max' => 255],
             [['fechaClienteEncuesta', 'creacionClienteEncuesta'], 'safe'],
             [['idClienteEncuesta'], 'unique'],
-            [['idCgEncuesta'], 'exist', 'skipOnError' => true, 'targetClass' => CgEncuestas::className(), 'targetAttribute' => ['idCgEncuesta' => 'idCgEncuesta']],
+            [['idCgEncuesta'], 'exist', 'skipOnError' => true, 'targetClass' => CgEncuestas::class, 'targetAttribute' => ['idCgEncuesta' => 'idCgEncuesta']],
         ];
     }
 
@@ -82,7 +82,7 @@ class ClienteEncuestas extends \yii\db\ActiveRecord
      */
     public function getIdCgEncuesta0()
     {
-        return $this->hasOne(CgEncuestas::className(), ['idCgEncuesta' => 'idCgEncuesta']);
+        return $this->hasOne(CgEncuestas::class, ['idCgEncuesta' => 'idCgEncuesta']);
     }
 
     /**
@@ -92,6 +92,6 @@ class ClienteEncuestas extends \yii\db\ActiveRecord
      */
     public function getEncuestaCalificaciones()
     {
-        return $this->hasMany(EncuestaCalificaciones::className(), ['idClienteEncuesta' => 'idClienteEncuesta']);
+        return $this->hasMany(EncuestaCalificaciones::class, ['idClienteEncuesta' => 'idClienteEncuesta']);
     }
 }

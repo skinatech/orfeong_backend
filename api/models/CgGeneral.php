@@ -34,6 +34,7 @@ use Yii;
  * @property int $idDependenciaPqrsCgGeneral Id dependencia del usuario Pqrs
  * @property int $estadoCgGeneral Estado configuración general
  * @property string $creacionCgGeneral Fecha creación
+ * @property string $LogoClienteCgGeneral direccion de almacenamiento del logo del cliente
  * @property int|null $tiempoInactividadCgGeneral Tiempo de inactividad de sesión en minutos
  * @property string $iniConsClienteCgGeneral Consecutivo donde va a iniciar el nit de los clientes (remitentes) en caso de no tener el dato. inicia en 4000001251, por el cliente
  * @property int $resolucionesCgGeneral
@@ -60,10 +61,10 @@ class CgGeneral extends \yii\db\ActiveRecord
         return [
             [['tamanoArchivoCgGeneral', 'diasLimiteCgGeneral', 'correoNotificadorAdminCgGeneral', 'correoNotificadorPqrsCgGeneral', 'diasNotificacionCgGeneral', 'terminoCondicionCgGeneral', 'diaRespuestaPqrsCgGeneral', 'idDependenciaPqrsCgGeneral', 'idPrestaPazYsalvoCgGeneral'], 'required'],
             [['diasLimiteCgGeneral', 'diasNotificacionCgGeneral', 'diaRespuestaPqrsCgGeneral', 'idDependenciaPqrsCgGeneral', 'estadoCgGeneral', 'tiempoInactividadCgGeneral', 'resolucionesCgGeneral', 'resolucionesIdCgGeneral', 'codDepePrestaEconomicasCgGeneral', 'idPrestaPazYsalvoCgGeneral'], 'integer'],
-            [['terminoCondicionCgGeneral'], 'string'],
+            [['terminoCondicionCgGeneral','LogoClienteCgGeneral'], 'string'],
             [['creacionCgGeneral'], 'safe'],
             [['tamanoArchivoCgGeneral'], 'string', 'max' => 20],
-            [['correoNotificadorAdminCgGeneral', 'correoNotificadorPqrsCgGeneral', 'resolucionesNameCgGeneral'], 'string', 'max' => 80],
+            [['correoNotificadorAdminCgGeneral', 'correoNotificadorPqrsCgGeneral', 'resolucionesNameCgGeneral', 'LogoClienteCgGeneral'], 'string', 'max' => 80],
             [['iniConsClienteCgGeneral'], 'string', 'max' => 15],
             [['codDepePrestaEconomicasCgGeneral'], 'string', 'max' => 6],
         ];
@@ -87,6 +88,7 @@ class CgGeneral extends \yii\db\ActiveRecord
             'estadoCgGeneral' => 'Estado Cg General',
             'creacionCgGeneral' => 'Creacion Cg General',
             'tiempoInactividadCgGeneral' => 'Tiempo Inactividad Cg General',
+            'LogoClienteCgGeneral' => 'Logo del Cliente Cg General',
             'iniConsClienteCgGeneral' => 'Ini Cons Cliente Cg General',
             'resolucionesCgGeneral' => 'Resoluciones Cg General',
             'resolucionesIdCgGeneral' => 'Resoluciones Id Cg General',
@@ -103,6 +105,6 @@ class CgGeneral extends \yii\db\ActiveRecord
      */
     public function getIdDependenciaPqrsCgGeneral0()
     {
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'idDependenciaPqrsCgGeneral']);
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'idDependenciaPqrsCgGeneral']);
     }
 }

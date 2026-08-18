@@ -1,5 +1,6 @@
 [<- Volver](README.md) \
 [Ver códigos de estado de respuesta utilizados en el sistema](codigos_estado_respuesta_utilizados.md)
+[Listado de actualizaciones](listado-actualizacion-1.1.md)
 
 # Skinatech v1.0
 

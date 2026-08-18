@@ -38,6 +38,7 @@ use api\models\GdTrdTiposDocumentalesTmp;
 use api\models\GdTrdTmp;
 use api\models\RolesTipoDocumental;
 use api\models\GdExpedientes;
+use api\models\CgEstados;
 use Yii;
 use yii\filters\auth\CompositeAuth;
 use yii\filters\auth\HttpBasicAuth;
@@ -58,7 +59,7 @@ class TrdTmpController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -66,15 +67,15 @@ class TrdTmpController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index' => ['GET'],
                     'index-one' => ['GET'],
@@ -154,7 +155,7 @@ class TrdTmpController extends Controller
                 //->innerJoin('gdTrdTiposDocumentalesTmp', 'gdTrdTmp.idGdTrdTipoDocumentalTmp=gdTrdTiposDocumentalesTmp.idGdTrdTipoDocumentalTmp')
                 $GdTrdTmp = HelperQueryDb::getQuery('innerJoin', $GdTrdTmp, 'gdTrdTiposDocumentalesTmp', ['gdTrdTiposDocumentalesTmp' => 'idGdTrdTipoDocumentalTmp', 'gdTrdTmp' => 'idGdTrdTipoDocumentalTmp']);
 
-            $GdTrdTmp = $GdTrdTmp->where(["estadoGdTrdTmp" => Yii::$app->params['statusTodoText']['Activo']]);
+            $GdTrdTmp = $GdTrdTmp->where(["estadoGdTrdTmp" => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
             //Se reitera $dataWhere para solo obtener los campos con datos
             foreach ($dataWhere as $field => $value) {
@@ -245,6 +246,9 @@ class TrdTmpController extends Controller
 
     public function actionAcceptVersion()
     {
+        ini_set('memory_limit', '2048M');
+        ini_set('max_execution_time', 300);
+        ini_set('default_socket_timeout', 300);
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
             $jsonSend = Yii::$app->request->post('jsonSend');
@@ -275,7 +279,7 @@ class TrdTmpController extends Controller
 
                     $modelDependeciaTmp = GdTrdDependenciasTmp::find()
                         ->where(['idGdTrdDependenciaTmp' => $idDependeciaTmp])
-                        ->andWhere(['estadoGdTrdDependenciaTmp' => Yii::$app->params['statusTodoText']['Activo']])
+                        ->andWhere(['estadoGdTrdDependenciaTmp' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                         ->one();
 
                     if(!is_null($modelDependeciaTmp)){
@@ -284,7 +288,7 @@ class TrdTmpController extends Controller
 
                         $modelDependencia = GdTrdDependencias::find()
                             ->where(['codigoGdTrdDependencia' => $codigoDependencia])
-                            ->andWhere(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->andWhere(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                             ->one();
 
                         // Si se encuentra información en la tabla real se procede a desactivar la TRD, de lo contrario no hace nada
@@ -318,7 +322,7 @@ class TrdTmpController extends Controller
                         // Busca con el id de la dependencia temporal los registros asociados a los mismos
                         $gdTrdTmp = GdTrdTmp::find()
                             ->where(['idGdTrdDependenciaTmp' => $idDependeciaTmp])
-                            ->andWhere(['estadoGdTrdTmp' => Yii::$app->params['statusTodoText']['Activo']])
+                            ->andWhere(['estadoGdTrdTmp' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                             ->all();
 
                         $idSubseries = [];
@@ -345,7 +349,7 @@ class TrdTmpController extends Controller
                                 $gdTrd->identificadorUnicoGdTrd = $uniqid;
                                 $gdTrdTipoDocumentalTmp = $value->gdTrdTipoDocumentalTmp;
                                 
-                                $nombreTipoDoc = GdTrdTiposDocumentales::findOne(['estadoTipoDocumental' => Yii::$app->params['statusTodoText']['Activo'], 'nombreTipoDocumental' => $gdTrdTipoDocumentalTmp->nombreTipoDocumentalTmp]);
+                                $nombreTipoDoc = GdTrdTiposDocumentales::findOne(['estadoTipoDocumental' => CgEstados::getCodigoEstado('statusTodoText', 'activo'), 'nombreTipoDocumental' => $gdTrdTipoDocumentalTmp->nombreTipoDocumentalTmp]);
 
                                 if (!$nombreTipoDoc) {
                                     
@@ -366,7 +370,7 @@ class TrdTmpController extends Controller
                                     } 
                                     
                                     # Consulta para obtener el estado y fecha del tipo documental
-                                    $gdTiposDoc = GdTrdTiposDocumentales::findOne(['estadoTipoDocumental' => Yii::$app->params['statusTodoText']['Activo'], 'nombreTipoDocumental' => $gdTrdTipoDocumentalTmp->nombreTipoDocumentalTmp]);
+                                    $gdTiposDoc = GdTrdTiposDocumentales::findOne(['estadoTipoDocumental' => CgEstados::getCodigoEstado('statusTodoText', 'activo'), 'nombreTipoDocumental' => $gdTrdTipoDocumentalTmp->nombreTipoDocumentalTmp]);
                                     $gdTrd->idGdTrdTipoDocumental = $gdTrdTiposDocumentales->idGdTrdTipoDocumental;
 
                                 } else {
@@ -390,15 +394,15 @@ class TrdTmpController extends Controller
 
                                 // Valida la información de las series documentales
                                 $modelSeries = GdTrdSeries::find()
-                                    ->where(['estadoGdTrdSerie' => Yii::$app->params['statusTodoText']['Activo']])
+                                    ->where(['estadoGdTrdSerie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                                     ->andWhere(['codigoGdTrdSerie' => $gdTrdSerieTmp->codigoGdTrdSerieTmp])
                                     ->andWhere(['nombreGdTrdSerie' => $gdTrdSerieTmp->nombreGdTrdSerieTmp])
                                     ->one();
 
                                 if (!$modelSeries) {
 
-                                    $nombreSerie = GdTrdSeries::findOne(['estadoGdTrdSerie' => Yii::$app->params['statusTodoText']['Activo'], 'nombreGdTrdSerie' => $gdTrdSerieTmp->nombreGdTrdSerieTmp]);
-                                    $codigoSerie = GdTrdSeries::findOne(['estadoGdTrdSerie' => Yii::$app->params['statusTodoText']['Activo'], 'codigoGdTrdSerie' => $gdTrdSerieTmp->codigoGdTrdSerieTmp]);
+                                    $nombreSerie = GdTrdSeries::findOne(['estadoGdTrdSerie' => CgEstados::getCodigoEstado('statusTodoText', 'activo'), 'nombreGdTrdSerie' => $gdTrdSerieTmp->nombreGdTrdSerieTmp]);
+                                    $codigoSerie = GdTrdSeries::findOne(['estadoGdTrdSerie' => CgEstados::getCodigoEstado('statusTodoText', 'activo'), 'codigoGdTrdSerie' => $gdTrdSerieTmp->codigoGdTrdSerieTmp]);
 
                                     // Si el nombre o el código de la serie que existe en la base de datos son diferentes a los que estan llegando por POST se generar error que ya existen los códigos
                                     if ($codigoSerie && $nombreSerie) {
@@ -433,7 +437,7 @@ class TrdTmpController extends Controller
                                         } 
 
                                         # Consulta para obtener el estado y fecha de la serie
-                                        $gdSerie = GdTrdSeries::findOne(['estadoGdTrdSerie' => Yii::$app->params['statusTodoText']['Activo'], 'nombreGdTrdSerie' => $gdTrdSerieTmp->nombreGdTrdSerieTmp]);
+                                        $gdSerie = GdTrdSeries::findOne(['estadoGdTrdSerie' => CgEstados::getCodigoEstado('statusTodoText', 'activo'), 'nombreGdTrdSerie' => $gdTrdSerieTmp->nombreGdTrdSerieTmp]);
                                         $gdTrd->idGdTrdSerie = $gdTrdSeries->idGdTrdSerie;
                                         $idSeries[$gdTrdSerieTmp->idGdTrdSerieTmp] = $gdTrd->idGdTrdSerie;
 
@@ -446,7 +450,7 @@ class TrdTmpController extends Controller
 
                                 // Valida la información de las subseries documentales
                                 $modelSubseries = GdTrdSubseries::find()
-                                    ->where(['estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo']])
+                                    ->where(['estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
                                     ->andWhere(['codigoGdTrdSubserie' => $gdTrdSubserieTmp->codigoGdTrdSubserieTmp])
                                     ->andWhere(['nombreGdTrdSubserie' => $gdTrdSubserieTmp->nombreGdTrdSubserieTmp])
                                     ->andWhere(['idGdTrdSerie' => $gdTrd->idGdTrdSerie])
@@ -455,9 +459,9 @@ class TrdTmpController extends Controller
                                 if (!$modelSubseries) {
 
                                     // Se valida que el nombre de la subserie no exista para la serie correspondiente
-                                    $nombreSubserie = GdTrdSubseries::findOne(['estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo'], 'nombreGdTrdSubserie' => $gdTrdSubserieTmp->nombreGdTrdSubserieTmp, 'idGdTrdSerie' => $gdTrd->idGdTrdSerie]);
+                                    $nombreSubserie = GdTrdSubseries::findOne(['estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo'), 'nombreGdTrdSubserie' => $gdTrdSubserieTmp->nombreGdTrdSubserieTmp, 'idGdTrdSerie' => $gdTrd->idGdTrdSerie]);
                                     // Se valida que el codigo de la subserie no exista para la serie correspondiente
-                                    $codigoSubserie = GdTrdSubseries::findOne(['estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo'], 'codigoGdTrdSubserie' => $gdTrdSubserieTmp->codigoGdTrdSubserieTmp, 'idGdTrdSerie' => $gdTrd->idGdTrdSerie]);
+                                    $codigoSubserie = GdTrdSubseries::findOne(['estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo'), 'codigoGdTrdSubserie' => $gdTrdSubserieTmp->codigoGdTrdSubserieTmp, 'idGdTrdSerie' => $gdTrd->idGdTrdSerie]);
 
                                     // Si el nombre o el código que existe en la base de datos son diferentes a lo que esta
                                     // llega por POST se generar error que ya existen los códigos
@@ -506,7 +510,7 @@ class TrdTmpController extends Controller
 
                                         }                                             
                                             # Consulta para obtener el estado y fecha de la subserie
-                                            $gdSubserie = GdTrdSubseries::findOne(['estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo'], 'nombreGdTrdSubserie' => $gdTrdSubserieTmp->nombreGdTrdSubserieTmp]);
+                                            $gdSubserie = GdTrdSubseries::findOne(['estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo'), 'nombreGdTrdSubserie' => $gdTrdSubserieTmp->nombreGdTrdSubserieTmp]);
 
                                         $gdTrd->idGdTrdSubserie = $gdTrdSubseries->idGdTrdSubserie;
                                         $idSubseries[$gdTrdSubserieTmp->idGdTrdSubserieTmp] = $gdTrdSubseries->idGdTrdSubserie;
@@ -608,7 +612,7 @@ class TrdTmpController extends Controller
 
                                     if(!is_null($gdTrdSubseries)) {
                                         # Consulta para obtener el estado y fecha de la subserie
-                                        $gdSubserie = GdTrdSubseries::findOne(['estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo'], 'nombreGdTrdSubserie' => $gdTrdSubserieTmp->nombreGdTrdSubserieTmp]);
+                                        $gdSubserie = GdTrdSubseries::findOne(['estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo'), 'nombreGdTrdSubserie' => $gdTrdSubserieTmp->nombreGdTrdSubserieTmp]);
 
                                     }
                                 }
@@ -1113,7 +1117,7 @@ class TrdTmpController extends Controller
                 // Se consulta la configuración del cliente para la lectura de la TRD
                 // se valida que llegue soporte ya que si llega se debe mandar al frontend para que muestre los datos
                 // de lo contrario no se deben enviar.
-                $modelCgTrd = CgTrd::findOne(['estadoCgTrd' => Yii::$app->params['statusTodoText']['Activo']]);
+                $modelCgTrd = CgTrd::findOne(['estadoCgTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
                 if (!is_null($modelCgTrd->columnPSoporteCgTrd) || !is_null($modelCgTrd->columnESoporteCgTrd)) {
                     $soporte = true;
@@ -1272,7 +1276,7 @@ class TrdTmpController extends Controller
 
         $gdTrd = GdTrd::find()
             ->where(['idGdTrdDependencia' => $idGdTrdDependencia])
-            ->andWhere(["estadoGdTrd" => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(["estadoGdTrd" => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->all();
 
         if (empty($gdTrd)) {
@@ -1297,7 +1301,7 @@ class TrdTmpController extends Controller
                 }
 
                 // Se procede a inactivar los tipos documentales asignados a la dependencia seleccionada
-                $gdTrdItem->gdTrdTipoDocumental->estadoTipoDocumental = Yii::$app->params['statusTodoText']['Inactivo'];
+                $gdTrdItem->gdTrdTipoDocumental->estadoTipoDocumental = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
 
                 if ($gdTrdItem->gdTrdTipoDocumental->save()) {
                     $todoOk = true;
@@ -1321,8 +1325,8 @@ class TrdTmpController extends Controller
                     }
                 }
                 // Se procede a inactivar las subseries asignadas a la dependencia seleccionada en el listado
-                if($gdTrdItem->gdTrdSubserie->estadoGdTrdSubserie != Yii::$app->params['statusTodoText']['Inactivo']){
-                    $gdTrdItem->gdTrdSubserie->estadoGdTrdSubserie = Yii::$app->params['statusTodoText']['Inactivo'];
+                if($gdTrdItem->gdTrdSubserie->estadoGdTrdSubserie != CgEstados::getCodigoEstado('statusTodoText', 'inactivo')){
+                    $gdTrdItem->gdTrdSubserie->estadoGdTrdSubserie = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                     if ($gdTrdItem->gdTrdSubserie->save()) {
                         $todoOk = true;
                     } else {
@@ -1333,8 +1337,8 @@ class TrdTmpController extends Controller
                 
 
                 // Se procede a inactivar las series asignadas a la dependencia seleccionada en el listado
-                if($gdTrdItem->gdTrdSerie->estadoGdTrdSerie != Yii::$app->params['statusTodoText']['Inactivo']){
-                    $gdTrdItem->gdTrdSerie->estadoGdTrdSerie = Yii::$app->params['statusTodoText']['Inactivo'];
+                if($gdTrdItem->gdTrdSerie->estadoGdTrdSerie != CgEstados::getCodigoEstado('statusTodoText', 'inactivo')){
+                    $gdTrdItem->gdTrdSerie->estadoGdTrdSerie = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                     if ($gdTrdItem->gdTrdSerie->save()) {
                         $todoOk = true;
                     } else {
@@ -1344,8 +1348,8 @@ class TrdTmpController extends Controller
                 }                
 
                 // Se procede a inactivar la dependencia seleccionada
-                if($gdTrdItem->gdTrdDependencia->estadoGdTrdDependencia != Yii::$app->params['statusTodoText']['Inactivo']){
-                    $gdTrdItem->gdTrdDependencia->estadoGdTrdDependencia = Yii::$app->params['statusTodoText']['Inactivo'];
+                if($gdTrdItem->gdTrdDependencia->estadoGdTrdDependencia != CgEstados::getCodigoEstado('statusTodoText', 'inactivo')){
+                    $gdTrdItem->gdTrdDependencia->estadoGdTrdDependencia = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                     $idRegional = $gdTrdItem->gdTrdDependencia->idCgRegional;
                     if ($gdTrdItem->gdTrdDependencia->save()) {
                         $todoOk = true;
@@ -1356,8 +1360,8 @@ class TrdTmpController extends Controller
                 }                
 
                 // Se procede a inactivar los registros asignados a la trd
-                if($gdTrdItem->estadoGdTrd != Yii::$app->params['statusTodoText']['Inactivo']){
-                    $gdTrdItem->estadoGdTrd = Yii::$app->params['statusTodoText']['Inactivo'];
+                if($gdTrdItem->estadoGdTrd != CgEstados::getCodigoEstado('statusTodoText', 'inactivo')){
+                    $gdTrdItem->estadoGdTrd = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                     if ($gdTrdItem->save()) {
     
     
@@ -1456,7 +1460,7 @@ class TrdTmpController extends Controller
 
         $gdDependenciasHijas = GdTrdDependencias::find()
             ->where(['codigoGdTrdDepePadre' => $idDependenciaAntiguo])
-            ->andWhere(["estadoGdTrdDependencia" => Yii::$app->params['statusTodoText']['Activo']])
+            ->andWhere(["estadoGdTrdDependencia" => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->all();
 
         if (!empty($gdDependenciasHijas)) {

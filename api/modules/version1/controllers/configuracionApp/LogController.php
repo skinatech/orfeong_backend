@@ -36,6 +36,7 @@ use yii\filters\auth\CompositeAuth;
 use api\models\Log;
 use api\models\UserDetalles;
 use api\models\RolesOperaciones;
+use api\models\CgEstados;
 
 /**
  * LogController implements the CRUD actions for Log model.
@@ -56,7 +57,7 @@ class LogController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -64,15 +65,15 @@ class LogController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'view'  => ['GET'],
@@ -211,8 +212,8 @@ class LogController extends Controller
                     'fechaLog'        		=> $infoRelation->fechaLog,
                     'moduloLog'				=> $nombreModulo,
                     'eventoLog'				=> $infoRelation->eventoLog,
-                    'statusText'            => Yii::t('app', 'statusTodoNumber')[10],
-                    'status'                => 10,
+                    // 'statusText'            => CgEstados::getCodigoEstado('statusTodoText', 'activo'),
+                    // 'status'                => 10,
                     'rowSelect'             => false,
                     'idInitialList'         => 0
                 );

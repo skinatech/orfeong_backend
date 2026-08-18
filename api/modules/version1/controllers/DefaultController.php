@@ -25,6 +25,7 @@ use yii\filters\auth\HttpBearerAuth;
 use yii\filters\auth\QueryParamAuth;
 use yii\filters\auth\CompositeAuth;
 use api\components\HelperEncryptAes;
+use api\models\CgEstados;
 
 /**
  * Default controller for the `version1` module
@@ -35,7 +36,7 @@ class DefaultController extends Controller
     {
         return [
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'],
@@ -43,18 +44,18 @@ class DefaultController extends Controller
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     //'index'  => ['GET'],
                     'authorization-user' => ['GET'],
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
         ];
@@ -73,19 +74,30 @@ class DefaultController extends Controller
      * @return [array]
      */
     public function actionAuthorizationUser() {
-        $operacionesUsers = [];
+        try{
+            $operacionesUsers = [];
 
-        foreach(Yii::$app->user->identity->rol->rolesTiposOperaciones as $key => $rolOperacionVal)
-        {
-            $operacionesUsers[] = $rolOperacionVal->rolOperacion->nombreRolOperacion;            
+            foreach(Yii::$app->user->identity->rol->rolesTiposOperaciones as $key => $rolOperacionVal)
+            {
+                $operacionesUsers[] = $rolOperacionVal->rolOperacion->nombreRolOperacion;            
+            }
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => 'Ok',
+                'data' => $operacionesUsers,
+                'status' => 200
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        }catch (\Exception $e) {
+            Yii::error("Error en actionAuthorizationUser: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
+            ];
         }
-        Yii::$app->response->statusCode = 200;
-        $response = [
-            'message' => 'Ok',
-            'data' => $operacionesUsers,
-            'status' => 200
-        ];
-        return HelperEncryptAes::encrypt($response, true);
+        
     }
 
     public function actionMenuUser() {
@@ -108,7 +120,7 @@ class DefaultController extends Controller
         ksort($menuFilter);
 
         foreach($menuFilter as $key => $menuFilterVal) {
-            if ($menuFilterVal['statusModulo'] == Yii::$app->params['statusTodoText']['Activo']) {
+            if ($menuFilterVal['statusModulo'] == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
                 $menu[] = $menuFilterVal;
             }
         }
@@ -146,5 +158,4 @@ class DefaultController extends Controller
         ];
         return HelperEncryptAes::encrypt($response, true);
     }
-
 }

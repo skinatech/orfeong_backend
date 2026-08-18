@@ -1,3 +1,5 @@
 <?php
 return [
+    # Motor utilizado para la base de datos principal: ['MYSQL', 'POSTGRESQL', 'MSSQL', 'ORACLE']
+    'motorDB' => 'MYSQL',
 ];

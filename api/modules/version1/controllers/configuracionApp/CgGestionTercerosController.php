@@ -5,8 +5,8 @@
  * Descripcion Larga
  *
  * @category     Gestion Documental
- * @package      Orfeo NG 
- * @subpackage   XXXX 
+ * @package      Orfeo NG
+ * @subpackage   XXXX
  * @author       Skina Technologies SAS (http://www.skinatech.com)
  * @license      Mixta <https://orfeolibre.org/inicio/licencia-de-orfeo-ng/>
  * @license      ./LICENSE.txt
@@ -34,7 +34,6 @@ use yii\filters\auth\QueryParamAuth;
 use api\components\HelperLanguageSelector;
 use api\components\HelperEncryptAes;
 use api\components\HelperLog;
-use api\components\HelperRadicacion;
 use api\components\HelperValidatePermits;
 use api\components\HelperDynamicForms;
 use api\components\HelperGenerateExcel;
@@ -45,6 +44,7 @@ use api\modules\version1\controllers\configuracionApp\ConfiguracionGeneralContro
 use api\models\CgGeneral;
 
 use common\models\User;
+use api\models\CgEstados;
 use api\models\Clientes;
 use api\models\ClientesCiudadanosDetalles;
 use api\models\NivelGeografico1;
@@ -55,16 +55,18 @@ use api\models\TiposIdentificacion;
 use api\models\TiposPersonas;
 
 use api\components\HelperQueryDb;
+use api\modules\version1\controllers\pdf\PdfController;
 
 
 use PhpOffice\PhpSpreadsheet\IOFactory;
-use api\modules\version1\controllers\correo\CorreoController;
 
 /**
  * RadiAgendaController implements the CRUD actions for RadiAgendaRadicados model.
  */
 class CgGestionTercerosController extends Controller
 {
+    private string $path;
+
     /**
      * {@inheritdoc}
      */
@@ -78,7 +80,7 @@ class CgGestionTercerosController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -86,15 +88,15 @@ class CgGestionTercerosController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index' => ['GET'],
                     'index-one'  => ['GET'],
@@ -112,6 +114,56 @@ class CgGestionTercerosController extends Controller
     {
         parent::init();
         HelperLanguageSelector::getPreferredLanguage();
+        $this->path = Yii::getAlias('@webroot') . "/" . Yii::$app->params['routeDownloads'] . "/" . "terceros/";
+        if (!file_exists($this->path)) {
+            if (!FileHelper::createDirectory($this->path, $mode = 0775, $recursive = true)) {
+                return false;
+            }
+        }
+    }
+    public static function createFileToDownload($dataTitles, $dataFile, $type, $nameFile) {
+        $typeFile = "";
+        $responseReturn = [];
+
+        $path = Yii::getAlias('@webroot') .
+            "/" . Yii::$app->params['routeDownloads'] .
+            "/" . "terceros" .
+            "/" . $type . "/";
+
+        /*** Validar creación de la carpeta***/
+        if (!file_exists($path)) {
+            if (!FileHelper::createDirectory($path, $mode = 0775, $recursive = true)) {
+                return false;
+            }
+        }
+        /*** Fin Validar creación de la carpeta***/
+
+        if ($type === 'pdf' || $type === 'print') {
+            $typeFile = ".pdf";
+            $dataUser = [
+                'nombre' => '',
+                'cargo'  => '',
+                'fecha'  => date("Y-m-d H:i A")
+            ];
+            $footer = Yii::t('app','footerFormatoUnicoInv');
+
+            $dataCreateFile = array('titles' => $dataTitles, 'data' => $dataFile);
+
+            PdfController::generar_pdf_formatoh('GestionTerceros','createFileReport', $nameFile, $path, $dataCreateFile, [], $dataUser, $footer);
+        }
+
+        if ($type === 'xlsx' || $type === 'csv') {
+            $typeFile = "." .$type;
+            $responseReturn = HelperGenerateExcel::generateReporte($path, $nameFile, $dataTitles, $dataFile, ($type === 'xlsx') ? 'Xlsx' : 'Csv');
+        }
+
+        if(file_exists($path . $nameFile . $typeFile)) {
+            $pathFile = $path . $nameFile . $typeFile;
+        } else {
+            return false;
+        }
+
+        return array('return' => $responseReturn, 'path' => $pathFile);
     }
 
     /**
@@ -120,6 +172,10 @@ class CgGestionTercerosController extends Controller
      */
     public function actionIndex($request)
     {
+        ini_set('memory_limit', '3073741824');
+        ini_set('max_execution_time', 900);
+        ini_set("pcre.backtrack_limit", "3000000");
+
         /** Validar permisos del módulo */
         if (HelperValidatePermits::validateUserPermits(Yii::$app->controller->route, Yii::$app->user->identity->rol->rolesTiposOperaciones)) {
 
@@ -137,11 +193,11 @@ class CgGestionTercerosController extends Controller
             //Lista de radicados
             $dataList = [];   
             $dataBase64Params = "";
-            $limitRecords = Yii::$app->params['limitRecords'];
             
             //Se reitera el $request y obtener la informacion retornada
             $dataWhere = [];
-            if ( is_array($request)) {
+
+            if ( isset($request['filterOperation']) && is_array($request)) {
                 foreach($request['filterOperation'] as $field) {
                     foreach($field as $key => $info){
 
@@ -150,8 +206,12 @@ class CgGestionTercerosController extends Controller
                             continue;
                         }
 
+                        if(isset($info) && !empty(trim($info))){
+                            $dataWhere[$key] =  $info;
+                        }
+
                         //Se valida que los campos del filtro no esten vacios y se construye $dataWhere
-                        if ($key == 'fechaInicial' || $key == 'fechaFinal') {
+                        /*if ($key == 'fechaInicial' || $key == 'fechaFinal') {
                             if( isset($info) && $info !== null && trim($info) !== ''){
                                $dataWhere[$key] =  $info;
                             }
@@ -159,7 +219,7 @@ class CgGestionTercerosController extends Controller
                             if( isset($info) && $info !== null && trim($info) != '' ){
                                 $dataWhere[$key] = $info;
                             }
-                        }
+                        }*/
                     }
                 }
             }
@@ -167,25 +227,19 @@ class CgGestionTercerosController extends Controller
             // Consulta para relacionar la informacion de dependencias y obtener 100 registros, a partir del filtro
             $clientes = Clientes::find();
             //->leftJoin('clientesCiudadanosDetalles', ' clientesCiudadanosDetalles . idCliente  =  clientes . idCliente ');
-            $clientes = HelperQueryDb::getQuery('leftJoin', $clientes, 'clientesCiudadanosDetalles', ['clientes' => 'idCliente', 'clientesCiudadanosDetalles' => 'idCliente']);
+            //$clientes = HelperQueryDb::getQuery('leftJoin', $clientes, 'clientesCiudadanosDetalles', ['clientes' => 'idCliente', 'clientesCiudadanosDetalles' => 'idCliente']);
             //Se reitera $dataWhere para solo obtener los campos con datos
 
             foreach($dataWhere as $field => $value){
                 switch ($field) {
 
-                    case 'idTipoPersona': 
+                    case 'idNivelGeografico1':
+                    case 'idNivelGeografico2':
+                    case 'idNivelGeografico3':
+                    case 'idTipoPersona':
                         $clientes->andWhere(['IN', 'clientes.' . $field, $value]);
                     break;
-                    case 'idNivelGeografico1': 
-                        $clientes->andWhere(['IN', 'clientes.' . $field, $value]);
-                    break;
-                    case 'idNivelGeografico2': 
-                        $clientes->andWhere(['IN', 'clientes.' . $field, $value]);
-                    break;
-                    case 'idNivelGeografico3': 
-                        $clientes->andWhere(['IN', 'clientes.' . $field, $value]);
-                    break;
-                    case 'estadoCliente': 
+                    case 'estadoCliente':
                         $clientes->andWhere(['IN', 'clientes.' . $field, intval($value)]);
                     break;
                     case 'fechaInicial':
@@ -194,65 +248,167 @@ class CgGestionTercerosController extends Controller
                     case 'fechaFinal':
                         $clientes->andWhere(['<=', 'clientes.creacionCliente', trim($value) . Yii::$app->params['timeEnd']]);
                     break;
+                    case 'status':
+                        $clientes->andWhere(['IN', 'clientes.estadoCliente', $value]);
+                        break;
                     default:
                         $clientes->andWhere([Yii::$app->params['like'], $field , $value]);
                     break;
                 }
             }                
             //Limite de la consulta
+            if (is_array($request) && isset($request['typeDownload'])) {
+                if(!empty($limitRecords)){
+                     $clientes->limit($limitRecords);
+                }
 
-            $clientes->limit($limitRecords);
-            $modelClientes= $clientes->orderBy(['clientes.idCliente' => SORT_DESC])->all(); // Orden descendente para ver los últimos registros creados
+                $modelClientes = $clientes->orderBy(['clientes.idCliente' => SORT_ASC])->asArray()->all();
 
-            /** Ordenando array de forma reversa para que el initial-list lo maneje con el mismo estandar actual */
-            $modelClientes = array_reverse($modelClientes);
-            
-            foreach($modelClientes as $cliente){
+                $titulo = array_keys($modelClientes[0]);
 
-                $dataBase64Params = "";
-                $dataBase64Params = array(
-                    str_replace(array('/', '+'), array('_', '-'), base64_encode($cliente->idCliente ))
-                );
+                $modelClientes = array_map(function($item) {
+                    unset($item['id']);
+                    unset($item['status']);
+                    return $item;
+                }, $modelClientes);
 
-                $nivelGeografico1 = NivelGeografico1::findOne(['nivelGeografico1' => $cliente->idNivelGeografico1]);
-                $nivelGeografico2 = NivelGeografico2::findOne(['nivelGeografico2' => $cliente->idNivelGeografico2]);
-                $nivelGeografico3 = NivelGeografico3::findOne(['nivelGeografico3' => $cliente->idNivelGeografico3]);
+                if ($request['typeDownload'] === 'xlsx' || $request['typeDownload'] === 'csv') {
+                    $csv = $this->path. 'terceros_.csv';
+                    if (file_exists($csv)) {
+                        unlink($csv);
+                    }
+                    //abre el archivo para signar los respectivos datos
+                    $file = fopen($csv, 'w');
+                    //asigna el nombre de las columnas
+                    fputcsv($file, $titulo);
 
-                $dataList[] = [
-                    'data' => $dataBase64Params,
-                    'id' => $cliente->idCliente,
-                    'nombreCliente' => $cliente->nombreCliente,
-                    'identificacion' =>  $cliente->numeroDocumentoCliente,
-                    'tipoPersona' => $cliente->tipoPersona->tipoPersona,
-                    'correoElectronico' => $cliente->correoElectronicoCliente,
-                    'direccionCliente' => $cliente->direccionCliente,
-                    'telefonoCliente' => $cliente->telefonoCliente ?? 'N/A',
-                    'codigoSap' => $cliente->codigoSap,
-                    'creacionCliente' => date("Y-m-d", strtotime($cliente->creacionCliente)),
-                    'nivelGeografico1' => $nivelGeografico1->nomNivelGeografico1,
-                    'nivelGeografico2' => $nivelGeografico2->nomNivelGeografico2,
-                    'nivelGeografico3' => $nivelGeografico3->nomNivelGeografico3,
-                    'status' => $cliente->estadoCliente,
-                    'statusText' =>  Yii::t('app', 'statusTodoNumber')[$cliente->estadoCliente], 
-                    'rowSelect' => false,
-                    'idInitialList' => 0
+                    //asigna todos los datos al archivo CSV
+                    array_map(fn($row) => fputcsv($file, $row), $modelClientes);
+                    //CERRAR EL DOCUMENTO
+                    fclose($file);
+
+                    #valida si se hay que convertir a xlsx
+                    if ($request['typeDownload'] === 'xlsx') {
+                        $xlsx = $this->path. 'terceros_.xlsx';
+                        if (file_exists($xlsx)) {
+                            unlink($xlsx);
+                        }
+                        //convierte a excel
+                        exec("unoconvert $csv $xlsx");
+                        $csv = $xlsx;
+                    }
+                    $responseCreateFile =  array('return' => [], 'path' => $csv);
+                }else {
+                    $dataListPdf = [];
+
+                    foreach ($modelClientes as $cliente) {
+                        $nivelGeografico1 = NivelGeografico1::findOne(['nivelGeografico1' => $cliente['idNivelGeografico1']]);
+                        $nivelGeografico2 = NivelGeografico2::findOne(['nivelGeografico2' => $cliente['idNivelGeografico2']]);
+                        $nivelGeografico3 = NivelGeografico3::findOne(['nivelGeografico3' => $cliente['idNivelGeografico3']]);
+
+                        $dataListPdf[] = [
+                            'documentoIdentidad' => $cliente['numeroDocumentoCliente'] ?? '',
+                            'nombreCompleto'     => trim(
+                                ($cliente['nombreCliente'] ?? '') . ' ' .
+                                ($cliente['primerApellidoCliente'] ?? '') . ' ' .
+                                ($cliente['segundoApellidoCliente'] ?? '')
+                            ),
+                            'correo'             => $cliente['correoElectronicoCliente'] ?? '',
+                            'direccion'          => $cliente['direccionCliente'] ?? '',
+                            'telefono'           => $cliente['telefonoCliente'] ?? '',
+                            'departamento'       => $nivelGeografico1 ? $nivelGeografico1->nomNivelGeografico1 : '',
+                            'municipio'          => $nivelGeografico3 ? $nivelGeografico3->nomNivelGeografico3 : '',
+                            'fechaCreacion'      => date("Y-m-d", strtotime($cliente['creacionCliente'])),
+                        ];
+                    }
+
+                    $dataTitles = [
+                        ['title' => 'Documento',        'data' => 'documentoIdentidad'],
+                        ['title' => 'Nombre Cliente',   'data' => 'nombreCompleto'],
+                        ['title' => 'Correo',           'data' => 'correo'],
+                        ['title' => 'Dirección',        'data' => 'direccion'],
+                        ['title' => 'Teléfono',         'data' => 'telefono'],
+                        ['title' => 'Departamento',     'data' => 'departamento'],
+                        ['title' => 'Municipio',        'data' => 'municipio'],
+                        ['title' => 'Fecha Creación',   'data' => 'fechaCreacion'],
+                    ];
+
+                    $responseCreateFile = $this->createFileToDownload($dataTitles, $dataListPdf, $request['typeDownload'], 'terceros_' . Yii::$app->user->identity->id);
+                }
+
+                Yii::$app->response->statusCode = 200;
+                if (!$responseCreateFile) {
+                    $response = [
+                        'typeMsg' => 'danger',
+                        'message' => 'No fue posible crear el archivo',
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+
+                } else {
+                    $response = [
+                        'typeMsg' => 'success',
+                        'message' => 'Archivo creado correctamente y listo para descargar',
+                        'responseCreateFile' => $responseCreateFile
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+            }else{
+                if(empty($limitRecords)){
+                    $limitRecords = 5000;
+                }
+                $clientes->limit($limitRecords);
+                $modelClientes= $clientes->orderBy(['clientes.idCliente' => SORT_ASC])->all(); // Orden descendente para ver los últimos registros creados
+                /** Ordenando array de forma reversa para que el initial-list lo maneje con el mismo estandar actual */
+                //$modelClientes = array_reverse($modelClientes);
+
+                foreach($modelClientes as $cliente){
+
+                    $dataBase64Params = "";
+                    $dataBase64Params = array(
+                        str_replace(array('/', '+'), array('_', '-'), base64_encode($cliente->idCliente ))
+                    );
+
+                    $nivelGeografico1 = NivelGeografico1::findOne(['nivelGeografico1' => $cliente->idNivelGeografico1]);
+                    $nivelGeografico2 = NivelGeografico2::findOne(['nivelGeografico2' => $cliente->idNivelGeografico2]);
+                    $nivelGeografico3 = NivelGeografico3::findOne(['nivelGeografico3' => $cliente->idNivelGeografico3]);
+
+                    $dataList[] = [
+                        'data' => $dataBase64Params,
+                        'id' => $cliente->idCliente,
+                        'nombreCliente' => $cliente->nombreCliente.' '.$cliente->segundoNombreCliente.' '.$cliente->primerApellidoCliente.' '.$cliente->segundoApellidoCliente,
+                        'segundoNombreCliente' => $cliente->segundoNombreCliente,
+                        'primerApellidoCliente' => $cliente->primerApellidoCliente,
+                        'segundoApellidoCliente' => $cliente->segundoApellidoCliente,
+                        'identificacion' =>  $cliente->numeroDocumentoCliente,
+                        'tipoPersona' => $cliente->tipoPersona->tipoPersona,
+                        'correoElectronico' => $cliente->correoElectronicoCliente,
+                        'direccionCliente' => $cliente->direccionCliente,
+                        'telefonoCliente' => $cliente->telefonoCliente ?? 'N/A',
+                        'codigoSap' => $cliente->codigoSap,
+                        'creacionCliente' => date("Y-m-d", strtotime($cliente->creacionCliente)),
+                        'nivelGeografico1' => $nivelGeografico1->nomNivelGeografico1,
+                        'nivelGeografico2' => $nivelGeografico2->nomNivelGeografico2,
+                        'nivelGeografico3' => $nivelGeografico3->nomNivelGeografico3,
+                        'status' => $cliente->estadoCliente,
+                        'statusText' =>  CgEstados::getTextoEstado('statusTodoText',$cliente->estadoCliente),
+                        'rowSelect' => false,
+                        'idInitialList' => 0
+                    ];
+                }
+
+                /** Validar que el formulario exista */
+                $formType = HelperDynamicForms::setListadoBD('indexCgTerceros');
+
+                Yii::$app->response->statusCode = 200;
+                $response = [
+                    'message' => 'Ok',
+                    'data' => $dataList,
+                    'filtersData' => HelperDynamicForms::setInputLimit($formType, $limitRecords),
+                    'infoLimitRecords' => (count($dataList) === $limitRecords) ? Yii::t('app', 'messageInputFilterLimit', ['limitRecords' => $limitRecords]) : false,
+                    'status' => 200,
                 ];
+                return HelperEncryptAes::encrypt($response, true);
             }
-
-            /** Validar que el formulario exista */
-            $formType = HelperDynamicForms::setListadoBD('indexCgTerceros'); 
-
-            Yii::$app->response->statusCode = 200;
-            $response = [
-                'message' => 'Ok',
-                'data' => $dataList,
-                'filtersData' => HelperDynamicForms::setInputLimit($formType, $limitRecords),
-                'infoLimitRecords' => (count($dataList) === $limitRecords) ? Yii::t('app', 'messageInputFilterLimit', ['limitRecords' => $limitRecords]) : false,
-                'status' => 200,
-            ];
-            return HelperEncryptAes::encrypt($response, true);
-
-
         } else {
             Yii::$app->response->statusCode = 200;
             $response = [
@@ -284,7 +440,7 @@ class CgGestionTercerosController extends Controller
         //*** Fin desencriptación GET ***//
 
         # Listado Tipo identificacion
-        $listTiposIdentificacion = TiposIdentificacion::find()->where(['estadoTipoIdentificacion' => Yii::$app->params['statusTodoText']['Activo']])->all();
+        $listTiposIdentificacion = TiposIdentificacion::find()->where(['estadoTipoIdentificacion' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
         foreach ($listTiposIdentificacion as $row) {
             $dataTiposIdentificacion[] = array(
                 "id" => (int) $row['idTipoIdentificacion'],
@@ -293,7 +449,7 @@ class CgGestionTercerosController extends Controller
         }
 
         # Listado TiposPersonas
-        $listPersonas = TiposPersonas::find()->where(['estadoPersona' => Yii::$app->params['statusTodoText']['Activo']])->all();
+        $listPersonas = TiposPersonas::find()->where(['estadoPersona' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->all();
         foreach ($listPersonas as $row) {
             $dataTiposPersonas[] = array(
                 "id" => (int) $row['idTipoPersona'],
@@ -391,13 +547,13 @@ class CgGestionTercerosController extends Controller
 
                     # Valores anteriores del modelo
                     $labels = $model->attributeLabels();
-                    $dataOld = $labels['estadoCliente'] . ': ' . Yii::$app->params['statusTodoNumber'][$model->estadoCliente];
+                    $dataOld = $labels['estadoCliente'] . ': ' . CgEstados::getTextoEstado('statusTodoText', $model->estadoCliente);
 
                     /** Definir el nuevo estado según el stado actual del cliente */
-                    if ($model->estadoCliente == yii::$app->params['statusTodoText']['Activo']) {
-                        $statusNew = Yii::$app->params['statusTodoText']['Inactivo'];
+                    if ($model->estadoCliente == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                        $statusNew = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
                     } else {
-                        $statusNew = Yii::$app->params['statusTodoText']['Activo'];
+                        $statusNew = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                     }
                     
                     $model->estadoCliente = $statusNew;
@@ -406,7 +562,7 @@ class CgGestionTercerosController extends Controller
 
                         # Valores nuevos del modelo
                         $labels = $model->attributeLabels();
-                        $dataNew = $labels['estadoCliente'] . ': ' . Yii::$app->params['statusTodoNumber'][$model->estadoCliente];
+                        $dataNew = $labels['estadoCliente'] . ': ' . CgEstados::getTextoEstado('statusTodoText', $model->estadoCliente);
 
                         /***  Log de Auditoria  ***/
                         HelperLog::logAdd(
@@ -414,7 +570,7 @@ class CgGestionTercerosController extends Controller
                             Yii::$app->user->identity->id, //Id user
                             Yii::$app->user->identity->username, //username
                             Yii::$app->controller->route, //Modulo
-                            Yii::$app->params['eventosLogText']['ChangeStatus'] . Yii::t('app','statusTodoNumber')[$model->estadoCliente] . ', id: '. $model->idCliente.' del cliente: '.$model->nombreCliente,// texto para almacenar en el evento
+                            Yii::$app->params['eventosLogText']['ChangeStatus'] .CgEstados::getTextoEstado('statusTodoText',$model->estadoCliente) . ', id: '. $model->idCliente.' del cliente: '.$model->nombreCliente,// texto para almacenar en el evento
                             $dataOld, //DataOld
                             $dataNew, //Data
                             array() //No validar estos campos
@@ -429,9 +585,9 @@ class CgGestionTercerosController extends Controller
 
                             # Valores nuevos del modelo
                             $labels = $clietesDetalles->attributeLabels();
-                            $dataOld = $labels['estadoClienteCiudadanoDetalle'] . ': ' . Yii::$app->params['statusTodoNumber'][$clietesDetalles->estadoClienteCiudadanoDetalle];
+                            $dataOld = $labels['estadoClienteCiudadanoDetalle'] . ': ' . CgEstados::getTextoEstado('statusTodoText', $clietesDetalles->estadoClienteCiudadanoDetalle);
 
-                            if ($statusNew == yii::$app->params['statusTodoText']['Inactivo']) {
+                            if ($statusNew == CgEstados::getCodigoEstado('statusTodoText', 'inactivo')) {
                                 $clietesDetalles->estadoClienteCiudadanoDetalle = $statusNew;
                                 $userModel->status = $statusNew;
                                 
@@ -463,11 +619,7 @@ class CgGestionTercerosController extends Controller
                                     $saveDataValid = false;
                                 } else {
                                     $labels = $model->attributeLabels();
-                                    $dataNew = $labels['estadoCliente'].': '.Yii::$app->params['statusTodoNumber'][$model->estadoCliente];
-    
-                                    # Envia la notificación de correo electronico al usuario de tramitar
-                                    $bodyMail = 'radicacion-html';    
-                                    $envioCorreo = CorreoController::envioAdjuntos($clietesDetalles->user->email, $headMailText, $textBody, $bodyMail, $modelAttach = null, $link = '', $subject, $nameButtonLink = 'buttonLinkRadicado', $buttonDisplay = false);
+                                    $dataNew = $labels['estadoCliente'].': '.CgEstados::getTextoEstado('statusTodoText', $model->estadoCliente);
                                 }
 
                             }else {
@@ -479,7 +631,7 @@ class CgGestionTercerosController extends Controller
 
                         $dataResponse[] = array(
                             'id' => $model->idCliente, 'idInitialList' => $dataExplode[1] * 1,
-                            'status' => $model->estadoCliente, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoCliente],
+                            'status' => $model->estadoCliente, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoCliente),
                         );
 
                     } else {
@@ -497,7 +649,6 @@ class CgGestionTercerosController extends Controller
                         'message' => Yii::t('app', 'successUpdate'),
                         'data' => $dataResponse,
                         'errs' => $errs ?? [],
-                        'envioCorreo' => $envioCorreo ?? 'null',
                         'status' => 200,
                     ];
                     return HelperEncryptAes::encrypt($response, true);
@@ -558,7 +709,7 @@ class CgGestionTercerosController extends Controller
                     'id' => $dataExplode[0], 
                     'idInitialList' => $dataExplode[1] * 1,
                     'status' => $model['estadoCliente'], 
-                    'statusText' => Yii::t('app', 'statusTodoNumber')[$model['estadoCliente']]
+                    'statusText' => CgEstados::getTextoEstado('statusTodoText', $model['estadoCliente'])
                 );
             } else {
                 throw new NotFoundHttpException(Yii::t('app', 'notFoundHttpException'));
@@ -594,9 +745,40 @@ class CgGestionTercerosController extends Controller
 
         if(isset($modelClientes)){
             
+            //operaciones para extraer nombres y apellidos en un solo campo
+            if ( $modelClientes->idTipoPersona == 2 &&
+                empty($modelClientes->segundoNombreCliente) &&
+                empty($modelClientes->primerApellidoCliente) &&
+                empty($modelClientes->segundoApellidoCliente)) {
+                    
+                $nombreClienteExplode = explode(' ', $modelClientes->nombreCliente);
+                
+                if (count($nombreClienteExplode) == 2){
+                    $modelClientes->nombreCliente = $nombreClienteExplode[0];
+                    $modelClientes->primerApellidoCliente = $nombreClienteExplode[1];
+                }
+                elseif (count($nombreClienteExplode) == 3) {
+                    $modelClientes->nombreCliente = $nombreClienteExplode[0];
+                    $modelClientes->segundoNombreCliente = $nombreClienteExplode[1];
+                    $modelClientes->primerApellidoCliente = $nombreClienteExplode[2];
+                }
+                elseif (count($nombreClienteExplode) == 4) {
+                    $modelClientes->nombreCliente = $nombreClienteExplode[0];
+                    $modelClientes->segundoNombreCliente = $nombreClienteExplode[1];
+                    $modelClientes->primerApellidoCliente = $nombreClienteExplode[2];
+                    $modelClientes->segundoApellidoCliente = $nombreClienteExplode[3];
+                }
+                else {
+                    $modelClientes->nombreCliente = $nombreClienteExplode[0];
+                }
+            }
+
             $data['id'] = $modelClientes->idCliente;
             $data['idTipoPersona'] = $modelClientes->idTipoPersona;
             $data['nombreCliente'] = $modelClientes->nombreCliente;
+            $data['segundoNombreCliente'] = $modelClientes->segundoNombreCliente;
+            $data['primerApellidoCliente'] = $modelClientes->primerApellidoCliente;
+            $data['segundoApellidoCliente'] = $modelClientes->segundoApellidoCliente;
             $data['numeroDocumentoCliente'] = $modelClientes->numeroDocumentoCliente;
             $data['correoElectronicoCliente'] = $modelClientes->correoElectronicoCliente;
             $data['direccionCliente'] = $modelClientes->direccionCliente;
@@ -609,7 +791,7 @@ class CgGestionTercerosController extends Controller
             $data['idNivelGeografico1'] = $modelClientes->idNivelGeografico1;
 
             // Valida si tiene genero para que el formulario de caracterización se muestre
-            if( $modelClientes->clientesCiudadanosDetalles ){
+            if( $modelClientes->clientesCiudadanosDetalles && $modelClientes->clientesCiudadanosDetalles->estadoClienteCiudadanoDetalle == CgEstados::getCodigoEstado('statusTodoText', 'activo')){
                 $data['caracterizacion'] = 1;
                 $data['idUser'] = $modelClientes->clientesCiudadanosDetalles->idUser;
                 $data['idTipoIdentificacion'] = $modelClientes->clientesCiudadanosDetalles->idTipoIdentificacion;
@@ -666,7 +848,12 @@ class CgGestionTercerosController extends Controller
 
                 $terceros = $modelClientes->clientesCiudadanosDetalles;
 
-                $dataList[] = ['alias' => 'filingModule.NombreRazonSocial', 'value' => $modelClientes->nombreCliente];
+                $dataList[] = [
+                    'alias' => 'filingModule.NombreRazonSocial', 
+                    'value' => $modelClientes->nombreCliente . ' ' . $modelClientes->segundoNombreCliente
+                    . ' ' . $modelClientes->primerApellidoCliente. ' ' . $modelClientes->segundoApellidoCliente
+                ];
+
                 # Agrego tipo de identidad por "orden del view" si existen en clientesCiudadanosDetalles 
 
                 if(isset($modelClientes->clientesCiudadanosDetalles)){
@@ -681,6 +868,7 @@ class CgGestionTercerosController extends Controller
                 $dataList[] = ['alias' => 'Departamento',         'value' => $nivelGeografico2->nomNivelGeografico2];
                 $dataList[] = ['alias' => 'Municipio',            'value' => $nivelGeografico3->nomNivelGeografico3];
                 $dataList[] = ['alias' => 'Código SAP',           'value' => $modelClientes->codigoSap];
+               
                 # Agrego datos de caracterizacion si existen
                 if(isset($modelClientes->clientesCiudadanosDetalles)){
                     $dataList[] = ['alias' => 'Género',          'value' => Yii::$app->params['generoClienteCiudadanoDetalle'][0]['number'][$terceros->generoClienteCiudadanoDetalle]];
@@ -688,7 +876,7 @@ class CgGestionTercerosController extends Controller
                     $dataList[] = ['alias' => 'Vulnerabilidad',  'value' => Yii::$app->params['vulnerabilidadClienteCiudadanoDetalle']['number'][$terceros->vulnerabilidadClienteCiudadanoDetalle]]; 
                     $dataList[] = ['alias' => 'Etnia',           'value' => Yii::$app->params['etniaClienteCiudadanoDetalle'][0]['number'][$terceros->etniaClienteCiudadanoDetalle]]; 
                 }
-                $dataList[] = ['alias' => 'Estado', 'value' => Yii::t('app', 'statusTodoNumber')[$modelClientes->estadoCliente]];
+                $dataList[] = ['alias' => 'Estado', 'value' => CgEstados::getTextoEstado('statusTodoText', $modelClientes->estadoCliente)];
             }
 
             $dataLog = self::logDataCliente($modelClientes);
@@ -755,7 +943,6 @@ class CgGestionTercerosController extends Controller
                 //*** Fin desencriptación POST ***//
 
                 $transaction = Yii::$app->db->beginTransaction();
-                $envioCorreo = '';
 
                 # Se valida que si llega "0000" se debe asignar un consecutivo al documento de identidad
                 if($request['numeroDocumentoCliente'] == '0000'){
@@ -766,7 +953,7 @@ class CgGestionTercerosController extends Controller
                     $request['numeroDocumentoCliente'] = (string) $numeroDocConsecutivo;
 
                     # Una vez asignado el numero se actualiza el valor de la tabla
-                    $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  Yii::$app->params['statusTodoText']['Activo']]);
+                    $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
                     $modelCgGeneral->iniConsClienteCgGeneral = $request['numeroDocumentoCliente'];
                     $modelCgGeneral->save();
                 }
@@ -856,10 +1043,10 @@ class CgGestionTercerosController extends Controller
                     $model_user->setPassword($password);
                     $model_user->generateAuthKey();
                     $model_user->accessToken = $model_user->generateAccessToken();
-                    $model_user->intentos = 0; // Yii::$app->params['maxIntentosLogueo'];
+                    $model_user->intentos = 0;
                     $model_user->fechaVenceToken = date("Y-m-d",strtotime(date("Y-m-d")."+ ".Yii::$app->params['TimeExpireToken']." days"));
                     $model_user->ldap = false;
-                    $model_user->status = Yii::$app->params['statusTodoText']['Activo'];
+                    $model_user->status = CgEstados::getCodigoEstado('statusTodoText', 'activo');
     
                         if (!$model_user->save()) { 
                             $transaction->rollBack();
@@ -879,7 +1066,13 @@ class CgGestionTercerosController extends Controller
                     $model_clientes_detalles->idTipoIdentificacion =  Yii::$app->params['clientesciudadanosdetalles']['idTipoIdentificacion'];
                     $model_clientes_detalles->attributes = $request;
                     $model_clientes_detalles->telefonoFijoClienteCiudadanoDetalle = $request->telefonoCliente ?? '';
-    
+                    $model_clientes_detalles->actEcomicaClienteCiudadanoDetalle = Yii::$app->params['actEcomicaClienteCiudadanoDetalle']['text']['No'];
+                    $model_clientes_detalles->condDiscapacidadClienteCiudadanoDetalle = Yii::$app->params['condDiscapacidadClienteCiudadanoDetalle']['text']['No'];
+                    $model_clientes_detalles->estratoClienteCiudadanoDetalle = Yii::$app->params['estratoClienteCiudadanoDetalle']['text']['0'];
+                    $model_clientes_detalles->grupoInteresClienteCiudadanoDetalle = Yii::$app->params['grupoInteresClienteCiudadanoDetalle']['text']['No'];
+                    $model_clientes_detalles->grupoSisbenClienteCiudadanoDetalle = Yii::$app->params['grupoSisbenClienteCiudadanoDetalle']['text']['No tiene'];
+                    $model_clientes_detalles->escolaridadClienteCiudadanoDetalle = Yii::$app->params['escolaridadClienteCiudadanoDetalle']['text']['No'];         
+
                         if(!$model_clientes_detalles->save()){ 
                             $transaction->rollBack();
                             Yii::$app->response->statusCode = 200;
@@ -907,24 +1100,6 @@ class CgGestionTercerosController extends Controller
                     ); 
                     /***  Fin log Auditoria   ***/
 
-                    /* =========================== ENVIO CORREO BIENVENIDA =========================== */
-                    # Envio de correo al usuario tramitador Pqrs
-                    $headMailText  = Yii::t('app', 'headMailRegistroTerceros',[
-                        'nombreCiudadano' => $model_clientes->nombreCliente
-                    ]);       
-
-                    $textBody  = Yii::t('app', 'textBodyRegistroTerceros',[
-                        'username' => $model_user->username,
-                        'password' => $password
-                    ]);
-
-                    $bodyMail = 'radicacion-html'; 
-                    $subject =  Yii::t('app', 'BienvenidoA'); 
-        
-                    $envioCorreo = CorreoController::personalizePassword($model_user->email, $headMailText, $textBody, $bodyMail, $subject);
-                    /* =========================== ENVIO CORREO BIENVENIDA =========================== */
-
-
                 } else {  // Sino se almacena la información del cliente en el log
 
                     /***    Log de Auditoria  ***/
@@ -948,7 +1123,6 @@ class CgGestionTercerosController extends Controller
                 $response = [
                     'message' => Yii::t('app','successSave'),
                     'data' => [],
-                    'correo' => $envioCorreo,
                     'status' => 200,
                 ];
                 return HelperEncryptAes::encrypt($response, true);
@@ -1017,15 +1191,15 @@ class CgGestionTercerosController extends Controller
                     $request['numeroDocumentoCliente'] = (string) $numeroDocConsecutivo;
 
                     # Una vez asignado el numero se actualiza el valor de la tabla
-                    $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  Yii::$app->params['statusTodoText']['Activo']]);
+                    $modelCgGeneral = CgGeneral::findOne(['estadoCgGeneral' =>  CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
                     $modelCgGeneral->iniConsClienteCgGeneral = $request['numeroDocumentoCliente'];
                     $modelCgGeneral->save();
                 }
 
                 # Datos para la tabla clientes
-                $model_clientes = Clientes::findOne(['idCliente' => $request['id']]);
-                $modelClienteDetalle = ClientesCiudadanosDetalles::findOne(['idCliente' => $request['id']]);
-                
+                $model_clientes = Clientes::find()->where(['idCliente' => $request['id']])->one();
+                $modelClienteDetalle = ClientesCiudadanosDetalles::find()->where(['idCliente' => $request['id']])->one();
+
                 if($modelClienteDetalle){
 
                     if(Yii::$app->params['userPublicPage'] == $modelClienteDetalle->user->username){
@@ -1058,6 +1232,7 @@ class CgGestionTercerosController extends Controller
                     }
 
                     $modelClienteDetalle = ClientesCiudadanosDetalles::findOne(['idCliente' => $request['id']]);
+
                     if($modelClienteDetalle){
 
                         if(Yii::$app->params['userPublicPage'] == $modelClienteDetalle->user->username){
@@ -1098,21 +1273,117 @@ class CgGestionTercerosController extends Controller
 
                     # Datos para la tabla clientesCiudadanosDetalles
                     $model_clientes_detalles = ClientesCiudadanosDetalles::findOne(['idCliente' => $model_clientes->idCliente]);
+                    if(empty($model_clientes_detalles)){
+                        // Si no existe crea el usuario y la caracterización 
+                        # Datos para la tabla user
+                        $model_user = new User;   
+                        $model_user->username = (string) $model_clientes->numeroDocumentoCliente;
+                        $model_user->email = $model_clientes->correoElectronicoCliente;
+    
+                        $roles = (object) Roles::find()->where([Yii::$app->params['like'],'nombreRol', Yii::$app->params['RolUserPqrs']])->one();
+    
+                        if(!isset($roles)){
+                            $transaction->rollBack();  
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app','validExternalRole'),
+                                'data' => $roles->getErrors(),
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);   
+                        }
+
+                        $password = substr(str_shuffle("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"), 0, 8);
+    
+                        # Configuración general del id dependencia pqrs
+                        $configGeneral = ConfiguracionGeneralController::generalConfiguration();
+
+                        # Si la configuración esta activa devuelve el campo solicitado, sino emite un error
+                        if($configGeneral['status']){
+                            $idDependenciaUserPqrs = $configGeneral['data']['idDependenciaPqrsCgGeneral'];
+                        } else {
+
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'message' => Yii::t('app','errorValidacion'),
+                                'data' => ['error' => [$configGeneral['message']]],
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);
+                        }
+
+
+                        $model_user->idRol = $roles['idRol'];
+                        $model_user->idGdTrdDependencia = $idDependenciaUserPqrs;
+                        $model_user->idUserTipo = Yii::$app->params['tipoUsuario']['Externo'];
+                        $model_user->setPassword($password);
+                        $model_user->generateAuthKey();
+                        $model_user->accessToken = $model_user->generateAccessToken();
+                        $model_user->intentos = 0;
+                        $model_user->fechaVenceToken = date("Y-m-d",strtotime(date("Y-m-d")."+ ".Yii::$app->params['TimeExpireToken']." days"));
+                        $model_user->ldap = false;
+                        $model_user->status = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+    
+                        if (!$model_user->save()) { 
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'data' => $model_user->getErrors(),
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);  
+                        }
+    
+                        # Datos para la tabla clientesCiudadanosDetalles
+                        $model_clientes_detalles = new ClientesCiudadanosDetalles;  
+    
+                        $model_clientes_detalles->idCliente = $model_clientes->idCliente;
+                        $model_clientes_detalles->idUser = $model_user->id;
+                        $model_clientes_detalles->idTipoIdentificacion =  Yii::$app->params['clientesciudadanosdetalles']['idTipoIdentificacion'];
+                        $model_clientes_detalles->attributes = $request;
+                        $model_clientes_detalles->telefonoFijoClienteCiudadanoDetalle = $request->telefonoCliente ?? '';
+                        $model_clientes_detalles->actEcomicaClienteCiudadanoDetalle = Yii::$app->params['actEcomicaClienteCiudadanoDetalle']['text']['No'];
+                        $model_clientes_detalles->condDiscapacidadClienteCiudadanoDetalle = Yii::$app->params['condDiscapacidadClienteCiudadanoDetalle']['text']['No'];
+                        $model_clientes_detalles->estratoClienteCiudadanoDetalle = Yii::$app->params['estratoClienteCiudadanoDetalle']['text']['0'];
+                        $model_clientes_detalles->grupoInteresClienteCiudadanoDetalle = Yii::$app->params['grupoInteresClienteCiudadanoDetalle']['text']['No'];
+                        $model_clientes_detalles->grupoSisbenClienteCiudadanoDetalle = Yii::$app->params['grupoSisbenClienteCiudadanoDetalle']['text']['No tiene'];
+                        $model_clientes_detalles->escolaridadClienteCiudadanoDetalle = Yii::$app->params['escolaridadClienteCiudadanoDetalle']['text']['No'];
+                    } else {
+                        // Consulta si existe el registro y lo activa en caso de estar inactivo
+                        $model_clientes_detalles->estadoClienteCiudadanoDetalle = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+
+                        // Consulta si existe el registro y lo inactiva en caso de estar activo
+                        $model_user = User::findOne(['id' => $model_clientes_detalles->idUser, 'status' => CgEstados::getCodigoEstado('statusTodoText', 'inactivo')]);
+
+                        if(!empty($model_user)){
+                            $model_user->status = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                            
+                            if (!$model_user->save()) { 
+                                $transaction->rollBack();
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'data' => $model_user->getErrors(),
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);  
+                            }
+                        }
+                    }
 
                     // dataOld para el log
                     $datalogOld = self::logDataClienteCiudadano($model_clientes_detalles, $model_clientes);
 
                     $model_clientes_detalles->attributes = $request;
     
-                        if(!$model_clientes_detalles->save()){ 
-                            $transaction->rollBack();
-                            Yii::$app->response->statusCode = 200;
-                            $response = [
-                                'data' => $model_clientes_detalles->getErrors(),
-                                'status' => Yii::$app->params['statusErrorValidacion'],
-                            ];
-                            return HelperEncryptAes::encrypt($response, true);                     
-                        }
+                    if(!$model_clientes_detalles->save()){ 
+                        $transaction->rollBack();
+                        Yii::$app->response->statusCode = 200;
+                        $response = [
+                            'data' => $model_clientes_detalles->getErrors(),
+                            'status' => Yii::$app->params['statusErrorValidacion'],
+                        ];
+                        return HelperEncryptAes::encrypt($response, true);                     
+                    }
 
                     $datalog = self::logDataClienteCiudadano($model_clientes_detalles, $model_clientes);
 
@@ -1134,6 +1405,38 @@ class CgGestionTercerosController extends Controller
                     /***    Fin log Auditoria   ***/
 
                 } else {
+                    // Consulta si existe el registro y lo inactiva en caso de estar activo
+                    $model_clientes_detalles = ClientesCiudadanosDetalles::findOne(['idCliente' => $model_clientes->idCliente, 'estadoClienteCiudadanoDetalle' => 10]);
+                    if(!empty($model_clientes_detalles)){
+                        $model_clientes_detalles->estadoClienteCiudadanoDetalle = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+                        
+                        if (!$model_clientes_detalles->save()) { 
+                            $transaction->rollBack();
+                            Yii::$app->response->statusCode = 200;
+                            $response = [
+                                'data' => $model_clientes_detalles->getErrors(),
+                                'status' => Yii::$app->params['statusErrorValidacion'],
+                            ];
+                            return HelperEncryptAes::encrypt($response, true);  
+                        }
+
+                        // Consulta si existe el registro y lo inactiva en caso de estar activo
+                        $model_user = User::findOne(['id' => $model_clientes_detalles->idUser, 'status' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
+
+                        if(!empty($model_user)){
+                            $model_user->status = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
+                            
+                            if (!$model_user->save()) { 
+                                $transaction->rollBack();
+                                Yii::$app->response->statusCode = 200;
+                                $response = [
+                                    'data' => $model_user->getErrors(),
+                                    'status' => Yii::$app->params['statusErrorValidacion'],
+                                ];
+                                return HelperEncryptAes::encrypt($response, true);  
+                            }
+                        }
+                    }
 
                     /***    Log de Auditoria  ***/
                     HelperLog::logAdd(
@@ -1452,7 +1755,7 @@ class CgGestionTercerosController extends Controller
             ***/
             # Listado de clientes
             $clientes = []; $emailsClientes = []; $document = []; $address = [];
-            $modelClientes = Clientes::findAll(['estadoCliente' =>  Yii::$app->params['statusTodoText']['Activo']]);
+            $modelClientes = Clientes::findAll(['estadoCliente' =>  CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
                 foreach($modelClientes as $dataClientes){
                     $clientes[$dataClientes['nombreCliente']] = $dataClientes['idCliente'];
                     $document[$dataClientes['numeroDocumentoCliente']] = $dataClientes['idCliente'];
@@ -1461,14 +1764,14 @@ class CgGestionTercerosController extends Controller
                 }
             # Listado Tipo de Persona
             $tiposPersonas = [];
-            $modelTiposP = TiposPersonas::findAll(['estadoPersona' =>  Yii::$app->params['statusTodoText']['Activo']]);
+            $modelTiposP = TiposPersonas::findAll(['estadoPersona' =>  CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
             foreach($modelTiposP as $dataTipoPersona){
                 $tiposPersonas[$dataTipoPersona['tipoPersona']] = $dataTipoPersona['idTipoPersona'];
             }
 
             # Listado de municipios
             $municipalities = [];
-            $modelMunicipal = NivelGeografico3::findAll(['estadoNivelGeografico3' =>  Yii::$app->params['statusTodoText']['Activo']]);
+            $modelMunicipal = NivelGeografico3::findAll(['estadoNivelGeografico3' =>  CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
                 foreach($modelMunicipal as $dataMunicipal){
                     $municipalities[$dataMunicipal['nomNivelGeografico3']] = $dataMunicipal['nivelGeografico3'];
                 }
@@ -1598,7 +1901,7 @@ class CgGestionTercerosController extends Controller
                         if (!is_null($correoClienteCell) && $correoClienteCell != '') {
                         
                             $nomColumna = $titleText[3];
-                            $length = 80;
+                            $length = 200;
 
                             // Valida si el correo es (--) quiere decir que viene sin correo y no se debe validar
                             if($correoClienteCell != '--'){
@@ -1695,7 +1998,7 @@ class CgGestionTercerosController extends Controller
                         if (!is_null($telefonoCell) && $telefonoCell != '') {
 
                             $nomColumna = $titleText[7];
-                            $length = 15;
+                            $length = 50;
 
                             if (strlen($telefonoCell) > $length ){
                                 $dataListErr['Fila ' . $fila][] = Yii::t('app', 'dataListErrLength', [
@@ -1783,8 +2086,43 @@ class CgGestionTercerosController extends Controller
                 if(!in_array($i, $ignorarFilas)){                
 
                     if($i > 0 ){
+                        $primerNombre = ''; $SegundoNombre = '';
+                        $primerApellido = '--'; $SegundoApellido = '';
+                        if ($row[$this->numberByLetter('B')] != 'Persona Jurídica'){
+                            $partes = array_filter(explode(" ", trim($row[$this->numberByLetter('A')])));
+                            $numeroPartes = count($partes);
 
-                        $dataTerceros['nombreCliente'] =  $row[$this->numberByLetter('A')];                         // Nombre Completo
+                            switch ($numeroPartes) {
+                                case 1:
+                                    // Si hay solo una palabra, se considera como un nombre
+                                    $primerNombre = $partes[0];
+                                    break;
+                                case 2:
+                                    // Si hay dos palabras, se considera como nombre y apellido
+                                    $primerNombre = $partes[0];
+                                    $primerApellido = $partes[1];
+                                    break;
+                                case 3:
+                                    // Si hay tres palabras, se considera nombre, segundo nombre y apellido
+                                    $primerNombre = $partes[0];
+                                    $SegundoNombre = $partes[1];
+                                    $primerApellido = $partes[2];
+                                    break;
+                                case 4:
+                                    // Si hay más de tres palabras, se asignan nombres y apellidos
+                                    $primerNombre = $partes[0];
+                                    $SegundoNombre = $partes[1];
+                                    $primerApellido = $partes[2];
+                                    $SegundoApellido = $partes[3];
+                                    break;
+                            }
+                        } else {
+                            $primerNombre = $row[$this->numberByLetter('A')];
+                        }
+                        $dataTerceros['nombreCliente'] =  $primerNombre;   
+                        $dataTerceros['segundoNombreCliente'] =  $SegundoNombre;                       // Nombre Completo
+                        $dataTerceros['primerApellidoCliente'] =  $primerApellido; 
+                        $dataTerceros['segundoApellidoCliente'] =  $SegundoApellido;                        // Nombre Completo
                         $dataTerceros['idTipoPersona'] =  $row[$this->numberByLetter('B')];                         // Tipo de Persona                       
                         $dataTerceros['numeroDocumentoCliente']   = (string) $row[$this->numberByLetter('C')];      // Numero
                         $dataTerceros['correoElectronicoCliente'] = $row[$this->numberByLetter('D')];               // Correo
@@ -1859,7 +2197,7 @@ class CgGestionTercerosController extends Controller
                     Yii::$app->controller->route, //Modulo
                     Yii::$app->params['eventosLogText']['crear'] .' en la tabla Clientes', // texto para almacenar en el evento
                     '', //data
-                    $dataOld, //Dataold
+                    '', //Dataold
                     array() //No validar estos campos
                 );
                 /***    Fin log Auditoria   ***/
@@ -1947,14 +2285,28 @@ class CgGestionTercerosController extends Controller
     public static  function logDataClienteCiudadano($request, $modelCliente){
 
         #Consulta para obtener los datos del tipo de persona
-        $TiposIdentificacion = TiposIdentificacion::findOne(['idTipoIdentificacion' => $request['idTipoIdentificacion']]);
+        if(!empty($request['idTipoIdentificacion'])){
+            $TiposIdentificacion = TiposIdentificacion::findOne(['idTipoIdentificacion' => $request['idTipoIdentificacion']]);
+        }
 
         $data  = '  Id cliente: '.$modelCliente->idCliente;
-        $data .= ', Tipo identificación: '.$TiposIdentificacion['nombreTipoIdentificacion'];
-        $data .= ', Género: '. Yii::$app->params['generoClienteCiudadanoDetalle'][0]['number'][$request['generoClienteCiudadanoDetalle']];
-        $data .= ', Edad (Rango): '. Yii::$app->params['rangoEdadClienteCiudadanoDetalle'][0]['number'][$request['rangoEdadClienteCiudadanoDetalle']];            
-        $data .= ', Vulnerabilidad: '. Yii::$app->params['vulnerabilidadClienteCiudadanoDetalle']['number'][$request['vulnerabilidadClienteCiudadanoDetalle']];
-        $data .= ', Etnia: '. Yii::$app->params['etniaClienteCiudadanoDetalle'][0]['number'][$request['etniaClienteCiudadanoDetalle']];             
+
+        if(!empty($TiposIdentificacion['nombreTipoIdentificacion'])){
+            $data .= ', Tipo identificación: '.$TiposIdentificacion['nombreTipoIdentificacion'];
+        }
+        if(!empty($request['generoClienteCiudadanoDetalle'])){
+            $data .= ', Género: '. Yii::$app->params['generoClienteCiudadanoDetalle'][0]['number'][$request['generoClienteCiudadanoDetalle']];
+        }
+        if(!empty($request['rangoEdadClienteCiudadanoDetalle'])){
+            $data .= ', Edad (Rango): '. Yii::$app->params['rangoEdadClienteCiudadanoDetalle'][0]['number'][$request['rangoEdadClienteCiudadanoDetalle']];
+        }
+        if(!empty($request['vulnerabilidadClienteCiudadanoDetalle'])){
+            $data .= ', Vulnerabilidad: '. Yii::$app->params['vulnerabilidadClienteCiudadanoDetalle']['number'][$request['vulnerabilidadClienteCiudadanoDetalle']];
+        }
+        if(!empty($request['etniaClienteCiudadanoDetalle'])){
+            $data .= ', Etnia: '. Yii::$app->params['etniaClienteCiudadanoDetalle'][0]['number'][$request['etniaClienteCiudadanoDetalle']];
+        }
+
         $data .= ', Estado: '. 'Activo';  
         $data .= ', Tabla clientesCiudadanosDetalles' ;  
 
@@ -1966,7 +2318,7 @@ class CgGestionTercerosController extends Controller
     public function actionIndexListClient(){
 
         $modelClient = Clientes::find()
-            ->where(['estadoCliente' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoCliente' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
             ->orderBy(['nombreCliente' => SORT_ASC])
         ->all();
 

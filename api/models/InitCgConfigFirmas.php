@@ -50,8 +50,8 @@ class InitCgConfigFirmas extends \yii\db\ActiveRecord
             [['creacionInitCgConfigFirma'], 'safe'],
             [['estadoInitCgConfigFirma'], 'integer'],
             [['valorInitCgConfigFirma'], 'string', 'max' => 250],
-            [['idInitCgEntidadFirma'], 'exist', 'skipOnError' => true, 'targetClass' => InitCgEntidadesFirma::className(), 'targetAttribute' => ['idInitCgEntidadFirma' => 'idInitCgEntidadFirma']],
-            [['idInitCgParamFirma'], 'exist', 'skipOnError' => true, 'targetClass' => InitCgParamsFirma	::className(), 'targetAttribute' => ['idInitCgParamFirma' => 'idInitCgParamFirma']],
+            [['idInitCgEntidadFirma'], 'exist', 'skipOnError' => true, 'targetClass' => InitCgEntidadesFirma::class, 'targetAttribute' => ['idInitCgEntidadFirma' => 'idInitCgEntidadFirma']],
+            [['idInitCgParamFirma'], 'exist', 'skipOnError' => true, 'targetClass' => InitCgParamsFirma	::class, 'targetAttribute' => ['idInitCgParamFirma' => 'idInitCgParamFirma']],
         ];
     }
 
@@ -77,7 +77,7 @@ class InitCgConfigFirmas extends \yii\db\ActiveRecord
      */
     public function getInitCgParamsFirma0()
     {
-        return $this->hasOne(InitCgParamsFirma::className(), ['idInitCgParamFirma' => 'idInitCgParamFirma']);
+        return $this->hasOne(InitCgParamsFirma::class, ['idInitCgParamFirma' => 'idInitCgParamFirma']);
     }
 
     /**
@@ -87,6 +87,6 @@ class InitCgConfigFirmas extends \yii\db\ActiveRecord
      */
     public function getIdInitCgEntidadesFirma0()
     {
-        return $this->hasOne(InitCgEntidadesFirma	::className(), ['idInitCgEntidadFirma' => 'idInitCgEntidadFirma']);
+        return $this->hasOne(InitCgEntidadesFirma	::class, ['idInitCgEntidadFirma' => 'idInitCgEntidadFirma']);
     }
 }

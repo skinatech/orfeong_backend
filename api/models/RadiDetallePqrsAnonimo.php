@@ -66,10 +66,10 @@ class RadiDetallePqrsAnonimo extends \yii\db\ActiveRecord
             [['dirCam1', 'dirCam2', 'dirCam4', 'dirCam5', 'dirCam6'], 'string'],
             [['dirCam2','dirCam4', 'dirCam5'], 'string', 'max' => 4,'message' => ''],
 
-            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::className(), 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
-            [['idNivelGeografico1'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico1::className(), 'targetAttribute' => ['idNivelGeografico1' => 'nivelGeografico1']],
-            [['idNivelGeografico2'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico2::className(), 'targetAttribute' => ['idNivelGeografico2' => 'nivelGeografico2']],
-            [['idNivelGeografico3'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico3::className(), 'targetAttribute' => ['idNivelGeografico3' => 'nivelGeografico3']],
+            [['idRadiRadicado'], 'exist', 'skipOnError' => true, 'targetClass' => RadiRadicados::class, 'targetAttribute' => ['idRadiRadicado' => 'idRadiRadicado']],
+            [['idNivelGeografico1'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico1::class, 'targetAttribute' => ['idNivelGeografico1' => 'nivelGeografico1']],
+            [['idNivelGeografico2'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico2::class, 'targetAttribute' => ['idNivelGeografico2' => 'nivelGeografico2']],
+            [['idNivelGeografico3'], 'exist', 'skipOnError' => true, 'targetClass' => NivelGeografico3::class, 'targetAttribute' => ['idNivelGeografico3' => 'nivelGeografico3']],
         ];
     }
 
@@ -103,7 +103,7 @@ class RadiDetallePqrsAnonimo extends \yii\db\ActiveRecord
      */
     public function getRadiRadicado()
     {
-        return $this->hasOne(RadiRadicados::className(), ['idRadiRadicado' => 'idRadiRadicado']);
+        return $this->hasOne(RadiRadicados::class, ['idRadiRadicado' => 'idRadiRadicado']);
     }
 
     /**
@@ -113,7 +113,7 @@ class RadiDetallePqrsAnonimo extends \yii\db\ActiveRecord
      */
     public function getNivelGeografico1()
     {
-        return $this->hasOne(NivelGeografico1::className(), ['nivelGeografico1' => 'idNivelGeografico1']);
+        return $this->hasOne(NivelGeografico1::class, ['nivelGeografico1' => 'idNivelGeografico1']);
     }
 
     /**
@@ -123,7 +123,7 @@ class RadiDetallePqrsAnonimo extends \yii\db\ActiveRecord
      */
     public function getNivelGeografico2()
     {
-        return $this->hasOne(NivelGeografico2::className(), ['nivelGeografico2' => 'idNivelGeografico2']);
+        return $this->hasOne(NivelGeografico2::class, ['nivelGeografico2' => 'idNivelGeografico2']);
     }
 
     /**
@@ -133,6 +133,6 @@ class RadiDetallePqrsAnonimo extends \yii\db\ActiveRecord
      */
     public function getNivelGeografico3()
     {
-        return $this->hasOne(NivelGeografico3::className(), ['nivelGeografico3' => 'idNivelGeografico3']);
+        return $this->hasOne(NivelGeografico3::class, ['nivelGeografico3' => 'idNivelGeografico3']);
     }
 }

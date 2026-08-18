@@ -38,8 +38,10 @@ use api\models\NivelGeografico1;
 use api\models\NivelGeografico2;
 use api\models\NivelGeografico3;
 use api\models\TiposPersonas;
-
-
+use api\models\GdHistoricoExpedientes;
+use api\models\UserDetalles;
+use api\models\ngConfigs;
+use api\models\CgEstados;
 
 class HelperLoads
 {
@@ -56,7 +58,7 @@ class HelperLoads
 
         $sheets[1]['cells']['A1']['value'] = 'Nombre dependencia';        
         $dependencias = GdTrdDependencias::find()
-            ->where(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
         ->all();
         
         $lonListaA =  0;
@@ -68,7 +70,7 @@ class HelperLoads
         
         $sheets[1]['cells']['D1']['value'] = 'Tipo identificación';
         $tiposIdentificacion = TiposIdentificacion::find()
-            ->where(['estadoTipoIdentificacion' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoTipoIdentificacion' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
         ->all();
         
         $lonListaD =  0;
@@ -80,7 +82,7 @@ class HelperLoads
         
         $sheets[1]['cells']['H1']['value'] = 'Tipo de usuario';        
         $userTipo = UserTipo::find()
-            ->where(['estadoUserTipo' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoUserTipo' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
         ->all();
         
         $lonListaH =  0;
@@ -92,7 +94,7 @@ class HelperLoads
 
         $sheets[1]['cells']['I1']['value'] = 'Perfil';
         $roles = Roles::find()
-            ->where(['estadoRol' => Yii::$app->params['statusTodoText']['Activo']])
+            ->where(['estadoRol' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
         ->all();
         
         $lonListaI = 0;
@@ -284,463 +286,691 @@ class HelperLoads
         return $sheets;
     }
 
+    /* Construcción del formato de actualización masiva de usuarios */
+    public static function generateBulkUpdateUsers()
+    {
+        $sheets = [];    
+        
+        /* Hoja oculta para listar las opciones de los campos tipo select */
+        $sheets[1]['sheetName'] = 'data';
+        $sheets[1]['noVisible'] = true;
+
+        // Lista de dependencias
+        $sheets[1]['cells']['A1']['value'] = 'Dependencias';        
+        $dependencias = GdTrdDependencias::find()
+            ->where(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+            ->all();
+        
+        $lonListaA = 0;
+        foreach($dependencias as $key => $dependencia){
+            $row = $key + 2;
+            $sheets[1]['cells']['A'.$row]['value'] = $dependencia->codigoGdTrdDependencia . ' - ' . $dependencia->nombreGdTrdDependencia;
+            $lonListaA = $row;
+        }
+        
+        // Lista de estados
+        $sheets[1]['cells']['B1']['value'] = 'Estados';
+        $sheets[1]['cells']['B2']['value'] = 'Activo';
+        $sheets[1]['cells']['B3']['value'] = 'Inactivo';
+        $lonListaB = 3;
+        
+        /* Hoja para ingresar datos de actualización masiva */
+        $sheets[0]['sheetName'] = 'bulk_update_users';
+
+        // Dimensiones de columnas
+        $sheets[0]['columnDimensions']['A'] = 25;
+        $sheets[0]['columnDimensions']['B'] = 25;
+        $sheets[0]['columnDimensions']['C'] = 20;
+        $sheets[0]['columnDimensions']['D'] = 35;
+        $sheets[0]['columnDimensions']['E'] = 15;
+        $sheets[0]['columnDimensions']['F'] = 20;
+        $sheets[0]['columnDimensions']['G'] = 20;
+        $sheets[0]['columnDimensions']['H'] = 30;
+        $sheets[0]['columnDimensions']['I'] = 35;
+        $sheets[0]['columnDimensions']['J'] = 25;
+
+        // Títulos de cabeceras
+        $sheets[0]['arrayTitulo'] = ['A1', 'B1', 'C1', 'D1', 'E1', 'F1', 'G1', 'H1', 'I1', 'J1'];
+
+        // Columna A: Nombre de Usuario
+        $sheets[0]['cells']['A1']['value'] = 'Nombre de Usuario';
+        for($i=2; $i<=Yii::$app->params['rowsUploadExcel']; $i++){
+            $sheets[0]['cells']['A'.$i]['validation']['type'] = 'TYPE_TEXTLENGTH';
+            $sheets[0]['cells']['A'.$i]['validation']['formula1'] = 0;
+            $sheets[0]['cells']['A'.$i]['validation']['formula2'] = 80;
+        }
+
+        // Columna B: Apellido de Usuario
+        $sheets[0]['cells']['B1']['value'] = 'Apellido de Usuario';
+        for($i=2; $i<=Yii::$app->params['rowsUploadExcel']; $i++){
+            $sheets[0]['cells']['B'.$i]['validation']['type'] = 'TYPE_TEXTLENGTH';
+            $sheets[0]['cells']['B'.$i]['validation']['formula1'] = 0;
+            $sheets[0]['cells']['B'.$i]['validation']['formula2'] = 80;
+        }
+
+        // Columna C: Documento identidad (OBLIGATORIO)
+        $sheets[0]['cells']['C1']['value'] = 'Documento identidad';
+        for($i=2; $i<=Yii::$app->params['rowsUploadExcel']; $i++){
+            $sheets[0]['cells']['C'.$i]['format'] = 'text';
+            $sheets[0]['cells']['C'.$i]['validation']['type'] = 'TYPE_TEXTLENGTH';
+            $sheets[0]['cells']['C'.$i]['validation']['formula1'] = 1;
+            $sheets[0]['cells']['C'.$i]['validation']['formula2'] = 20;
+        }
+
+        // Columna D: Correo electrónico institucional
+        $sheets[0]['cells']['D1']['value'] = 'Correo electrónico institucional';
+        for($i=2; $i<=Yii::$app->params['rowsUploadExcel']; $i++){
+            $sheets[0]['cells']['D'.$i]['format'] = 'text';
+            $sheets[0]['cells']['D'.$i]['validation']['type'] = 'TYPE_TEXTLENGTH';
+            $sheets[0]['cells']['D'.$i]['validation']['formula1'] = 0;
+            $sheets[0]['cells']['D'.$i]['validation']['formula2'] = 80;
+        }
+
+        // Columna E: Estado
+        $sheets[0]['cells']['E1']['value'] = 'Estado';
+        for($i=2; $i<=Yii::$app->params['rowsUploadExcel']; $i++){
+            $sheets[0]['cells']['E'.$i]['validation']['type'] = 'TYPE_LIST';
+            $sheets[0]['cells']['E'.$i]['validation']['formula1'] = 'data!$B$2:$B$'.$lonListaB;
+        }
+
+        // Columna F: Fecha inicial
+        $sheets[0]['cells']['F1']['value'] = 'Fecha inicial';
+        for($i=2; $i<=Yii::$app->params['rowsUploadExcel']; $i++){
+            $sheets[0]['cells']['F'.$i]['format'] = 'date';
+        }
+
+        // Columna G: Fecha Final
+        $sheets[0]['cells']['G1']['value'] = 'Fecha Final';
+        for($i=2; $i<=Yii::$app->params['rowsUploadExcel']; $i++){
+            $sheets[0]['cells']['G'.$i]['format'] = 'date';
+        }
+
+        // Columna H: Motivo inactivación
+        $sheets[0]['cells']['H1']['value'] = 'Motivo inactivación';
+        for($i=2; $i<=Yii::$app->params['rowsUploadExcel']; $i++){
+            $sheets[0]['cells']['H'.$i]['format'] = 'text';
+            $sheets[0]['cells']['H'.$i]['validation']['type'] = 'TYPE_TEXTLENGTH';
+            $sheets[0]['cells']['H'.$i]['validation']['formula1'] = 0;
+            $sheets[0]['cells']['H'.$i]['validation']['formula2'] = 255;
+        }
+
+        // Columna I: Dependencia a la que se moverá
+        $sheets[0]['cells']['I1']['value'] = 'Dependencia a la que se moverá';
+        for($i=2; $i<=Yii::$app->params['rowsUploadExcel']; $i++){
+            $sheets[0]['cells']['I'.$i]['validation']['type'] = 'TYPE_LIST';
+            $sheets[0]['cells']['I'.$i]['validation']['formula1'] = 'data!$A$2:$A$'.$lonListaA;
+        }
+
+        // Columna J: Usuario de autenticación
+        $sheets[0]['cells']['J1']['value'] = 'Usuario de autenticación';
+        for($i=2; $i<=Yii::$app->params['rowsUploadExcel']; $i++){
+            $sheets[0]['cells']['J'.$i]['format'] = 'text';
+            $sheets[0]['cells']['J'.$i]['validation']['type'] = 'TYPE_TEXTLENGTH';
+            $sheets[0]['cells']['J'.$i]['validation']['formula1'] = 0;
+            $sheets[0]['cells']['J'.$i]['validation']['formula2'] = 80;
+        }
+        
+        return $sheets;
+    }
 
     /**
      * Descarga de la TRD 
      * @param $idDependence [int][Id de la dependencia]
      **/
     public static function generateDownloadTrd($idDependence){
+        try{
+            $cells = [];
+            $mergeCells = [];    // Combinación de celdas
+            $borders = []; 
+            $wrappedCells = [];  // Ajusta el texto
+            $boldCells = [];
+            $sheetName = '';     // Nombre de la hoja
+            $centerCells = [];
 
-        $cells = [];
-        $mergeCells = [];    // Combinación de celdas
-        $borders = []; 
-        $wrappedCells = [];  // Ajusta el texto
-        $boldCells = [];
-        $sheetName = '';     // Nombre de la hoja
-        $centerCells = [];
-
-        # Consulta de la TRD activa de la dependencia seleccionada
-        if($idDependence != '0'){
-            $modelGdTrd = GdTrd::find()
-                ->where(['idGdTrdDependencia' => $idDependence])
-                ->andWhere(['estadoGdTrd' => Yii::$app->params['statusTodoText']['Activo']])
-                ->orderBy([
-                    'idGdTrdDependencia' => SORT_ASC,
-                    'idGdTrdSerie' => SORT_ASC,
-                    'idGdTrdSubserie' => SORT_ASC,
-                    //'idGdTrdTipoDocumental' => SORT_ASC,
-                    'idGdTrd' => SORT_ASC
-                ])
-            ->all();
-        }
-
-        if(empty($modelGdTrd)){
-            return [
-                'arrayExcel' => [],
-                'mergeCells' => [],
-                'arrayTitulos' => [],
-                'arrayCabeceras' => [],
-                'status' => 'trdDoesntExist',
-            ];
-        }
-        
-        // Variable que indica la posición de los titulos principales (FILA)
-        $configuration = CgTrd::findOne(['estadoCgTrd' => Yii::$app->params['statusTodoText']['Activo']]);        
-        $rowHeaderTitle = (int) substr($configuration->cellDatosCgTrd,1) - 2; // Celda de inicio de datos - 2      
-        $rowSecondHeader = (int) substr($configuration->cellDatosCgTrd,1) - 1;  // Celda de inicio de datos - 1   
-
-        
-        //Negrilla
-        $boldCells[] = 'A'.$rowSecondHeader;
-        $boldCells[] = 'B'.$rowSecondHeader;
-        $boldCells[] = 'C'.$rowSecondHeader;
-        $boldCells[] = 'D'.$rowSecondHeader;
-        $boldCells[] = 'E'.$rowSecondHeader;
-        $boldCells[] = 'F'.$rowSecondHeader;
-        $boldCells[] = 'G'.$rowSecondHeader;
-        $boldCells[] = 'H'.$rowSecondHeader;
-        $boldCells[] = 'I'.$rowSecondHeader;
-        $boldCells[] = 'J'.$rowSecondHeader;
-        $boldCells[] = 'K'.$rowSecondHeader;
-        $boldCells[] = 'L'.$rowSecondHeader;
-        $boldCells[] = 'M'.$rowSecondHeader;
-        $boldCells[] = 'N'.$rowSecondHeader;
-        $boldCells[] = 'O'.$rowSecondHeader;
-        
-        # Separador de la máscara
-        $separador = $configuration->idMascaraCgTrd0->separadorCgTrdMascara; 
-
-        # Se obtiene la celda final del documento
-        if(!is_null($configuration->columnTipoDocCgTrd)) {
-            $numberColumnEnd = self::numberByLetter($configuration->columnProcessCgTrd, null) + 1;           
-            $letterColumnEnd = self::numberByLetter(null, $numberColumnEnd); 
-        } 
-        
-        if(!is_null($configuration->columnProcessCgTrd) && is_null($configuration->columnTipoDocCgTrd)) {  
-            $numberColumnEnd = self::numberByLetter($configuration->columnProcessCgTrd, null) + 1;         
-            $letterColumnEnd = $configuration->columnProcessCgTrd; 
-        }
-        
-
-        /************************************** ENCABEZADO Y TITULOS **************************************/
-
-        # Nombre del cliente y combinación de celdas en el encabezado dependiendo de la configuración
-        $numberTitle = (int) substr($configuration->cellDependenciaPadreCgTrd,1) - 1;
-        $cells['C'.$numberTitle] = Yii::$app->params['fondo'] . "\n" . 'TABLAS DE RETENCIÓN DOCUMENTAL';
-        if($numberTitle != 1) {
-            for ($i = 1; $i <= $numberTitle; $i++){     
-                $mergeCells[] = 'A'.$i.':'.'B'.$numberTitle;    
-                $mergeCells[] = 'C'.$i.':'.$letterColumnEnd.$i;           
-            }     
-            $numberTitle++; 
-
-        } else {
-            $mergeCells[] = 'A'.$numberTitle.':'.'B'.$numberTitle;
-            $mergeCells[] = 'C'.$numberTitle.':'.$letterColumnEnd.$numberTitle;
-            $numberTitle++;
-        }
-               
-        
-        # Ubicación merge de la dependencia padre
-        if(!is_null($configuration->cellDependenciaPadreCgTrd)){
-            $mergeCells[] = $configuration->cellDependenciaPadreCgTrd.':'.$letterColumnEnd.$numberTitle;
-            $numberTitle++;            
-        }   
-
-        # Ubicación merge de la dependencia
-        if(!is_null($configuration->cellTituloDependCgTrd)){
-            $mergeCells[] = $configuration->cellTituloDependCgTrd.':'.$letterColumnEnd.$numberTitle;
-            $numberTitle++;
-        }           
-
-        # Ubicación merge de la regional
-        if(!is_null($configuration->cellRegionalCgTrd)){
-            $mergeCells[] = $configuration->cellDependenciaCgTrd.':'.$letterColumnEnd.$numberTitle;
-            $numberTitle++;
-            $mergeCells[] = $configuration->cellRegionalCgTrd.':'.$letterColumnEnd.$numberTitle;            
-        }
-
-        # Ubicación de la palabra Código
-        if(!is_null($configuration->column3CodigoCgTrd)){
-            $mergeCells[] = $configuration->columnCodigoCgTrd.$rowHeaderTitle.':'.$configuration->column3CodigoCgTrd.$rowHeaderTitle;  
-            $cells[$configuration->columnCodigoCgTrd.$rowHeaderTitle] = 'Código';
-        } else {
-            $mergeCells[] = $configuration->columnCodigoCgTrd.$rowHeaderTitle.':'.$configuration->columnCodigoCgTrd.$rowHeaderTitle;
-            $cells[$configuration->columnCodigoCgTrd.$rowHeaderTitle] = 'Código';
-        }
-               
-        
-        # Cuando en una misma columna esta la dependencia, serie y subserie
-        if(!is_null($configuration->columnCodigoCgTrd) && is_null($configuration->column2CodigoCgTrd) && is_null($configuration->column3CodigoCgTrd) ){
-            $cells[$configuration->columnCodigoCgTrd.$rowSecondHeader] = 'D'.$separador.'S'.$separador.'Sb'; 
-            $concat = $configuration->columnCodigoCgTrd; 
-        }
-
-        # Cuando el código de dependencia se ubica en una columna
-        if(!is_null($configuration->columnCodigoCgTrd)){
-            $cells[$configuration->columnCodigoCgTrd.$rowSecondHeader] = 'D';
-            $codDepe = $configuration->columnCodigoCgTrd;
-        } 
-        
-         # Cuando el código de serie se ubica en una columna
-        if(!is_null($configuration->column2CodigoCgTrd)){
-            $cells[$configuration->column2CodigoCgTrd.$rowSecondHeader] = 'S';
-            $column2CodigoCgTrd = $configuration->column2CodigoCgTrd;            
-        } 
-
-         # Cuando el código de subserie se ubica en una columna
-        if(!is_null($configuration->column3CodigoCgTrd)){
-            $cells[$configuration->column3CodigoCgTrd.$rowSecondHeader] = 'Sb';
-            $column3CodigoCgTrd = $configuration->column3CodigoCgTrd;
-        } 
-        
-        # Ubicación de los nombres de la serie, subserie y tipo documental
-        if(!is_null($configuration->columnNombreCgTrd)){
-            $cells[$configuration->columnNombreCgTrd.$rowSecondHeader] = 'Series, subseries y tipología documental';
-            $columnNombreCgTrd = $configuration->columnNombreCgTrd;
-        }
-                
-        # Ubicación de la columna Retención
-        $mergeCells[] = $configuration->columnAgCgTrd.$rowHeaderTitle.':'.$configuration->columnAcCgTrd.$rowHeaderTitle;
-        $cells[$configuration->columnAgCgTrd.$rowHeaderTitle] = 'Retención';
-        
-        if(!is_null($configuration->columnAgCgTrd)){
-            $cells[$configuration->columnAgCgTrd.$rowSecondHeader] = 'AG';
-            $columnAgCgTrd = $configuration->columnAgCgTrd;
-        }
-        if(!is_null($configuration->columnAcCgTrd)){
-            $cells[$configuration->columnAcCgTrd.$rowSecondHeader] = 'AC';
-            $columnAcCgTrd = $configuration->columnAcCgTrd;
-        }
-
-        # Ubicación de la columna Disposición
-        $numberColumn1 = self::numberByLetter($configuration->columnCtCgTrd, null) + 3;           
-        $letterColumn1 = self::numberByLetter(null, $numberColumn1); 
-        $mergeCells[] = $configuration->columnCtCgTrd.$rowHeaderTitle.':'.$letterColumn1.$rowHeaderTitle;
-        $cells[$configuration->columnCtCgTrd.$rowHeaderTitle] = 'Disposición';
-        
-        if(!is_null($configuration->columnCtCgTrd)){
-            $cells[$configuration->columnCtCgTrd.$rowSecondHeader] = 'CT';
-            $columnCtCgTrd = $configuration->columnCtCgTrd;
-        }
-        if(!is_null($configuration->columnECgTrd)){
-            $cells[$configuration->columnECgTrd.$rowSecondHeader] = 'E';
-            $columnECgTrd = $configuration->columnECgTrd;
-        }
-        if(!is_null($configuration->columnMCgTrd)){
-            $cells[$configuration->columnMCgTrd.$rowSecondHeader] = 'D/M';
-            $columnMgTrd = $configuration->columnMCgTrd;
-        }
-        if(!is_null($configuration->columnSCgTrd)){
-            $cells[$configuration->columnSCgTrd.$rowSecondHeader] = 'S';
-            $columnSCgTrd = $configuration->columnSCgTrd;
-        }
-        
-        # Ubicación de la columna del procedimiento
-        if(!is_null($configuration->columnProcessCgTrd)){
-            $cells[$configuration->columnProcessCgTrd.$rowSecondHeader] = 'Procedimiento';
-            $columnProcessCgTrd = $configuration->columnProcessCgTrd;
-        }
-        
-        # Ubicación de la columna de la Norma
-        if(!is_null($configuration->columnNormaCgTrd)){
-            $cells[$configuration->columnNormaCgTrd.$rowSecondHeader] = 'Norma / SIG';
-            $columnNormaCgTrd = $configuration->columnNormaCgTrd;
-        } else {
-            $columnNormaCgTrd = null;
-        }
-
-        # Ubicación de la columna del soporte
-        if(!is_null($configuration->columnPSoporteCgTrd) && !is_null($configuration->columnOsoporteCgTrd)){
-            $mergeCells[] = $configuration->columnPSoporteCgTrd.$rowHeaderTitle.':'.$configuration->columnOsoporteCgTrd.$rowHeaderTitle;
-            $cells[$configuration->columnPSoporteCgTrd.$rowHeaderTitle] = 'Soporte';
-        }
-        
-        if(!is_null($configuration->columnPSoporteCgTrd)){
-            $cells[$configuration->columnPSoporteCgTrd.$rowSecondHeader] = 'P';
-            $columnPSoporteCgTrd = $configuration->columnPSoporteCgTrd;
-        } else {
-            $columnPSoporteCgTrd = null;
-        }
-        
-        if(!is_null($configuration->columnESoporteCgTrd)){
-            $cells[$configuration->columnESoporteCgTrd.$rowSecondHeader] = 'E';
-            $columnESoporteCgTrd = $configuration->columnESoporteCgTrd;
-        } else {
-            $columnESoporteCgTrd = null;
-        }
-
-        if(!is_null($configuration->columnOsoporteCgTrd)){
-            $cells[$configuration->columnOsoporteCgTrd.$rowSecondHeader] = 'O';
-            $columnOsoporteCgTrd = $configuration->columnOsoporteCgTrd;
-        } else {
-            $columnOsoporteCgTrd = null;
-        }
-
-        # Dias tipo documental, obtengo la columna del procedimiento y le sumo una columna más para ubicar los dias  
-        if(!is_null($configuration->columnProcessCgTrd) && !is_null($configuration->columnTipoDocCgTrd)){
-            $cells[$letterColumnEnd.$rowSecondHeader] = 'Días tipo documental';
-            $columnTipoDocCgTrd = $letterColumnEnd;
-        } else {
-            $columnTipoDocCgTrd = null;
-        }
-
-
-        # Inicialización variables
-        // $codigoSerie = '';        
-        $row = 1;
-        $column = 0;        
-        $idDependencia = 0;
-        $idSerie = 0;
-        $idSubserie = 0;
-        $codigoPadreDependencia = '';          
-        // $pSupport = 0;
-        // $eSupport = 0;
-        // $oSupport = 0;              
-
-
-        /*************************************** CONTENIDO DEL EXCEL *****************************************/
-        
-        # Fila de inicio de datos
-        $rowData = substr($configuration->cellDatosCgTrd,1);  
-
-        # Impresión de la información de la TRD
-        foreach($modelGdTrd as $trdItem){           
-          
-            # Informaciñon de la dependencia
-            if($trdItem->idGdTrdDependencia != null && $idDependencia !== $trdItem->idGdTrdDependencia){
-
-                $idDependencia = $trdItem->idGdTrdDependencia;  
-                $dependencyCode = $trdItem->gdTrdDependencia->codigoGdTrdDependencia;
-                $dependencyName = $trdItem->gdTrdDependencia->nombreGdTrdDependencia; 
-                $codigoPadreDependencia = $trdItem->gdTrdDependencia->codigoGdTrdDepePadre;
-                $regional = $trdItem->gdTrdDependencia->cgRegional->nombreCgRegional;               
-                $dependencyNameParent = '';
-
-                $dependenciaModel = GdTrdDependencias::find()
-                    ->where(['idGdTrdDependencia' => $codigoPadreDependencia])
-                    //->andWhere(['estadoGdTrdDependencia' => Yii::$app->params['statusTodoText']['Activo']])
-                ->one();
-
-                if(!empty($dependenciaModel)){
-                    $dependencyNameParent = $dependenciaModel->nombreGdTrdDependencia;
-                }                
-
-                $cells[$configuration->cellDependenciaPadreCgTrd] = 'UNIDAD ADMINISTRATIVA: ' . $dependencyNameParent;                
-                $cells[$configuration->cellTituloDependCgTrd] = 'OFICINA PRODUCTORA: ' .  $dependencyName;
-                $cells[$configuration->cellDependenciaCgTrd] = $dependencyCode;
-
-                if(!is_null($configuration->cellRegionalCgTrd)) {
-                    $cells[$configuration->cellRegionalCgTrd] = 'REGIONAL: ' .  $regional;
-                }
-
-                # Nombre de la hoja
-                $sheetName = $dependencyCode;                
-            }
-          
-            # Información de la serie documental asignada a la dependencia
-            if($trdItem->idGdTrdSerie != null && $idSerie !== $trdItem->idGdTrdSerie){
-
-                $idSerie = $trdItem->idGdTrdSerie;                
-                $serieCode = $trdItem->gdTrdSerie->codigoGdTrdSerie;
-                $serieName = $trdItem->gdTrdSerie->nombreGdTrdSerie;
-
-                # Información de la dependencia y serie, en una columna o separadas en columnas
-                if(isset($concat)){
-                    $cells[$concat. $rowData] = $dependencyCode.$separador.$serieCode;
-                    $cells[$columnNombreCgTrd. $rowData] = $serieName;
-
-                } else {
-                    $cells[$codDepe. $rowData] = $dependencyCode;
-                    $cells[$column2CodigoCgTrd . $rowData] = $serieCode;
-                    $cells[$columnNombreCgTrd. $rowData] = $serieName;
-                }
-                                
-                $rowData++;
+            # Consulta de la TRD activa de la dependencia seleccionada
+            if($idDependence != '0'){
+                $modelGdTrd = GdTrd::find()
+                    ->where(['idGdTrdDependencia' => $idDependence])
+                    ->andWhere(['estadoGdTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+                    ->orderBy([
+                        'idGdTrdDependencia' => SORT_ASC,
+                        'idGdTrdSerie' => SORT_ASC,
+                        'idGdTrdSubserie' => SORT_ASC,
+                        //'idGdTrdTipoDocumental' => SORT_ASC,
+                        'idGdTrd' => SORT_ASC
+                    ])
+                ->all();
             }
 
-            // Información de la subserie documental asignada a la dependencia y serie
-            if($trdItem->idGdTrdSubserie != null && $idSubserie !== $trdItem->idGdTrdSubserie){
-
-                $idSubserie = $trdItem->idGdTrdSubserie;
-                $subserieCode = $trdItem->gdTrdSubserie->codigoGdTrdSubserie;
-                $subserieName = $trdItem->gdTrdSubserie->nombreGdTrdSubserie;
-
-                # Retención
-                $ag = $trdItem->gdTrdSubserie->tiempoGestionGdTrdSubserie;
-                $ac = $trdItem->gdTrdSubserie->tiempoCentralGdTrdSubserie;  
-                
-                # Disposición
-                $ct = $trdItem->gdTrdSubserie->ctDisposicionFinalGdTrdSubserie;
-                $e = $trdItem->gdTrdSubserie->eDisposicionFinalGdTrdSubserie;
-                $s = $trdItem->gdTrdSubserie->sDisposicionFinalGdTrdSubserie;
-                $m = $trdItem->gdTrdSubserie->mDisposicionFinalGdTrdSubserie;
-                
-                # Soporte
-                $pSupport = $trdItem->gdTrdSubserie->pSoporteGdTrdSubserie;
-                $eSupport = $trdItem->gdTrdSubserie->eSoporteGdTrdSubserie;
-                $oSupport = $trdItem->gdTrdSubserie->oSoporteGdTrdSubserie;   
-                
-                # Norma
-                $norm = $trdItem->gdTrdSubserie->normaGdTrdSubserie;   
-
-                # Procedimiento
-                $process = $trdItem->gdTrdSubserie->procedimientoGdTrdSubserie;                
-
-                # Información de la dependencia, serie y subserie, en una columna o separadas en columnas
-                if(isset($concat)){
-                    $cells[$concat. $rowData] = $dependencyCode.$separador.$serieCode.$separador.$subserieCode;
-                    $cells[$columnNombreCgTrd. $rowData] = $subserieName;
-
-                } else {
-                    $cells[$codDepe. $rowData] = $dependencyCode;
-                    $cells[$column2CodigoCgTrd. $rowData] = $serieCode;
-                    $cells[$column3CodigoCgTrd. $rowData] = $subserieCode;
-                    $cells[$columnNombreCgTrd. $rowData] = $subserieName;
-                }
-
-                # Retención
-                $cells[$columnAgCgTrd. $rowData] = $ag;
-                $cells[$columnAcCgTrd. $rowData] = $ac;                
-
-                # Disposición
-                if($ct == 10){
-                    $cells[$columnCtCgTrd . $rowData] = 'X';
-                }
-                if($e == 10){
-                    $cells[$columnECgTrd . $rowData] = 'X';
-                }
-                if($s == 10){
-                    $cells[$columnSCgTrd. $rowData] = 'X';
-                }                
-                if($m == 10){
-                    $cells[$columnMgTrd. $rowData] = 'X';
-                }
-
-                # Soporte             
-                if(!is_null($columnPSoporteCgTrd) && $pSupport == 10){
-                    $cells[$columnPSoporteCgTrd. $rowData] = 'X';
-                }
-                if(!is_null($columnESoporteCgTrd) &&  $eSupport == 10){
-                    $cells[$columnESoporteCgTrd . $rowData] = 'X';
-                }
-                if(!is_null($columnOsoporteCgTrd) && $oSupport == 10){
-                    $cells[$columnOsoporteCgTrd. $rowData] = 'X';
-                }               
-
-                # Procedimiento
-                $cells[$columnProcessCgTrd. $rowData] = $process;
-                $wrappedCells[] = $columnProcessCgTrd. $rowData;
-
-                # Norma
-                if(!is_null($columnNormaCgTrd) && !is_null($norm)){
-                    $cells[$columnNormaCgTrd. $rowData] = $norm;
-                    $wrappedCells[] = $columnNormaCgTrd. $rowData;
-                }
-
-                $rowData++;
+            if(empty($modelGdTrd)){
+                return [
+                    'arrayExcel' => [],
+                    'mergeCells' => [],
+                    'arrayTitulos' => [],
+                    'arrayCabeceras' => [],
+                    'status' => 'trdDoesntExist',
+                ];
             }
             
-            // Información del tipo documental asignada a la dependencia, serie y subserie
-            if($trdItem->idGdTrdTipoDocumental != null){
+            // Variable que indica la posición de los titulos principales (FILA)
+            $configuration = CgTrd::findOne(['estadoCgTrd' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);        
+            $rowHeaderTitle = (int) substr($configuration->cellDatosCgTrd,1) - 2; // Celda de inicio de datos - 2      
+            $rowSecondHeader = (int) substr($configuration->cellDatosCgTrd,1) - 1;  // Celda de inicio de datos - 1   
 
-                # Tipo documental
-                $documentaryType = $trdItem->gdTrdTipoDocumental->nombreTipoDocumental;
-                $days = $trdItem->gdTrdTipoDocumental->diasTramiteTipoDocumental;
+            
+            //Negrilla
+            $boldCells[] = 'A'.$rowSecondHeader;
+            $boldCells[] = 'B'.$rowSecondHeader;
+            $boldCells[] = 'C'.$rowSecondHeader;
+            $boldCells[] = 'D'.$rowSecondHeader;
+            $boldCells[] = 'E'.$rowSecondHeader;
+            $boldCells[] = 'F'.$rowSecondHeader;
+            $boldCells[] = 'G'.$rowSecondHeader;
+            $boldCells[] = 'H'.$rowSecondHeader;
+            $boldCells[] = 'I'.$rowSecondHeader;
+            $boldCells[] = 'J'.$rowSecondHeader;
+            $boldCells[] = 'K'.$rowSecondHeader;
+            $boldCells[] = 'L'.$rowSecondHeader;
+            $boldCells[] = 'M'.$rowSecondHeader;
+            $boldCells[] = 'N'.$rowSecondHeader;
+            $boldCells[] = 'O'.$rowSecondHeader;
+            
+            # Separador de la máscara
+            $separador = $configuration->idMascaraCgTrd0->separadorCgTrdMascara; 
 
-                $cells[$columnNombreCgTrd. $rowData] = $documentaryType;
-                if(!is_null($columnTipoDocCgTrd))
-                    $cells[$columnTipoDocCgTrd . $rowData] = $days;    
+            # Se obtiene la celda final del documento
+            if(!is_null($configuration->columnTipoDocCgTrd)) {
+                $numberColumnEnd = self::numberByLetter($configuration->columnProcessCgTrd, null) + 1;           
+                $letterColumnEnd = self::numberByLetter(null, $numberColumnEnd); 
+            } 
+            
+            if(!is_null($configuration->columnProcessCgTrd) && is_null($configuration->columnTipoDocCgTrd)) {  
+                $numberColumnEnd = self::numberByLetter($configuration->columnProcessCgTrd, null) + 1;         
+                $letterColumnEnd = $configuration->columnProcessCgTrd; 
+            }
+            
+
+            /************************************** ENCABEZADO Y TITULOS **************************************/
+
+            # Nombre del cliente y combinación de celdas en el encabezado dependiendo de la configuración
+            $numberTitle = (int) substr($configuration->cellDependenciaPadreCgTrd,1) - 1;
+            $configFondoCliente = ngConfigs::findOne(['name' => 'ConfigFondoCliente'])->value;
+
+            $cells['C'.$numberTitle] = $configFondoCliente . "\n" . 'TABLAS DE RETENCIÓN DOCUMENTAL';
+            if($numberTitle != 1) {
+                for ($i = 1; $i <= $numberTitle; $i++){     
+                    $mergeCells[] = 'A'.$i.':'.'B'.$numberTitle;    
+                    $mergeCells[] = 'C'.$i.':'.$letterColumnEnd.$i;           
+                }     
+                $numberTitle++; 
+
+            } else {
+                $mergeCells[] = 'A'.$numberTitle.':'.'B'.$numberTitle;
+                $mergeCells[] = 'C'.$numberTitle.':'.$letterColumnEnd.$numberTitle;
+                $numberTitle++;
+            }
                 
-                $rowData++;
+            
+            # Ubicación merge de la dependencia padre
+            if(!is_null($configuration->cellDependenciaPadreCgTrd)){
+                $mergeCells[] = $configuration->cellDependenciaPadreCgTrd.':'.$letterColumnEnd.$numberTitle;
+                $numberTitle++;            
+            }   
+
+            # Ubicación merge de la dependencia
+            if(!is_null($configuration->cellTituloDependCgTrd)){
+                $mergeCells[] = $configuration->cellTituloDependCgTrd.':'.$letterColumnEnd.$numberTitle;
+                $numberTitle++;
+            }           
+
+            # Ubicación merge de la regional
+            if(!is_null($configuration->cellRegionalCgTrd)){
+                $mergeCells[] = $configuration->cellDependenciaCgTrd.':'.$letterColumnEnd.$numberTitle;
+                $numberTitle++;
+                $mergeCells[] = $configuration->cellRegionalCgTrd.':'.$letterColumnEnd.$numberTitle;            
             }
-        }
 
-        # Para agregar la parte de las convenciones
-        $filaConvenciones = $rowData + 1;
-        $cells[$configuration->columnCodigoCgTrd.$rowData] = '';
-        $cells[$configuration->columnCodigoCgTrd.$filaConvenciones] = 'Convenciones: AG: Archivo de Gestión. AC: Archivo Centra';
-
-        //Centrado
-        for($i=6; $i<=$row; $i++){
-            $centerCells[] = 'A' . $i;
-            $centerCells[] = 'B' . $i;
-            $centerCells[] = 'C' . $i;
-            $centerCells[] = 'E' . $i;
-            $centerCells[] = 'F' . $i;
-            $centerCells[] = 'G' . $i;
-            $centerCells[] = 'H' . $i;
-            $centerCells[] = 'I' . $i;
-            $centerCells[] = 'J' . $i;
-            $centerCells[] = 'K' . $i;
-            $centerCells[] = 'L' . $i;
-            $centerCells[] = 'M' . $i;
-            $centerCells[] = 'N' . $i;
-        }
-
-        // Bordes
-        # Se le suma uno más para que llegue al borde de la ultima columna cuando hay tipo documental
-        if(!is_null($columnTipoDocCgTrd))  $numberColumnEnd++;  
-
-        for($i = 1; $i <= $rowData; $i++){
-            for($j = 0; $j < $numberColumnEnd; $j++){
-                $borders[] = self::getColumn($j) . $i;
+            # Ubicación de la palabra Código
+            if(!is_null($configuration->column3CodigoCgTrd)){
+                $mergeCells[] = $configuration->columnCodigoCgTrd.$rowHeaderTitle.':'.$configuration->column3CodigoCgTrd.$rowHeaderTitle;  
+                $cells[$configuration->columnCodigoCgTrd.$rowHeaderTitle] = 'Código';
+            } else {
+                $mergeCells[] = $configuration->columnCodigoCgTrd.$rowHeaderTitle.':'.$configuration->columnCodigoCgTrd.$rowHeaderTitle;
+                $cells[$configuration->columnCodigoCgTrd.$rowHeaderTitle] = 'Código';
             }
+                
+            
+            # Cuando en una misma columna esta la dependencia, serie y subserie
+            if(!is_null($configuration->columnCodigoCgTrd) && is_null($configuration->column2CodigoCgTrd) && is_null($configuration->column3CodigoCgTrd) ){
+                $cells[$configuration->columnCodigoCgTrd.$rowSecondHeader] = 'D'.$separador.'S'.$separador.'Sb'; 
+                $concat = $configuration->columnCodigoCgTrd; 
+            }
+
+            # Cuando el código de dependencia se ubica en una columna
+            if(!is_null($configuration->columnCodigoCgTrd)){
+                $cells[$configuration->columnCodigoCgTrd.$rowSecondHeader] = 'D';
+                $codDepe = $configuration->columnCodigoCgTrd;
+            } 
+            
+            # Cuando el código de serie se ubica en una columna
+            if(!is_null($configuration->column2CodigoCgTrd)){
+                $cells[$configuration->column2CodigoCgTrd.$rowSecondHeader] = 'S';
+                $column2CodigoCgTrd = $configuration->column2CodigoCgTrd;            
+            } 
+
+            # Cuando el código de subserie se ubica en una columna
+            if(!is_null($configuration->column3CodigoCgTrd)){
+                $cells[$configuration->column3CodigoCgTrd.$rowSecondHeader] = 'Sb';
+                $column3CodigoCgTrd = $configuration->column3CodigoCgTrd;
+            } 
+            
+            # Ubicación de los nombres de la serie, subserie y tipo documental
+            if(!is_null($configuration->columnNombreCgTrd)){
+                $cells[$configuration->columnNombreCgTrd.$rowSecondHeader] = 'Series, subseries y tipología documental';
+                $columnNombreCgTrd = $configuration->columnNombreCgTrd;
+            }
+                    
+            # Ubicación de la columna Retención
+            $mergeCells[] = $configuration->columnAgCgTrd.$rowHeaderTitle.':'.$configuration->columnAcCgTrd.$rowHeaderTitle;
+            $cells[$configuration->columnAgCgTrd.$rowHeaderTitle] = 'Retención';
+            
+            if(!is_null($configuration->columnAgCgTrd)){
+                $cells[$configuration->columnAgCgTrd.$rowSecondHeader] = 'AG';
+                $columnAgCgTrd = $configuration->columnAgCgTrd;
+            }
+            if(!is_null($configuration->columnAcCgTrd)){
+                $cells[$configuration->columnAcCgTrd.$rowSecondHeader] = 'AC';
+                $columnAcCgTrd = $configuration->columnAcCgTrd;
+            }
+
+            # Ubicación de la columna Disposición
+            $numberColumn1 = self::numberByLetter($configuration->columnCtCgTrd, null) + 3;           
+            $letterColumn1 = self::numberByLetter(null, $numberColumn1); 
+            $mergeCells[] = $configuration->columnCtCgTrd.$rowHeaderTitle.':'.$letterColumn1.$rowHeaderTitle;
+            $cells[$configuration->columnCtCgTrd.$rowHeaderTitle] = 'Disposición';
+            
+            if(!is_null($configuration->columnCtCgTrd)){
+                $cells[$configuration->columnCtCgTrd.$rowSecondHeader] = 'CT';
+                $columnCtCgTrd = $configuration->columnCtCgTrd;
+            }
+            if(!is_null($configuration->columnECgTrd)){
+                $cells[$configuration->columnECgTrd.$rowSecondHeader] = 'E';
+                $columnECgTrd = $configuration->columnECgTrd;
+            }
+            if(!is_null($configuration->columnMCgTrd)){
+                $cells[$configuration->columnMCgTrd.$rowSecondHeader] = 'D/M';
+                $columnMgTrd = $configuration->columnMCgTrd;
+            }
+            if(!is_null($configuration->columnSCgTrd)){
+                $cells[$configuration->columnSCgTrd.$rowSecondHeader] = 'S';
+                $columnSCgTrd = $configuration->columnSCgTrd;
+            }
+            
+            # Ubicación de la columna del procedimiento
+            if(!is_null($configuration->columnProcessCgTrd)){
+                $cells[$configuration->columnProcessCgTrd.$rowSecondHeader] = 'Procedimiento';
+                $columnProcessCgTrd = $configuration->columnProcessCgTrd;
+            }
+            
+            # Ubicación de la columna de la Norma
+            if(!is_null($configuration->columnNormaCgTrd)){
+                $cells[$configuration->columnNormaCgTrd.$rowSecondHeader] = 'Norma / SIG';
+                $columnNormaCgTrd = $configuration->columnNormaCgTrd;
+            } else {
+                $columnNormaCgTrd = null;
+            }
+
+            # Ubicación de la columna del soporte
+            if(!is_null($configuration->columnPSoporteCgTrd) && !is_null($configuration->columnOsoporteCgTrd)){
+                $mergeCells[] = $configuration->columnPSoporteCgTrd.$rowHeaderTitle.':'.$configuration->columnOsoporteCgTrd.$rowHeaderTitle;
+                $cells[$configuration->columnPSoporteCgTrd.$rowHeaderTitle] = 'Soporte';
+            }
+            
+            if(!is_null($configuration->columnPSoporteCgTrd)){
+                $cells[$configuration->columnPSoporteCgTrd.$rowSecondHeader] = 'P';
+                $columnPSoporteCgTrd = $configuration->columnPSoporteCgTrd;
+            } else {
+                $columnPSoporteCgTrd = null;
+            }
+            
+            if(!is_null($configuration->columnESoporteCgTrd)){
+                $cells[$configuration->columnESoporteCgTrd.$rowSecondHeader] = 'E';
+                $columnESoporteCgTrd = $configuration->columnESoporteCgTrd;
+            } else {
+                $columnESoporteCgTrd = null;
+            }
+
+            if(!is_null($configuration->columnOsoporteCgTrd)){
+                $cells[$configuration->columnOsoporteCgTrd.$rowSecondHeader] = 'O';
+                $columnOsoporteCgTrd = $configuration->columnOsoporteCgTrd;
+            } else {
+                $columnOsoporteCgTrd = null;
+            }
+
+            # Dias tipo documental, obtengo la columna del procedimiento y le sumo una columna más para ubicar los dias  
+            if(!is_null($configuration->columnProcessCgTrd) && !is_null($configuration->columnTipoDocCgTrd)){
+                $cells[$letterColumnEnd.$rowSecondHeader] = 'Días tipo documental';
+                $columnTipoDocCgTrd = $letterColumnEnd;
+            } else {
+                $columnTipoDocCgTrd = null;
+            }
+
+
+            # Inicialización variables
+            // $codigoSerie = '';        
+            $row = 1;
+            $column = 0;        
+            $idDependencia = 0;
+            $idSerie = 0;
+            $idSubserie = 0;
+            $codigoPadreDependencia = '';          
+            // $pSupport = 0;
+            // $eSupport = 0;
+            // $oSupport = 0;              
+
+
+            /*************************************** CONTENIDO DEL EXCEL *****************************************/
+            
+            # Fila de inicio de datos
+            $rowData = substr($configuration->cellDatosCgTrd,1);  
+
+            # Impresión de la información de la TRD
+            foreach($modelGdTrd as $trdItem){           
+            
+                # Informaciñon de la dependencia
+                if($trdItem->idGdTrdDependencia != null && $idDependencia !== $trdItem->idGdTrdDependencia){
+
+                    $idDependencia = $trdItem->idGdTrdDependencia;  
+                    $dependencyCode = $trdItem->gdTrdDependencia->codigoGdTrdDependencia;
+                    $dependencyName = $trdItem->gdTrdDependencia->nombreGdTrdDependencia; 
+                    $codigoPadreDependencia = $trdItem->gdTrdDependencia->codigoGdTrdDepePadre;
+                    $regional = $trdItem->gdTrdDependencia->cgRegional->nombreCgRegional;               
+                    $dependencyNameParent = '';
+
+                    $dependenciaModel = GdTrdDependencias::find()
+                        ->where(['idGdTrdDependencia' => $codigoPadreDependencia])
+                        //->andWhere(['estadoGdTrdDependencia' => CgEstados::getCodigoEstado('statusTodoText','activo')])
+                    ->one();
+
+                    if(!empty($dependenciaModel)){
+                        $dependencyNameParent = $dependenciaModel->nombreGdTrdDependencia;
+                    }                
+
+                    $cells[$configuration->cellDependenciaPadreCgTrd] = 'UNIDAD ADMINISTRATIVA: ' . $dependencyNameParent;                
+                    $cells[$configuration->cellTituloDependCgTrd] = 'OFICINA PRODUCTORA: ' .  $dependencyName;
+                    $cells[$configuration->cellDependenciaCgTrd] = $dependencyCode;
+
+                    if(!is_null($configuration->cellRegionalCgTrd)) {
+                        $cells[$configuration->cellRegionalCgTrd] = 'REGIONAL: ' .  $regional;
+                    }
+
+                    # Nombre de la hoja
+                    $sheetName = $dependencyCode;                
+                }
+            
+                # Información de la serie documental asignada a la dependencia
+                if($trdItem->idGdTrdSerie != null && $idSerie !== $trdItem->idGdTrdSerie){
+
+                    $idSerie = $trdItem->idGdTrdSerie;                
+                    $serieCode = $trdItem->gdTrdSerie->codigoGdTrdSerie;
+                    $serieName = $trdItem->gdTrdSerie->nombreGdTrdSerie;
+
+                    # Información de la dependencia y serie, en una columna o separadas en columnas
+                    if(isset($concat)){
+                        $cells[$concat. $rowData] = $dependencyCode.$separador.$serieCode;
+                        $cells[$columnNombreCgTrd. $rowData] = $serieName;
+
+                    } else {
+                        $cells[$codDepe. $rowData] = $dependencyCode;
+                        $cells[$column2CodigoCgTrd . $rowData] = $serieCode;
+                        $cells[$columnNombreCgTrd. $rowData] = $serieName;
+                    }
+                                    
+                    $rowData++;
+                }
+
+                // Información de la subserie documental asignada a la dependencia y serie
+                if(!empty($trdItem->idGdTrdSubserie) && $idSubserie !== $trdItem->idGdTrdSubserie && !empty($trdItem->gdTrdSubserie)){
+
+                    $idSubserie = $trdItem->idGdTrdSubserie;
+                    $subserieCode = $trdItem->gdTrdSubserie->codigoGdTrdSubserie;
+                    $subserieName = $trdItem->gdTrdSubserie->nombreGdTrdSubserie;
+
+                    # Retención
+                    $ag = $trdItem->gdTrdSubserie->tiempoGestionGdTrdSubserie;
+                    $ac = $trdItem->gdTrdSubserie->tiempoCentralGdTrdSubserie;  
+                    
+                    # Disposición
+                    $ct = $trdItem->gdTrdSubserie->ctDisposicionFinalGdTrdSubserie;
+                    $e = $trdItem->gdTrdSubserie->eDisposicionFinalGdTrdSubserie;
+                    $s = $trdItem->gdTrdSubserie->sDisposicionFinalGdTrdSubserie;
+                    $m = $trdItem->gdTrdSubserie->mDisposicionFinalGdTrdSubserie;
+                    
+                    # Soporte
+                    $pSupport = $trdItem->gdTrdSubserie->pSoporteGdTrdSubserie;
+                    $eSupport = $trdItem->gdTrdSubserie->eSoporteGdTrdSubserie;
+                    $oSupport = $trdItem->gdTrdSubserie->oSoporteGdTrdSubserie;   
+                    
+                    # Norma
+                    $norm = $trdItem->gdTrdSubserie->normaGdTrdSubserie;   
+
+                    # Procedimiento
+                    $process = $trdItem->gdTrdSubserie->procedimientoGdTrdSubserie;                
+
+                    # Información de la dependencia, serie y subserie, en una columna o separadas en columnas
+                    if(isset($concat)){
+                        $cells[$concat. $rowData] = $dependencyCode.$separador.$serieCode.$separador.$subserieCode;
+                        $cells[$columnNombreCgTrd. $rowData] = $subserieName;
+
+                    } else {
+                        $cells[$codDepe. $rowData] = $dependencyCode;
+                        $cells[$column2CodigoCgTrd. $rowData] = $serieCode;
+                        $cells[$column3CodigoCgTrd. $rowData] = $subserieCode;
+                        $cells[$columnNombreCgTrd. $rowData] = $subserieName;
+                    }
+
+                    # Retención
+                    $cells[$columnAgCgTrd. $rowData] = $ag;
+                    $cells[$columnAcCgTrd. $rowData] = $ac;                
+
+                    # Disposición
+                    if($ct == 10){
+                        $cells[$columnCtCgTrd . $rowData] = 'X';
+                    }
+                    if($e == 10){
+                        $cells[$columnECgTrd . $rowData] = 'X';
+                    }
+                    if($s == 10){
+                        $cells[$columnSCgTrd. $rowData] = 'X';
+                    }                
+                    if($m == 10){
+                        $cells[$columnMgTrd. $rowData] = 'X';
+                    }
+
+                    # Soporte             
+                    if(!is_null($columnPSoporteCgTrd) && $pSupport == 10){
+                        $cells[$columnPSoporteCgTrd. $rowData] = 'X';
+                    }
+                    if(!is_null($columnESoporteCgTrd) &&  $eSupport == 10){
+                        $cells[$columnESoporteCgTrd . $rowData] = 'X';
+                    }
+                    if(!is_null($columnOsoporteCgTrd) && $oSupport == 10){
+                        $cells[$columnOsoporteCgTrd. $rowData] = 'X';
+                    }               
+
+                    # Procedimiento
+                    $cells[$columnProcessCgTrd. $rowData] = $process;
+                    $wrappedCells[] = $columnProcessCgTrd. $rowData;
+
+                    # Norma
+                    if(!is_null($columnNormaCgTrd) && !is_null($norm)){
+                        $cells[$columnNormaCgTrd. $rowData] = $norm;
+                        $wrappedCells[] = $columnNormaCgTrd. $rowData;
+                    }
+
+                    $rowData++;
+                }
+                
+                // Información del tipo documental asignada a la dependencia, serie y subserie
+                if($trdItem->idGdTrdTipoDocumental != null){
+
+                    # Tipo documental
+                    $documentaryType = $trdItem->gdTrdTipoDocumental->nombreTipoDocumental;
+                    $days = $trdItem->gdTrdTipoDocumental->diasTramiteTipoDocumental;
+
+                    $cells[$columnNombreCgTrd. $rowData] = $documentaryType;
+                    if(!is_null($columnTipoDocCgTrd))
+                        $cells[$columnTipoDocCgTrd . $rowData] = $days;    
+                    
+                    $rowData++;
+                }
+            }
+
+            # Para agregar la parte de las convenciones
+            $filaConvenciones = $rowData + 1;
+            $cells[$configuration->columnCodigoCgTrd.$rowData] = '';
+            $cells[$configuration->columnCodigoCgTrd.$filaConvenciones] = 'Convenciones: AG: Archivo de Gestión. AC: Archivo Centra';
+
+            //Centrado
+            for($i=6; $i<=$row; $i++){
+                $centerCells[] = 'A' . $i;
+                $centerCells[] = 'B' . $i;
+                $centerCells[] = 'C' . $i;
+                $centerCells[] = 'E' . $i;
+                $centerCells[] = 'F' . $i;
+                $centerCells[] = 'G' . $i;
+                $centerCells[] = 'H' . $i;
+                $centerCells[] = 'I' . $i;
+                $centerCells[] = 'J' . $i;
+                $centerCells[] = 'K' . $i;
+                $centerCells[] = 'L' . $i;
+                $centerCells[] = 'M' . $i;
+                $centerCells[] = 'N' . $i;
+            }
+
+            // Bordes
+            # Se le suma uno más para que llegue al borde de la ultima columna cuando hay tipo documental
+            if(!is_null($columnTipoDocCgTrd))  $numberColumnEnd++;  
+
+            for($i = 1; $i <= $rowData; $i++){
+                for($j = 0; $j < $numberColumnEnd; $j++){
+                    $borders[] = self::getColumn($j) . $i;
+                }
+            }
+    
+            return [
+                'cells' => $cells,
+                'mergeCells' => $mergeCells,
+                'borders' => $borders,
+                'wrappedCells' => $wrappedCells,
+                'boldCells' => $boldCells,
+                'sheetName' => $sheetName,
+                'centerCells' => $centerCells,
+                'status' => 'OK'
+            ];
+        }catch (\Exception $e) {
+            Yii::error("Error en actionIndexList: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
+            ];
         }
-   
-        return [
-            'cells' => $cells,
-            'mergeCells' => $mergeCells,
-            'borders' => $borders,
-            'wrappedCells' => $wrappedCells,
-            'boldCells' => $boldCells,
-            'sheetName' => $sheetName,
-            'centerCells' => $centerCells,
-            'status' => 'OK'
-        ];        
     }
 
+    /**
+     * Descarga el historico del expediente
+     * @param $idExpediente [int][Id de la expediente]
+     **/
+    public static function generateDownloadExpedient($idExpediente){
 
+        $arrayExcel = [];
+        $titulo = [];
+        $arrayTitulos = [];
+        $cabecera = [];
+        $cuerpo = []; // Filas de datos para el excel
+        $mergeCells = [];
+        $arrayCabeceras = [];
+        $arrayCuerpo = [];
+        $sheetName = '';
+
+        if($idExpediente != '0'){
+            $modelExpedientes = GdHistoricoExpedientes::find()
+            ->where(['idGdExpediente' => $idExpediente])
+            ->andWhere(['estadoGdHistoricoExpediente' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
+            ->orderBy(['creacionGdHistoricoExpediente' => SORT_DESC])
+            ->all();
+            if(empty($modelExpedientes)){
+                return [
+                    'arrayExcel' => [],
+                    'mergeCells' => [],
+                    'arrayTitulos' => [],
+                    'arrayCabeceras' => [],
+                    'status' => 'trdDoesntExist',
+                ];
+            }
+
+            $fila = 2;
+            $mergeCells[] = 'A'.$fila.':D'.$fila;
+            $titulo['A' . $fila] = 'HISTORICO DEL EXPEDIENTE';
+            $arrayTitulos[] = 'A' . $fila;
+            $cuerpo['E' . $fila] =  'Código: '. Yii::$app->params['codigo'];
+            $fila++;
+            $mergeCells[] = 'A'.$fila.':D'.$fila;
+            $cuerpo['A' . $fila] = 'PROCESO GESTIÓN DOCUMENTAL';
+            $cuerpo['E' . $fila] =  'Versión: '. Yii::$app->params['version'];
+            $fila++;
+            $mergeCells[] = 'A'.$fila.':D'.$fila;
+            $cuerpo['A' . $fila] = 'EXPORTACIÓN TABLA DE HISTORIAL DE EXPEDIENTES';
+            $cuerpo['E' . $fila] =  'Fecha: '.date("d/m/Y");
+            $fila = $fila + 2;
+            $mergeCells[] = 'A'.$fila.':A7';
+            $titulo['A' . $fila] = 'FECHA EJECUCIÓN';
+            $arrayTitulos[] = 'A' . $fila.':A7';
+            $mergeCells[] = 'B'.$fila.':B7';
+            $titulo['B' . $fila] = 'USUARIOS';
+            $arrayTitulos[] = 'B' . $fila.':B7';
+            $mergeCells[] = 'C'.$fila.':C7';
+            $titulo['C' . $fila] = 'DEPENDENCIAS';
+            $arrayTitulos[] = 'C' . $fila.':C7';
+            $mergeCells[] = 'D'.$fila.':D7';
+            $titulo['D' . $fila] = 'OBSERVACIONES';
+            $arrayTitulos[] = 'D' . $fila.':D7';
+            $fila = $fila + 2; $fila2 = $fila+1;
+            foreach ($modelExpedientes as $model) {
+                $mergeCells[] = 'A'.$fila.':A'.$fila2;
+                $cuerpo['A' . $fila] = $model['creacionGdHistoricoExpediente'];
+                $arrayCuerpo[] = 'A' . $fila;
+                $mergeCells[] = 'B'.$fila.':B'.$fila2;
+                $user = userDetalles::findOne(['idUser' => $model['idUser']]);
+                $cuerpo['B' . $fila] = $user['nombreUserDetalles'].' '.$user['apellidoUserDetalles'];
+                $arrayCuerpo[] = 'B' . $fila;
+                $mergeCells[] = 'C'.$fila.':C'.$fila2;
+                $depend = GdTrdDependencias::findOne(['idGdTrdDependencia' => $model['idGdTrdDependencia']]);
+                $cuerpo['C' . $fila] = $depend['nombreGdTrdDependencia'];
+                $arrayCuerpo[] = 'C' . $fila;
+                $mergeCells[] = 'D'.$fila.':D'.$fila2;
+                $cuerpo['D' . $fila] = $model['observacionGdHistoricoExpediente'];
+                $arrayCuerpo[] = 'D' . $fila;
+                $fila = $fila + 2; $fila2 = $fila+1;
+            }
+        }
+
+        $arrayExcel = array_merge($arrayExcel, $titulo, $cabecera, $cuerpo);
+        $numExped = GdExpedientes::findOne(['idGdExpediente' => $idExpediente]);
+
+        return [
+            'arrayExcel' => $arrayExcel,
+            'mergeCells' => $mergeCells,
+            'arrayTitulos' => $arrayTitulos,
+            'arrayCabeceras' => $arrayCabeceras,
+            'arrayCuerpo' => $arrayCuerpo,
+            'sheetName' => $numExped['numeroGdExpediente'],
+            'status' => 'OK',
+        ];
+
+    }
     /**
      * Función que permite convertir las letras en numeros y viceversa
      * @param $letter [String][Letras]
@@ -828,6 +1058,7 @@ class HelperLoads
         $tableNameGdTrdDependencias = GdTrdDependencias::tableName();
         $tableNameGdTrdSeries = GdTrdSeries::tableName();
         $tableNameGdTrdSubseries = GdTrdSubseries::tableName();
+        $configFondoCliente = ngConfigs::findOne(['name' => 'ConfigFondoCliente'])->value;
 
         $modelGdTrdRelacionado = (new \yii\db\Query())
             ->select([
@@ -968,7 +1199,7 @@ class HelperLoads
                 foreach($idSerie as $i => $infoTrd){
 
                     # Informacion del nombre de la columna Fondo
-                    $cuerpo['A' . $fila] = Yii::$app->params['fondo'];
+                    $cuerpo['A' . $fila] = $configFondoCliente;
                     $arrayCuerpo[] = 'A' . $fila;
 
                     # Informacion de las columnas CÓDIGO SUBSECCIÓN 1, SUBSECCIÓN 1, CÓDIGO SUBSECCIÓN 2, SUBSECCIÓN 2
@@ -1073,7 +1304,7 @@ class HelperLoads
             $modelIndices = HelperQueryDb::getQuery('leftJoin', $modelIndices, 'gdExpedienteDocumentos', ['gdIndices' => 'idGdExpedienteDocumento', 'gdExpedienteDocumentos' => 'idGdExpedienteDocumento']);
             $modelIndices = HelperQueryDb::getQuery('leftJoin', $modelIndices, 'gdReferenciasCruzadas',  ['gdIndices' => 'idGdReferenciaCruzada', 'gdReferenciasCruzadas' => 'idGdReferenciaCruzada']);
             $modelIndices = $modelIndices->where(['gdExpedientesInclusion.idGdExpediente' => $idExpediente]);
-            //$modelIndices = $modelIndices->andWhere(['estadoGdExpedienteInclusion' => Yii::$app->params['statusTodoText']['Activo']])
+            //$modelIndices = $modelIndices->andWhere(['estadoGdExpedienteInclusion' => CgEstados::getCodigoEstado('statusTodoText','activo')])
             $modelIndices = $modelIndices->orWhere(['gdExpedienteDocumentos.idGdExpediente' => $idExpediente]);
             $modelIndices = $modelIndices->orWhere(['gdReferenciasCruzadas.idGdExpediente' => $idExpediente]);
             $modelIndices =  $modelIndices->all();              
@@ -1142,17 +1373,14 @@ class HelperLoads
      * Construye los folios
      * @param $idDependencia [int] [id de la dependencia]
      **/
-    public function getFolio($idExpediente, $folio, $idsRadicados) {  
-        
+    public function getFolio($idExpediente, $folio, $idsRadicados) {
         $modelExpediente = GdExpedientes::find()
             ->where(['idGdExpediente' => $idExpediente])
             ->one()
-        ; 
-        
-        
-        if($folio=='Carpeta'){          
+        ;
 
-            $nombreEntidad = Yii::$app->params['entidad'];
+        if($folio=='Carpeta') {
+            $nombreEntidad = ngConfigs::findOne(['name' => 'ConfigEntidadCliente'])->value;
 
             $nombreDependencia = $modelExpediente->gdTrdDependencia->nombreGdTrdDependencia;
             $numeroDependencia = $modelExpediente->gdTrdDependencia->codigoGdTrdDependencia;
@@ -1221,7 +1449,7 @@ class HelperLoads
 
             $nombreExpediente = $modelExpediente->nombreGdExpediente;
 
-            $nombreEntidad = Yii::$app->params['entidad'];
+            $nombreEntidad = ngConfigs::findOne(['name' => 'ConfigEntidadCliente'])->value;
 
             $nombreDependencia = $modelExpediente->gdTrdDependencia->nombreGdTrdDependencia;
             $numeroDependencia = $modelExpediente->gdTrdDependencia->codigoGdTrdDependencia;
@@ -1312,7 +1540,7 @@ class HelperLoads
     /**
      * Planilla del formato regional
     */
-    public function getRegionalFormat(){
+    public static function getRegionalFormat(){
 
         $sheets = [];        
         
@@ -1346,7 +1574,7 @@ class HelperLoads
         $fila ++;        
 
         # Listado del municipio
-        $municipality = NivelGeografico3::findAll(['estadoNivelGeografico3' => Yii::$app->params['statusTodoText']['Activo']]);
+        $municipality = NivelGeografico3::findAll(['estadoNivelGeografico3' => CgEstados::getCodigoEstado('statusTodoText','activo')]);
 
         $listColB =  0;
         foreach($municipality as $i => $dataMunicipal){
@@ -1430,7 +1658,7 @@ class HelperLoads
 
         # Listado del Tipo de Identificacion
         $TiposPersonas = TiposPersonas::find()
-        ->where(['estadoPersona' => Yii::$app->params['statusTodoText']['Activo']])
+        ->where(['estadoPersona' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])
         ->andWhere(['<>', 'idTipoPersona', Yii::$app->params['tipoPersonaText']['funcionario'] ])
         ->all();
 
@@ -1450,7 +1678,7 @@ class HelperLoads
         $fila ++;
         
         # Listado del País
-            // $country = NivelGeografico1::findAll(['estadoNivelGeografico1' => Yii::$app->params['statusTodoText']['Activo']]);
+            // $country = NivelGeografico1::findAll(['estadoNivelGeografico1' => CgEstados::getCodigoEstado('statusTodoText','activo')]);
 
             // $listColE=  0;
             // foreach($country as $i => $dataCountry){
@@ -1468,7 +1696,7 @@ class HelperLoads
         # Listado del País
 
         # Listado del departamento
-            // $department = NivelGeografico2::findAll(['estadoNivelGeografico2' => Yii::$app->params['statusTodoText']['Activo']]);
+            // $department = NivelGeografico2::findAll(['estadoNivelGeografico2' => CgEstados::getCodigoEstado('statusTodoText','activo')]);
 
             // $listColF =  0;
             // foreach($department as $i => $dataDepartment){
@@ -1486,7 +1714,7 @@ class HelperLoads
         # Listado del departamento
 
         # Listado del municipio
-        $municipality = NivelGeografico3::findAll(['estadoNivelGeografico3' => Yii::$app->params['statusTodoText']['Activo']]);
+        $municipality = NivelGeografico3::findAll(['estadoNivelGeografico3' => CgEstados::getCodigoEstado('statusTodoText', 'activo')]);
 
         $listColG =  0;
         foreach($municipality as $i => $dataMunicipal){
@@ -1549,6 +1777,9 @@ class HelperLoads
         $currentColumn = $initialColumn;
         $currentRow = $initialRow;
 
+        $configNombreCliente = ngConfigs::findOne(['name' => 'ConfigNombreCliente'])->value;
+        $configNitCliente = ngConfigs::findOne(['name' => 'ConfigNitCliente'])->value;
+
         # Construcción de CABECERA
         $sheets[0]['mergeCells'][] = 'A1:B5';
 
@@ -1573,10 +1804,10 @@ class HelperLoads
             'C1', 'C2', 'C3', 'C4', 'E4'
         ];
 
-        $sheets[0]['cells']['C1']['value'] = Yii::$app->params['cliente'];
+        $sheets[0]['cells']['C1']['value'] = $configNombreCliente;
 
         $sheets[0]['cells']['C2']['value'] = 'NIT';
-        $sheets[0]['cells']['E2']['value'] = Yii::$app->params['nit'];
+        $sheets[0]['cells']['E2']['value'] = $configNitCliente;
 
         $sheets[0]['cells']['C3']['value'] = 'NOMBRE FORMATO';
         $sheets[0]['cells']['E3']['value'] = Yii::t('app', 'formatoCorrespondencia');
@@ -1808,4 +2039,143 @@ class HelperLoads
         }*/
     }
     
+    /**
+     * Formato de totales del flujo de caja detalle
+     * @param $datapdf [array] [Array de la información del estructura pdf]
+    */
+    public static function getEstructureInventarioDocumental($data){
+
+        $sheets = [];
+
+        # Nombre de la hoja
+        $sheets[0]['sheetName'] = 'Inventario';
+
+        # Tamaño de la celda
+        $sheets[0]['columnDimensions']['A'] = 12;
+        $sheets[0]['columnDimensions']['B'] = 25;
+        $sheets[0]['columnDimensions']['C'] = 30;
+        $sheets[0]['columnDimensions']['D'] = 25; 
+        $sheets[0]['columnDimensions']['E'] = 25;
+        $sheets[0]['columnDimensions']['F'] = 10; 
+        $sheets[0]['columnDimensions']['G'] = 10;   
+        $sheets[0]['columnDimensions']['H'] = 10;
+        $sheets[0]['columnDimensions']['I'] = 10;
+        $sheets[0]['columnDimensions']['J'] = 15;
+        $sheets[0]['columnDimensions']['K'] = 15;
+        $sheets[0]['columnDimensions']['L'] = 50;
+
+        # Construcción de CABECERA
+        $sheets[0]['mergeCells'][] = 'A1:B2';
+        $sheets[0]['mergeCells'][] = 'C1:L1';
+        $sheets[0]['mergeCells'][] = 'C2:L2';
+        $sheets[0]['mergeCells'][] = 'A3:L3';
+        $sheets[0]['mergeCells'][] = 'A4:D4';
+        $sheets[0]['mergeCells'][] = 'E4:H4';
+        $sheets[0]['mergeCells'][] = 'I4:L4';
+        $sheets[0]['mergeCells'][] = 'A5:D5';
+        $sheets[0]['mergeCells'][] = 'E5:H5';
+        $sheets[0]['mergeCells'][] = 'I5:L5';
+        $sheets[0]['mergeCells'][] = 'A6:D6';
+        $sheets[0]['mergeCells'][] = 'E6:H6';
+        $sheets[0]['mergeCells'][] = 'I6:L6';
+        $sheets[0]['mergeCells'][] = 'A7:D7';
+        $sheets[0]['mergeCells'][] = 'E7:H7';
+        $sheets[0]['mergeCells'][] = 'I7:L7';
+        $sheets[0]['mergeCells'][] = 'A8:L8';
+        $sheets[0]['mergeCells'][] = 'A9:A10';
+        $sheets[0]['mergeCells'][] = 'B9:B10';
+        $sheets[0]['mergeCells'][] = 'C9:C10';
+        $sheets[0]['mergeCells'][] = 'D9:E9';
+        $sheets[0]['mergeCells'][] = 'F9:I9';
+        $sheets[0]['mergeCells'][] = 'J9:J10';
+        $sheets[0]['mergeCells'][] = 'K9:K10';
+        $sheets[0]['mergeCells'][] = 'L9:L10';
+
+        # Construcción de TITULOS
+        $currentRow = 1;
+        $sheets[0]['arrayTitulo'][] = 'C'.$currentRow;
+        $sheets[0]['cells']['C'.$currentRow]['value'] = 'FORMATO';
+        $sheets[0]['arrayTitulo'][] = 'C'.$currentRow+1;
+        $sheets[0]['cells']['C'.$currentRow+1]['value'] = 'FORMATO UNICO DE INVENTARIO DOCUMENTAL';
+
+        $sheets[0]['arrayTitulo'][] = 'A'.$currentRow+3;
+        $sheets[0]['cells']['A'.$currentRow+3]['value'] = 'ENTIDAD PRODUCTORA: '. $data['entidadProductora'];
+        $sheets[0]['arrayTitulo'][] = 'A'.$currentRow+4;
+        $sheets[0]['cells']['A'.$currentRow+4]['value'] = 'UNIDAD ADMINISTRATIVA: '. $data['entidadAdministrativa'];
+        $sheets[0]['arrayTitulo'][] = 'A'.$currentRow+5;
+        $sheets[0]['cells']['A'.$currentRow+5]['value'] = 'OFICINA PRODUCTORA: '. $data['codigoOficina'];
+        $sheets[0]['arrayTitulo'][] = 'A'.$currentRow+6;
+        $sheets[0]['cells']['A'.$currentRow+6]['value'] = 'OBJETO: '. $data['objeto'];
+        $sheets[0]['arrayTitulo'][] = 'I'.$currentRow+3;
+        $sheets[0]['cells']['I'.$currentRow+3]['value'] = 'FECHA ELABORACION: '. date("Y-m-d H:i A");
+
+        $currentRow = 9;
+        $sheets[0]['arrayTitulo'][] = 'A'.$currentRow;
+        $sheets[0]['cells']['A'.$currentRow]['value'] = 'No. ORDEN';
+        $sheets[0]['arrayTitulo'][] = 'B'.$currentRow;
+        $sheets[0]['cells']['B'.$currentRow]['value'] = 'EXPEDIENTE';
+        $sheets[0]['arrayTitulo'][] = 'C'.$currentRow;
+        $sheets[0]['cells']['C'.$currentRow]['value'] = 'CODIGO SERIE - SUBSERIE';
+        $sheets[0]['arrayTitulo'][] = 'D'.$currentRow;
+        $sheets[0]['cells']['D'.$currentRow]['value'] = 'FECHAS EXTREMAS';
+        $sheets[0]['arrayTitulo'][] = 'F'.$currentRow;
+        $sheets[0]['cells']['F'.$currentRow]['value'] = 'UNIDAD DE CONSERVACION';
+        $sheets[0]['arrayTitulo'][] = 'J'.$currentRow;
+        $sheets[0]['cells']['J'.$currentRow]['value'] = 'NUMERO DE FOLIOS';
+        $sheets[0]['arrayTitulo'][] = 'K'.$currentRow;
+        $sheets[0]['cells']['K'.$currentRow]['value'] = 'SOPORTE DOCUMENTAL';
+        $sheets[0]['arrayTitulo'][] = 'L'.$currentRow;
+        $sheets[0]['cells']['L'.$currentRow]['value'] = 'OBSERVACIONES';
+
+        $currentRow = 10;
+        $sheets[0]['arrayTitulo'][] = 'D'.$currentRow;
+        $sheets[0]['cells']['D'.$currentRow]['value'] = 'INICIAL';
+        $sheets[0]['arrayTitulo'][] = 'E'.$currentRow;
+        $sheets[0]['cells']['E'.$currentRow]['value'] = 'FINAL';
+        $sheets[0]['arrayTitulo'][] = 'F'.$currentRow;
+        $sheets[0]['cells']['F'.$currentRow]['value'] = 'CAJA';
+        $sheets[0]['arrayTitulo'][] = 'G'.$currentRow;
+        $sheets[0]['cells']['G'.$currentRow]['value'] = 'CARPETA';
+        $sheets[0]['arrayTitulo'][] = 'H'.$currentRow;
+        $sheets[0]['cells']['H'.$currentRow]['value'] = 'TOMO';
+        $sheets[0]['arrayTitulo'][] = 'I'.$currentRow;
+        $sheets[0]['cells']['I'.$currentRow]['value'] = 'OTROS';
+
+        # Construcción de filas
+        foreach ($data['GdExpedientePdf'] as $key => $reg) {
+            # Suma una celda
+            $currentRow += 1;
+
+            # Titulos 
+            $unidadCampo = Yii::$app->params['unidadConservacionGaArchivoNumber'][$reg['numero_carpeta']];
+            $sheets[0]['cells']['A'.$currentRow]['value'] = strval($reg['no_orden']);
+            $sheets[0]['cells']['B'.$currentRow]['value'] = strval($reg['no_expediente']);
+            $sheets[0]['cells']['C'.$currentRow]['value'] = $reg['codigo_serie']. ' - '. $reg['codigo_subserie'];
+            $sheets[0]['cells']['D'.$currentRow]['value'] = $reg['fechas_extrena_inicial'];
+            $sheets[0]['cells']['E'.$currentRow]['value'] = $reg['fechas_extrena_final'];
+            $sheets[0]['cells']['J'.$currentRow]['value'] = $reg['numero_folios'];
+            $sheets[0]['cells']['K'.$currentRow]['value'] = $reg['soporte_documental'];
+            $sheets[0]['cells']['L'.$currentRow]['value'] = $reg['observaciones'];
+            switch ($unidadCampo) {
+                case 'Carpetas (CAR)':
+                    $sheets[0]['cells']['G'.$currentRow]['value'] = 'X';
+                    break;
+                case 'Aceta (A-Z)':
+                    $sheets[0]['cells']['H'.$currentRow]['value'] = 'X';
+                    break;
+                case 'Libro (LB)':
+                    $sheets[0]['cells']['H'.$currentRow]['value'] = 'X';
+                    break;
+                case 'Archivador (AR)':
+                    $sheets[0]['cells']['I'.$currentRow]['value'] = 'X';
+                    break;
+                default:
+                    $sheets[0]['cells']['F'.$currentRow]['value'] = 'X';
+                    break;
+
+            }
+        }
+
+        return $sheets;
+    }
 }

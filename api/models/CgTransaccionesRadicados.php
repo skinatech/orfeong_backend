@@ -83,7 +83,7 @@ class CgTransaccionesRadicados extends \yii\db\ActiveRecord
      */
     public function getCgTiposRadicadosTransacciones()
     {
-        return $this->hasMany(CgTiposRadicadosTransacciones::className(), ['idCgTransaccionRadicado' => 'idCgTransaccionRadicado']);
+        return $this->hasMany(CgTiposRadicadosTransacciones::class, ['idCgTransaccionRadicado' => 'idCgTransaccionRadicado']);
     }
 
     /**
@@ -91,6 +91,6 @@ class CgTransaccionesRadicados extends \yii\db\ActiveRecord
      */
     public function getRadiTiposOperaciones()
     {
-        return $this->hasMany(RadiTiposOperaciones::className(), ['idCgOperacionTipoRadicado' => 'idCgTransaccionRadicado']);
+        return $this->hasMany(RadiTiposOperaciones::class, ['idCgOperacionTipoRadicado' => 'idCgTransaccionRadicado']);
     }
 }

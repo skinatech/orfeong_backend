@@ -22,11 +22,7 @@ use Yii;
 use api\components\HelperLanguageSelector;
 use api\components\HelperEncryptAes;
 use api\components\HelperLog;
-use api\components\HelperUserMenu;
 use api\components\HelperValidatePermits;
-use api\components\HelperDynamicForms;
-
-use api\modules\version1\controllers\correo\CorreoController;
 
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
@@ -38,6 +34,7 @@ use yii\filters\VerbFilter;
 use yii\filters\auth\CompositeAuth;
 
 use api\models\GdTrdSubseries;
+use api\models\CgEstados;
 
 
 
@@ -53,7 +50,7 @@ class TrdSubseriesController extends Controller{
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -61,15 +58,15 @@ class TrdSubseriesController extends Controller{
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -287,7 +284,7 @@ class TrdSubseriesController extends Controller{
         $data = [];
 
         $model = GdTrdSubseries::find()
-            ->where([ 'estadoGdTrdSubserie' => Yii::$app->params['statusTodoText']['Activo'] ])
+            ->where([ 'estadoGdTrdSubserie' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ])
             ->andWhere(['IN', 'idGdTrdSerie', $serie ])
         ->all();
 

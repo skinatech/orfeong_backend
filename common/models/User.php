@@ -31,12 +31,16 @@ use api\models\RadiLogRadicados;
  * @property string $password write-only password
  * @property datetime $fechaVenceToken
  * @property integer intentos
+ * @property text access_token
+ * @property text refresh_token
+ * @property string expires
  */
 class User extends ActiveRecord implements IdentityInterface
 {
     //const STATUS_DELETED = 0;
     const STATUS_INACTIVE = 0;
     const STATUS_ACTIVE = 10;
+    const STATUS_PENDING = 30;
 
     /**
      * {@inheritdoc}
@@ -52,7 +56,7 @@ class User extends ActiveRecord implements IdentityInterface
     public function behaviors()
     {
         return [
-            TimestampBehavior::className(),
+            TimestampBehavior::class,
         ];
     }
 
@@ -64,7 +68,7 @@ class User extends ActiveRecord implements IdentityInterface
         return [
             [['username','idRol','idUserTipo'], 'required'],
             ['status', 'default', 'value' => self::STATUS_INACTIVE],
-            ['status', 'in', 'range' => [self::STATUS_ACTIVE, self::STATUS_INACTIVE]],
+            ['status', 'in', 'range' => [self::STATUS_ACTIVE, self::STATUS_INACTIVE, self::STATUS_PENDING]],
             ['ldap', 'in', 'range' => [self::STATUS_ACTIVE, self::STATUS_INACTIVE]], //agregado
             [['created_at', 'updated_at', 'idRol', 'idUserTipo', 'intentos', 'licenciaAceptada'], 'integer'],
             [['fechaVenceToken'], 'safe'],
@@ -74,8 +78,8 @@ class User extends ActiveRecord implements IdentityInterface
             ]) ],
             [['username'], 'unique', 'message' => HelperLanguageSelector::getTranslation('userExistente')],
             [['email'], 'checkEmail'],
-            [['idRol'], 'exist', 'skipOnError' => true, 'targetClass' => Roles::className(), 'targetAttribute' => ['idRol' => 'idRol']],
-            [['idUserTipo'], 'exist', 'skipOnError' => true, 'targetClass' => UserTipo::className(), 'targetAttribute' => ['idUserTipo' => 'idUserTipo']],
+            [['idRol'], 'exist', 'skipOnError' => true, 'targetClass' => Roles::class, 'targetAttribute' => ['idRol' => 'idRol']],
+            [['idUserTipo'], 'exist', 'skipOnError' => true, 'targetClass' => UserTipo::class, 'targetAttribute' => ['idUserTipo' => 'idUserTipo']],
         ];
     }
 
@@ -93,9 +97,9 @@ class User extends ActiveRecord implements IdentityInterface
             }
             $user = $user->one();
 
-            if ($user != null) {
-                $this->addError($attribute, HelperLanguageSelector::getTranslation('correoExistente') . $this->id );
-            }
+            // if ($user != null) {
+            //     $this->addError($attribute, HelperLanguageSelector::getTranslation('correoExistente') . $this->id );
+            // }
 
         }
     }
@@ -120,7 +124,12 @@ class User extends ActiveRecord implements IdentityInterface
             'ldap' => 'Autenticación externa',
             'verification_token' => 'Verificación token',
             'idGdTrdDependencia' => 'Dependencia',
-            'licenciaAceptada' => 'licencia Aceptada'
+            'licenciaAceptada' => 'licencia Aceptada',
+            'access_token' => 'Token Acceso Oauth2',
+            'refresh_token' => 'Token de refresco Oauth2',
+            'expires' => 'Tiempo de expiración token Oauth2',
+            'mfa_code' => 'Código MFA',
+            'mfa_created_at' => 'Fecha creación MFA',
         ];
     }
 
@@ -242,7 +251,7 @@ class User extends ActiveRecord implements IdentityInterface
      */
     public function getRol()
     {
-        return $this->hasOne(Roles::className(), ['idRol' => 'idRol']);
+        return $this->hasOne(Roles::class, ['idRol' => 'idRol']);
     }
 
     /**
@@ -250,7 +259,7 @@ class User extends ActiveRecord implements IdentityInterface
      */
     public function getUserTipo()
     {
-        return $this->hasOne(UserTipo::className(), ['idUserTipo' => 'idUserTipo']);
+        return $this->hasOne(UserTipo::class, ['idUserTipo' => 'idUserTipo']);
     }
 
     /**
@@ -258,7 +267,7 @@ class User extends ActiveRecord implements IdentityInterface
      */
     public function getUserDetalles()
     {
-        return $this->hasOne(UserDetalles::className(), ['idUser' => 'id']);
+        return $this->hasOne(UserDetalles::class, ['idUser' => 'id']);
     }
 
     /**
@@ -266,7 +275,7 @@ class User extends ActiveRecord implements IdentityInterface
      */
     public function getRadiLogRadicados()
     {
-        return $this->hasMany(RadiLogRadicados::className(), ['idUser' => 'id']);
+        return $this->hasMany(RadiLogRadicados::class, ['idUser' => 'id']);
     }
 
     /**
@@ -349,6 +358,6 @@ class User extends ActiveRecord implements IdentityInterface
      */
     public function getGdTrdDependencia()
     {
-        return $this->hasOne(GdTrdDependencias::className(), ['idGdTrdDependencia' => 'idGdTrdDependencia']);
+        return $this->hasOne(GdTrdDependencias::class, ['idGdTrdDependencia' => 'idGdTrdDependencia']);
     }
 }

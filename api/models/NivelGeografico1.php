@@ -68,6 +68,6 @@ class NivelGeografico1 extends \yii\db\ActiveRecord
      */
     public function getNivelGeografico2s()
     {
-        return $this->hasMany(NivelGeografico2::className(), ['idNivelGeografico1' => 'nivelGeografico1']);
+        return $this->hasMany(NivelGeografico2::class, ['idNivelGeografico1' => 'nivelGeografico1']);
     }
 }

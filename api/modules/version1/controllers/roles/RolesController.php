@@ -40,6 +40,7 @@ use yii\filters\auth\HttpBasicAuth;
 use yii\filters\auth\HttpBearerAuth;
 use yii\filters\auth\CompositeAuth;
 use yii\filters\auth\QueryParamAuth;
+use api\models\CgEstados;
 
 /**
  * RolesController implements the CRUD actions for Roles model.
@@ -59,7 +60,7 @@ class RolesController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -67,15 +68,15 @@ class RolesController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -267,22 +268,40 @@ class RolesController extends Controller
 
     public function actionIndexList()
     {
-        $dataList = [];
-        $roles = Roles::find()->where(['estadoRol' => Yii::$app->params['statusTodoText']['Activo']])->orderBy(['nombreRol' => SORT_ASC])->all();
-
-        foreach ($roles as $key => $rol) {
-            $dataList[] = array(
-                "id" => $rol->idRol,
-                "val" => $rol->nombreRol,
-            );
+        try {
+            // $dataList = [];
+            $roles = Roles::find()->where(['estadoRol' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->orderBy(['nombreRol' => SORT_ASC])->all();
+            if (!$roles) {
+                $error = Yii::$app->params['errorCodes']['EMPTY_QUERY'];
+                Yii::$app->response->statusCode = $error['code'];
+                return [
+                    'message' => 'No se encontraron configuraciones de perfil.',
+                    'data' => [],
+                    'status' => $error['error_code']
+                ];
+            }
+            foreach ($roles as $key => $rol) {
+                $dataList[] = array(
+                    "id" => $rol->idRol,
+                    "val" => $rol->nombreRol,
+                );
+            }
+            Yii::$app->response->statusCode = 200;
+            $response = [
+                'message' => 'Ok',
+                'data' => $dataList,
+                'status' => 200,
+            ];
+            return HelperEncryptAes::encrypt($response, true);
+        } catch (\Exception $e) {
+            Yii::error("Error en actionIndexList: " . $e->getMessage(), __METHOD__);
+            Yii::$app->response->statusCode = 500;
+            return [
+                'message' => 'Error interno del servidor.',
+                'error' => $e->getMessage(),
+                'status' => 500
+            ];
         }
-        Yii::$app->response->statusCode = 200;
-        $response = [
-            'message' => 'Ok',
-            'data' => $dataList,
-            'status' => 200,
-        ];
-        return HelperEncryptAes::encrypt($response, true);
     }
 
     /**
@@ -731,7 +750,7 @@ class RolesController extends Controller
                 $model = $this->findModel($dataExplode[0]);
 
                 # Valida si el rol tiene usuarios activos en el sistema
-                $modUser = User::findAll([ 'idRol' => $dataExplode[0], 'status' => yii::$app->params['statusTodoText']['Activo'] ]);
+                $modUser = User::findAll([ 'idRol' => $dataExplode[0], 'status' => CgEstados::getCodigoEstado('statusTodoText', 'activo') ]);
                 # Si encuentra algun usuario agrega mensaje de error
                 if( count($modUser) > 0 ){
                     $dataNotifi[] = array('type' => 'danger', 'message' => Yii::t('app', 'userRolActived', [
@@ -740,11 +759,11 @@ class RolesController extends Controller
                 }else{
 
                     // Cambia el estado del rol
-                    if ($model->estadoRol == yii::$app->params['statusTodoText']['Activo']) {
-                        $model->estadoRol = yii::$app->params['statusTodoText']['Inactivo'];
+                    if ($model->estadoRol == CgEstados::getCodigoEstado('statusTodoText', 'activo')) {
+                        $model->estadoRol = CgEstados::getCodigoEstado('statusTodoText', 'inactivo');
 
                     } else {
-                        $model->estadoRol = yii::$app->params['statusTodoText']['Activo'];
+                        $model->estadoRol = CgEstados::getCodigoEstado('statusTodoText', 'activo');
                     }
 
                     if ($model->save()) {
@@ -770,7 +789,7 @@ class RolesController extends Controller
 
                 }
 
-                $dataResponse[] = array('id' => $model->idRol, 'status' => $model->estadoRol, 'statusText' => Yii::t('app', 'statusTodoNumber')[$model->estadoRol], 'idInitialList' => $dataExplode[1] * 1);
+                $dataResponse[] = array('id' => $model->idRol, 'status' => $model->estadoRol, 'statusText' => CgEstados::getTextoEstado('statusTodoText', $model->estadoRol), 'idInitialList' => $dataExplode[1] * 1);
             }
 
             if ($saveDataValid) {
@@ -1154,7 +1173,7 @@ class RolesController extends Controller
         
         if(!is_null($roles)){
             
-            $roles->estadoRol == yii::$app->params['statusTodoText']['Activo'] ? $estado = 'Activo' : $estado = 'Inactivo';
+            $roles->estadoRol == CgEstados::getCodigoEstado('statusTodoText', 'activo') ? $estado = 'Activo' : $estado = 'Inactivo';
 
             $dataRoles = 'Id rol: '.$roles->idRol;
             $dataRoles .= ', Nombre rol: '.$roles->nombreRol;
@@ -1175,7 +1194,7 @@ class RolesController extends Controller
     public function actionIndexListNivelBusqueda()
     {
         $dataList = [];
-        $models = RolesNivelesBusqueda::find()->where(['estadoRolNivelBusqueda' => Yii::$app->params['statusTodoText']['Activo']])->orderBy(['nombreRolNivelBusqueda' => SORT_ASC])->all();
+        $models = RolesNivelesBusqueda::find()->where(['estadoRolNivelBusqueda' => CgEstados::getCodigoEstado('statusTodoText', 'activo')])->orderBy(['nombreRolNivelBusqueda' => SORT_ASC])->all();
 
         foreach ($models as $key => $model) {
             $dataList[] = array(

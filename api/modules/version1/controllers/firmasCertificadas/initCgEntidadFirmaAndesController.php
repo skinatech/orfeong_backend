@@ -18,6 +18,8 @@
 
 namespace api\modules\version1\controllers\firmasCertificadas;
 
+use api\components\HelperBodega;
+use api\components\HelperTempDocs;
 use Yii;
 use api\components\HelperLanguageSelector;
 use api\components\HelperEncryptAes;
@@ -36,6 +38,7 @@ use api\models\User;
 use api\models\CgTransaccionesRadicados;
 use api\models\PDFInfo;
 use api\models\CgNumeroRadicado;
+use api\models\CgEstados;
 
 use api\modules\version1\controllers\radicacion\RadicadosController;
 
@@ -72,7 +75,7 @@ class initCgEntidadFirmaAndesController extends Controller
                 'only' => ['create', 'index', 'update'],
             ],
             'corsFilter' => [
-                'class' => \yii\filters\Cors::className(),
+                'class' => \yii\filters\Cors::class,
                 'cors' => [
                     'Origin' => ['*'],
                     'Access-Control-Request-Method' => ['GET', 'POST', 'PUT', 'OPTIONS'],
@@ -80,15 +83,15 @@ class initCgEntidadFirmaAndesController extends Controller
                 ],
             ],
             'authenticator' => [
-                'class' => CompositeAuth::className(),
+                'class' => CompositeAuth::class,
                 'authMethods' => [
-                    HttpBasicAuth::className(),
-                    HttpBearerAuth::className(),
-                    QueryParamAuth::className(),
+                    HttpBasicAuth::class,
+                    HttpBearerAuth::class,
+                    QueryParamAuth::class,
                 ],
             ],
             'verbs' => [
-                'class' => \yii\filters\VerbFilter::className(),
+                'class' => \yii\filters\VerbFilter::class,
                 'actions' => [
                     'index'  => ['GET'],
                     'index-one'  => ['GET'],
@@ -108,7 +111,7 @@ class initCgEntidadFirmaAndesController extends Controller
     }
 
     /** Se recibe como parametro el $documento, el cual es asociado al documento que se va a firmar **/
-    static public function RutinaFirmarDocumento($request){
+    static public function RutinaFirmarDocumento($request){ // TODO Falta probar con múltiples almacenamientos
 
         $valores = [];
         $todasPaginas = true; 
@@ -156,90 +159,92 @@ class initCgEntidadFirmaAndesController extends Controller
         }
 
         // Ruta donde se va a guardar el archivo firmado
-        $rutaPdfCombinacion = Yii::getAlias('@webroot')
-            . "/" . Yii::$app->params['bodegaRadicados']
-            . "/" . date("Y")
-            . "/" . $codigoGdTrdDependencia
-        . "/" ;
+        $rutaPdfCombinacion = date("Y") . "/" . $codigoGdTrdDependencia . "/";
 
         $transaction = Yii::$app->db->beginTransaction();
 
         // Cuando el documento llega en word porque se hizo combinación de correspondencia pero sin firmas
-        if($modelDocumentos->estadoRadiDocumentoPrincipal == Yii::$app->params['statusDocsPrincipales']['CombinadoSinFirmas']){
+        if ($modelDocumentos->estadoRadiDocumentoPrincipal == CgEstados::getCodigoEstado('statusDocsPrincipales', 'CombinadoSinFirmas')) {
             // Se procesa el documento word para poner el codigo de barras y el radicado correspondiente al documento
-            $HelperPlantillas= new HelperPlantillas($documentoFirmar);
-            $documentoFirmar = $HelperPlantillas->TemplateProcessorSinVariables($HelperPlantillas, $radiplantilla, $documentoFirmar, $modelDocumentos, $gdTrdDependencias, $modelUser, $modelUserDetalle);
-            // error_log(' ####  '.$documentoFirmar);
+            $helperPlantillas = new HelperPlantillas($documentoFirmar);
+            $documentoFirmar = $helperPlantillas->TemplateProcessorSinVariables($radiplantilla, $modelDocumentos, $gdTrdDependencias, $modelUser, $modelUserDetalle);
 
-            $modelDocumentos->rutaRadiDocumentoPrincipal      = $documentoFirmar;
+            $modelDocumentos->rutaRadiDocumentoPrincipal = $documentoFirmar;
             $modelDocumentos->extensionRadiDocumentoPrincipal = 'pdf';
             $modelDocumentos->save();
         }
 
         // Se va a obtener el numero de hojas que tiene el documento para compararlo con el que llegue
-        $infopdfDoc = $rutaPdfCombinacion.$nombreArchivo.'-'.$modelDocumentos->idradiDocumentoPrincipal.'.pdf';
-        $infoPdfDocNum = $modelDocumentos->rutaRadiDocumentoPrincipal;
+        $fileDirPath = dirname($modelDocumentos->rutaRadiDocumentoPrincipal);
+        $fileName = basename($modelDocumentos->rutaRadiDocumentoPrincipal);
+        $tempPath = HelperTempDocs::getTempPath('inCgEnFiAnCr', $fileName);
+        HelperBodega::downloadToFile($fileDirPath, $fileName, $tempPath);
 
-        $pdf = new PDFInfo($infoPdfDocNum);
+        $pdf = new PDFInfo($tempPath);
 
         // Si el número de pagina que llegue es mayor a la totalidad de hojas del documento genera error
-        if((int) $pagina > (int) $pdf->pages){
+        if ((int) $pagina > (int) $pdf->pages) {
+            @unlink($tempPath);
             Yii::$app->response->statusCode = 200;
             $response = [
-                'message' => '999|La pagina en la que desea firmar no existe, el documento solo tiene '.$pdf->pages.' paginas',
+                'message' => '999|La pagina en la que desea firmar no existe, el documento solo tiene ' . $pdf->pages . ' paginas',
                 'status' => 999,
                 'log' => [],
             ];
             return $response;
         }
 
-        $idradiDocumentoPrincipal = $modelDocumentos->idradiDocumentoPrincipal+1;
+        $idradiDocumentoPrincipal = $modelDocumentos->idradiDocumentoPrincipal + 1;
 
-        $nombre_fichero = $rutaPdfCombinacion.$nombreArchivo.'-'.$idradiDocumentoPrincipal.'.pdf';
+        $nombreFichero = $nombreArchivo . '-' . $idradiDocumentoPrincipal . '.pdf';
+        $tempPathFichero = HelperTempDocs::getTempPath('inCgEnFiAnCr', $nombreFichero);
 
         // Si en la configuración de la base de datos dice que si mostrar la imagen de la firma hacer
         // este proceso de lo contrario no se pasan lo valores
-        if($mostrar_imagen_firma === true){
-            $ponerImagen = ' --imagenFirma '.$imagenFirma;
-        }
-        else{
+        if ($mostrar_imagen_firma === true) {
+            $ponerImagen = ' --imagenFirma ' . $imagenFirma;
+        } else {
             $imagenFirma = Yii::getAlias('@api/web/img/logo.png');
             $ponerImagen = '  ';
         }
 
         $array_medidas_img = self::redimensionar($imagenFirma, 120);
-        $cordenadasImg = ','.$array_medidas_img[0].','.round($array_medidas_img[1]);
+        $cordenadasImg = ',' . $array_medidas_img[0] . ',' . round($array_medidas_img[1]);
 
         // *** OJO .. tiene cableado el acceso a los webservices.. eventualmente toca formalizar
-	    // esto .. pero esta para entrar en produccion  JaGo f24cUSSERe
-        $firmado = shell_exec('/usr/local/java/jre1.8.0_341/bin/java -jar '.$ubicacion_jar.'AndesSCDFirmador.jar --metodofirma ws --formatofirma pdf --login JaGo --password f24cUSSERe --tipodocumento 1 --documento '.$documento.' --pinfirma '.$passwordFirma.' --entrada '.$documentoFirmar.' --formatoentrada archivo --salida '.$nombre_fichero.' --formatosalida archivo --visible '.$mostrar_firma.' '.$ponerImagen.' --ubicacion '.$modelCordenadas.''.$cordenadasImg.' --pagina '.$pagina.' --tamanofuentefirma 7 --proteger false --passpdf xxx --test '.$pruebas.' pause');
+        // esto .. pero esta para entrar en produccion  JaGo f24cUSSERe
+        $firmado = shell_exec('/usr/local/java/jre1.8.0_341/bin/java -jar ' . $ubicacion_jar . 'AndesSCDFirmador.jar --metodofirma ws --formatofirma pdf --login JaGo --password f24cUSSERe --tipodocumento 1 --documento ' . $documento . ' --pinfirma ' . $passwordFirma . ' --entrada ' . $tempPath . ' --formatoentrada archivo --salida ' . $tempPathFichero . ' --formatosalida archivo --visible ' . $mostrar_firma . ' ' . $ponerImagen . ' --ubicacion ' . $modelCordenadas . '' . $cordenadasImg . ' --pagina ' . $pagina . ' --tamanofuentefirma 7 --proteger false --passpdf xxx --test ' . $pruebas . ' pause');
         // error_log(' #### ('.__LINE__.')'.' /usr/local/java/jre1.8.0_341/bin/java -jar '.$ubicacion_jar.'AndesSCDFirmador.jar --metodofirma ws --formatofirma pdf --login JaGo --password f24cUSSERe --tipodocumento 1 --documento '.$documento.' --pinfirma '.$passwordFirma.' --entrada '.$documentoFirmar.' --formatoentrada archivo --salida '.$nombre_fichero.' --formatosalida archivo --visible '.$mostrar_firma.' '.$ponerImagen.' --ubicacion '.$modelCordenadas->cordenadasInitCgCordenadaFirma.''.$cordenadasImg.' --pagina '.$pagina.' --tamanofuentefirma 7 --proteger false --passpdf xxx --test '.$pruebas.' pause');
 
         $firmado = json_decode($firmado);
 
-        if(!$firmado){
+        @unlink($tempPath);
 
-            if(file_exists($nombre_fichero)){
+        if (!$firmado) {
+
+            if (file_exists($tempPathFichero)) {
                 # Se crea un nuevo registro del documento con extensión docx
                 $model = new RadiDocumentosPrincipales;
-                $model->idRadiRadicado                  = $modelRadicado->idRadiRadicado;
-                $model->idUser                          = $modelUserDetalle->idUser;
-                $model->nombreRadiDocumentoPrincipal    = $nombreValido;
-                $model->rutaRadiDocumentoPrincipal      = $nombre_fichero;
+                $model->idRadiRadicado = $modelRadicado->idRadiRadicado;
+                $model->idUser = $modelUserDetalle->idUser;
+                $model->nombreRadiDocumentoPrincipal = $nombreValido;
+                $model->rutaRadiDocumentoPrincipal = $rutaPdfCombinacion . $nombreFichero;
                 $model->extensionRadiDocumentoPrincipal = 'pdf';
-                $model->imagenPrincipalRadiDocumento    = Yii::$app->params['statusTodoText']['Activo'];
-                $model->tamanoRadiDocumentoPrincipal    = "'".filesize($nombre_fichero)."'";
-                $model->creacionRadiDocumentoPrincipal  = date("Y-m-d H:i:s");
-                $model->estadoRadiDocumentoPrincipal    = Yii::$app->params['statusDocsPrincipales']['firmadoDigitalmente'];
+                $model->imagenPrincipalRadiDocumento = CgEstados::getCodigoEstado('statusTodoText', 'activo');
+                $model->tamanoRadiDocumentoPrincipal = "'" . filesize($tempPathFichero) . "'";
+                $model->creacionRadiDocumentoPrincipal = date("Y-m-d H:i:s");
+                $model->estadoRadiDocumentoPrincipal = CgEstados::getCodigoEstado('statusDocsPrincipales', 'firmadoDigitalmente');
 
-                $observacion = 'El usuario '.$modelUserDetalle->nombreUserDetalles.' '.$modelUserDetalle->apellidoUserDetalles.' ha firmado digitalmente el documento '.$nombreValido;
+                $observacion = 'El usuario ' . $modelUserDetalle->nombreUserDetalles . ' ' . $modelUserDetalle->apellidoUserDetalles . ' ha firmado digitalmente el documento ' . $nombreValido;
 
-                if(!$model->save()){
+                @unlink($tempPathFichero);
+
+                if (!$model->save()) {
                     return $model->getErrors();
-                }               
+                }
 
                 /***    Log de Radicados  ***/
-                $HelperLog = HelperLog::logAddFiling(
+                $workflowResponse = $HelperLog = HelperLog::logAddFiling(
                     $modelUser->id, //Id user
                     $modelUser->idGdTrdDependencia, // Id dependencia
                     $modelRadicado->idRadiRadicado, //Id radicado
@@ -248,7 +253,19 @@ class initCgEntidadFirmaAndesController extends Controller
                     $modelRadicado,
                     array() //No validar estos campos
                 );
-                /***  Fin  Log de Radicados  ***/ 
+                if (is_array($workflowResponse) && $workflowResponse['workflow']['status'] !== true) {
+                    if (!empty($transaction)) {
+                        $transaction->rollBack();
+                    }
+                    Yii::$app->response->statusCode = 200;
+                    $response = [
+                        'message' => $workflowResponse['workflow']['message'],
+                        'data' => ['error' => $workflowResponse['workflow']['message']],
+                        'status' => Yii::$app->params['statusErrorValidacion']
+                    ];
+                    return HelperEncryptAes::encrypt($response, true);
+                }
+                /***  Fin  Log de Radicados  ***/
 
                 $transaction->commit();
 

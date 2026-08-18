@@ -31,21 +31,16 @@ use yii\helpers\Url;
 $this->title = 'Regístrate';
 $this->params['breadcrumbs'][] = $this->title;
 
-$alertaBienvenida = 'Por medio de este sistema de la Alcaldia del Municipio de Sésquile, usted podrá presentar peticiones, quejas, reclamos, denuncias, sugerencias o felicitaciones por motivos de interés general o particular. Como usuario registrado o usuario anónimo, la entidad atenderá su solicitud, por lo que requerimos tenga en cuenta los siguientes puntos antes de registrarla:
+$alertaBienvenida = 'Su opinión es muy importante para nosotros, permítanos conocer sus comentarios acerca de cualquier tema relacionado con nuestra organización.
 <br><br>
-<b>Petición:</b>
-Es la solicitud que se presenta en forma respetuosa ante un servidor público o ante ciertos particulares con el fin de requerir su intervención en un asunto concreto. Es la solicitud o requerimiento de una acción. Se debe resolver en 15 días siguientes a la fecha de recibo.<br />
-<br><b>Quejas:</b>
-Cuando en virtud de ellas se ponen en conocimiento las conductas irregulares de empleados o particulares a quienes se ha atribuido o adjudicado la prestación de un servicio público.<br />
-<br><b>Reclamos:</b>
-Cuando se da a las autoridades noticia de la suspensión injustificada o de la prestación deficiente de un servicio público.<br />
-<br><b>Sugerencias:</b>
-Recomendación hecha para mejorar.<br/>
-<br><b>Felicitación:</b>
-Reconocimiento al servicio que cumple y supera las expectativas.<br />
-<br><b>Denuncia:</b>
-Manifestación mediante la cual se pone en conocimiento a la entidad conductas posiblemente irregulares por parte de sus funcionarios, relacionadas con extralimitación de funciones, toma de decisiones prohibidas en el ejercicio de su cargo o el interés directo en una
-decisión tomada. <br>
+<b>Petición: </b>Es la solicitud que se presenta en forma respetuosa ante un servidor público o ante ciertos particulares con el fin de requerir su intervención en un asunto concreto. Es la solicitud o requerimiento de una acción. Se debe resolver en 15 días siguientes a la fecha de recibo.<br />
+<br><b>Queja: </b>Cuando en virtud de ellas se ponen en conocimiento las conductas irregulares de empleados o particulares a quienes se ha atribuido o adjudicado la prestación de un servicio público.<br />
+<br><b>Reclamo: </b>Cuando se da a las autoridades noticia de la suspensión injustificada o de la prestación deficiente de un servicio público.<br />
+<br><b>Felicitación: </b>Reconocimiento al servicio que cumple y supera las expectativas.<br />
+<br><b>Sugerencia: </b>Recomendación hecha para mejorar.<br/>
+<br><b>Denuncia: </b>Manifestación mediante la cual se pone en conocimiento de FONPRECON conductas posiblemente irregulares por parte de sus funcionarios, relacionadas con extralimitación de funciones, toma de decisiones prohibidas en el ejercicio de su cargo o el interés directo en una decisión tomada. Incluye actos de corrupción.<br>
+<br><b>Solicitud de información pública: </b>Facultad que tienen las personas de solicitar y obtener acceso a la información sobre las actualizaciones derivadas del cumplimiento de las funciones atribuidas a la entidad y sus distintas dependencias.<br />
+<br />
 <br />
 <h4>Importante: La petición anónima se regirá por la siguiente normativa Ley 962 de 2005 artículo 81, Ley 734 de 2002 artículo 69, Ley 190 de 1995 artículo 38 y Ley 24 de 1992 artículo 27 numeral 1.</h4>
 <br />
@@ -66,7 +61,7 @@ decisión tomada. <br>
 
     <!-- Formulario -->
 
-    <span class="login100-form-title p-b-43">Registro de Peticiones, Quejas, Reclamos, Sugerencias, Solicitud de Información pública, Denuncias y Trámites Prestacionales </span>
+    <span class="login100-form-title p-b-43">Registro de Peticiones, Quejas, Reclamos, Sugerencias, Solicitud de Información pública y Denuncias </span>
 
         <div class="get-quote  d-lg-block" style="text-align: center;">
             <a class="boxed-btn registropqr btn-primary-orfeo" href="<?php echo Url::toRoute('/site/loginautomatico') ?>">
@@ -104,7 +99,7 @@ decisión tomada. <br>
                 </div>	
                 <div class="col-12 col-sm-4 form-holder">
                     <label for="" class="mb-3">Número de Identificación <span style="color:red;">*</span></label>
-                    <?= $form->field($model_form_signup, 'numeroDocumentoCliente')->textInput(['maxlength' => false, 'onchange' => 'setIdentificacion()', 'id' => 'numeroDocumentoCliente',]) ?>
+                    <?= $form->field($model_form_signup, 'numeroDocumentoCliente')->textInput(['maxlength' => true, 'onchange' => 'setIdentificacion()', 'id' => 'numeroDocumentoCliente', 'type' => 'number']) ?>
                 </div>
             </div>
 
@@ -112,10 +107,6 @@ decisión tomada. <br>
                 <div class="col-12 col-sm-6 form-holder razonSocial" style="display: none;">
                     <label for="" class="mb-3">Nombres/Razón Social <span style="color:red;">*</span></label>
                     <?= $form->field($model_form_signup, 'nombreCliente')->textInput(['maxlength' => true, 'autofocus' => true]) ?>
-                </div>
-                <div class="col-12 col-sm-6 form-holder razonSocial" style="display: none;">
-                    <label for="" class="mb-3">Apellidos/Representante Legal <span style="color:red;">*</span></label>
-                    <?= $form->field($model_form_signup, 'apellidoCliente')->textInput(['maxlength' => true]) ?>
                 </div>
                 <div class="col-12 col-sm-3 form-holder nombresCompletos" style="display: none;">
                     <label for="" class="mb-3">Primer nombre <span style="color:red;">*</span></label>
@@ -142,40 +133,56 @@ decisión tomada. <br>
                 </div>
 
                 <div class="col-12 col-sm-3 form-holder">
-                    <label for="" class="mb-3">Correo <span style="color:red;">*</span></label>
-                    <?= $form->field($model_form_signup, 'email')->textInput(['type' => 'email', 'id' => 'email','onchange' =>'emailUsuario()']) ?>
+                    <div class="form-group">
+                        <label for="" class="mb-3">Correo <span style="color:red;">*</span></label>
+                        <?= $form->field($model_form_signup, 'email')->textInput(['type' => 'email', 'id' => 'email','onchange' =>'emailUsuario()']) ?>
+                        <label id="messange-error-mail" class="help-block help-block-error"></label>
+                    </div>
                 </div>
 
-                <div class="col-12 col-sm-3 form-holder">
+                <!--<div class="col-12 col-sm-3 form-holder">
                     <div class="form-group field-confirm-email required">
                         <label for="" class="mb-3">Confirmación de Correo <span style="color:red;">*</span></label>
-                        <input type="email" id="confirmEmail"  class="form-control"> 
+                        <input type="email" id="confirmEmail" class="form-control" > 
                         <label id="messange-error" class="help-block help-block-error"></label>
                     </div>
                 </div>
-                <!-- <input type="hidden" id="password" class="form-control" name="UserPqrs[password]" aria-required="true" aria-invalid="true">
+                 <input type="hidden" id="password" class="form-control" name="UserPqrs[password]" aria-required="true" aria-invalid="true">
                 <input type="text" id="confirmEmail" class="form-control"> -->
 
                 <div class="col-12 col-sm-3 form-holder">
                     <label for="" class="mb-3">Celular <span style="color:red;">*</span></label>
-                    <?= $form->field($model_form_signup, 'telefonoCliente')->textInput() ?>
+                    <?= $form->field($model_form_signup, 'telefonoCliente')->textInput(['type' => 'number']) ?>
                 </div>
 
                 <div class="col-12 col-sm-3 form-holder">
                     <label for="" class="mb-3">Telefono Fijo </label>
-                    <?= $form->field($model_clientes_detalles, 'telefonoFijoClienteCiudadanoDetalle')->textInput()->label(false) ?>
+                    <?= $form->field($model_clientes_detalles, 'telefonoFijoClienteCiudadanoDetalle')->textInput(['type' => 'number'])->label(false) ?>
                 </div>
             </div>
 
-            <br><hr> <label><b>Caracterización del Ciudadano</b></label><br>
-            <div class="row form-group">
-                <div class=" col-12 col-sm-3 form-holder">
-                    <label for="" class="mb-3">Grupo de Interes <span style="color:red;">*</span></label>
+            <br><hr class="nombresCompletos"> <label class="nombresCompletos"><b>Caracterización del Ciudadano</b></label><br>
+            <div class="row form-group nombresCompletos" >
+
+                <div class="col-12 col-sm-3 form-holder">
+                    <label class=" mb-3">Grupos de Caracterización e Inclusión <span style="color:red;">*</span></label>
+                    <?= $form->field($model_form_signup, 'condicionDiscapacidad')->widget(Select2::classname(), [
+                            'data' => $list_condicion_discapacidad,
+                            'language' => 'es',
+                            'options' => [ 'placeholder' => 'Selecciona un grupo de caracterizacion', 'id' => 'condiciondiscapacidad', 'multiple' => true],
+                            'pluginOptions' => [
+                                'allowClear' => false,
+                            ],
+                        ])->label('');
+                    ?>
+                </div>
+                <div class=" col-12 col-sm-3 form-holder otherDiscapacidadDiv" style="display: none;">
+                    <label for="" class="mb-3">¿Cual? <span style="color:red;">*</span></label>
                     <?=
-                    $form->field($model_form_signup, 'grupoInteres')->widget(Select2::classname(), [
-                        'data' => $list_grupo_interes,
+                    $form->field($model_form_signup, 'otherDiscapacidad')->widget(Select2::classname(), [
+                        'data' => $list_other_discapacidad,
                         'language' => 'es',
-                        'options' => ['placeholder' => 'Seleccione un grupo interes'],
+                        'options' => ['placeholder' => 'Seleccione tipo discapacidad', 'id' => 'otherDiscapacidad', 'multiple' => true],
                         'pluginOptions' => [
                             'allowClear' => false,
                         ],
@@ -183,32 +190,19 @@ decisión tomada. <br>
                     ?>
                 </div>
                 <div class=" col-12 col-sm-3 form-holder">
-                    <label for="" class="mb-3">Condición de Discapacidad <span style="color:red;">*</span></label>
-                    <?=
-                    $form->field($model_form_signup, 'condicionDiscapacidad')->widget(Select2::classname(), [
-                        'data' => $list_condicion_discapacidad,
-                        'language' => 'es',
-                        'options' => ['placeholder' => 'Seleccione condición discapacidad'],
-                        'pluginOptions' => [
-                            'allowClear' => false,
-                        ],
-                    ]);
-                    ?>
-                </div>
-                <div class=" col-12 col-sm-3 form-holder">
-                    <label for="" class="mb-3">Grupo Etnico <span style="color:red;">*</span></label>
+                    <label for="" class="mb-3">Grupo Poblacional <span style="color:red;">*</span></label>
                     <?=
                     $form->field($model_form_signup, 'etnia')->widget(Select2::classname(), [
                         'data' => $list_etnia,
                         'language' => 'es',
-                        'options' => ['placeholder' => 'Seleccione un grupo etnico'],
+                        'options' => ['placeholder' => 'Seleccione un grupo etnico', 'id' => 'etnia', 'multiple' => true],
                         'pluginOptions' => [
                             'allowClear' => false,
                         ],
                     ]);
                     ?>
                 </div>
-                <div class=" col-12 col-sm-3 form-holder">
+                <div class="col-12 col-sm-3 form-holder">
                     <label for="" class="mb-3">Genero <span style="color:red;">*</span></label>
                     <?php
                     echo $form->field($model_form_signup, 'genero')->widget(Select2::classname(), [
@@ -220,6 +214,10 @@ decisión tomada. <br>
                         ],
                     ]);
                     ?>
+                </div>
+                <div class="col-12 col-sm-3 form-holder otherGen" style="display: none;">
+                    <label for="" class="mb-3">¿Cual? <span style="color:red;">*</span></label>
+                    <?= $form->field($model_form_signup, 'otherGenero')->textInput(['maxlength' => true, 'autofocus' => true, 'id' => 'otherGenero']) ?>
                 </div>
                 <div class=" col-12 col-sm-3 form-holder">
                     <label for="" class="mb-3">Rango de Edad <span style="color:red;">*</span></label>
@@ -234,6 +232,34 @@ decisión tomada. <br>
                     ]);
                     ?>
                 </div>
+
+                <!-- <div class=" col-12 col-sm-4 form-holder">
+                    <label for="" class="mb-3">¿Ha sido victima de desplazamiento forzado? <span style="color:red;">*</span></label>
+                    <?=
+                    $form->field($model_form_signup, 'victimaDesplazamiento')->widget(Select2::classname(), [
+                        'data' => $list_tipos_desplazamiento,
+                        'language' => 'es',
+                        'options' => ['placeholder' => 'Seleccione una opcion', 'id' => 'victimaDesplazamiento'],
+                        'pluginOptions' => [
+                            'allowClear' => false,
+                        ],
+                    ]);
+                    ?>
+                </div> -->
+
+                <!-- <div class=" col-12 col-sm-4 form-holder">
+                    <label for="" class="mb-3">¿Ha sido victima del conflicto armado? <span style="color:red;">*</span></label>
+                    <?= 
+                    $form->field($model_form_signup, 'idTipoConflicto')->widget(Select2::classname(), [
+                            'data' => $list_tipos_conflicto,
+                            'language' => 'es',
+                            'options' => ['placeholder' => 'Seleccione un tipo de conflicto', 'id' => 'idTipoConflicto'],
+                            'pluginOptions' => [
+                                'allowClear' => false,
+                            ],
+                    ]);
+                    ?> 
+                </div>  -->
                 <div class=" col-12 col-sm-3 form-holder">
                     <label for="" class="mb-3">Actividad Economica <span style="color:red;">*</span></label>
                     <?=
@@ -259,7 +285,7 @@ decisión tomada. <br>
                         ],
                     ]);
                     ?>
-                </div>
+                </div> 
                 <div class=" col-12 col-sm-3 form-holder">
                     <label for="" class="mb-3">Grupo Sisben <span style="color:red;">*</span></label>
                     <?=
@@ -286,7 +312,7 @@ decisión tomada. <br>
                     ]);
                     ?>
                 </div>
-                <div class=" col-12 col-sm-3 form-holder">
+                <!-- <div class=" col-12 col-sm-3 form-holder">
                     <label for="" class="mb-3">Vulnerabilidad <span style="color:red;">*</span></label>
                     <?=
                     $form->field($model_form_signup, 'vulnerabilidad')->widget(Select2::classname(), [
@@ -298,7 +324,7 @@ decisión tomada. <br>
                         ],
                     ]);
                     ?>
-                </div>
+                </div> -->
             </div>
 
             <br><hr> <label><b>Información de Residencia</b></label><br>
@@ -315,6 +341,7 @@ decisión tomada. <br>
                             '
                                 $.post( "' . urldecode(Yii::$app->urlManager->createUrl('/site/nivel-geografico-2?id=')) . '"+$(this).val(), function( data ) {
                                 $("select#Dep_id").html(data);
+                                $("select#Dep_id").removeAttr("disabled");
                                 $("#City_id option").remove();
                                 });
                             '
@@ -336,6 +363,7 @@ decisión tomada. <br>
                         'options' => [
                             'placeholder' => 'Seleccione un departamento',
                             'id' => 'Dep_id',
+                            'disabled' => true,
                             'onchange' =>
                             '
                                 $.post( "' . urldecode(Yii::$app->urlManager->createUrl('/site/nivel-geografico-3?id=')) . '"+$(this).val(), function( data ) {
@@ -420,7 +448,7 @@ decisión tomada. <br>
 
                 <div class="col-12 col-sm-12 form-holder">
                     <label for="" class="mb-3">
-                        Barrio de Residencia
+                        Complemento de direccion
                         <?= $form->field($model_form_signup, 'barrioClientesCiudadanoDetalle')->textInput(['maxlength' => true]) ?>
                     </label>
                 </div>
@@ -442,6 +470,10 @@ decisión tomada. <br>
 
 </div>
 
+<?php
+$hasError = Yii::$app->session->hasFlash('error') ? 'true' : 'false';
+?>
+
 <script>
 
     var wizard_global = "#wizard-t-0";
@@ -458,34 +490,28 @@ decisión tomada. <br>
             wizardValidacion();
         });
 
-        $('#confirmEmail').on('change', function () {
-
-            $('.field-email').removeClass('has-error');
-            $('.field-email').addClass('has-success');
-            $('#messange-error-pass').html('');
-               
-            if ($('#confirmEmail').val() != '') {
-                if ($('#confirmEmail').val() == $('#email').val()) {
-    
-                    $('.field-confirm-email').removeClass('has-error');
-                    $('.field-confirm-email').addClass('has-success');
-                    $('#messange-error').html('');
-                    submit = true;
-                } else {
-    
-                    $('.field-confirm-email').removeClass('has-success');
-                    $('.field-confirm-email').addClass('has-error');
-                    $('#messange-error').html('El correo electrónico no coincide');
-                    submit = false;
-                }
-            }else{
-
-                $('.field-confirm-email').removeClass('has-success');
-                $('.field-confirm-email').addClass('has-error');
-                $('#messange-error').html('Este campo no puede estar vacío.');
-                submit = false;
-            }           
+        $("#userpqrs-genero").change(function () {
+            // otro genero
+            if($("#userpqrs-genero").val() == 3){
+                $('.otherGen').show();
+            } else {
+                $('.otherGen').hide();
+            }
         });
+
+        $("#condiciondiscapacidad").change(function () {
+            var valoresSeleccionados = $("#condiciondiscapacidad").val();
+
+            $('.otherDiscapacidadDiv').hide();
+            if (valoresSeleccionados.length > 0) {
+                $.each(valoresSeleccionados, function(index, valor) {
+                    if (valor === '7') {
+                        $('.otherDiscapacidadDiv').show();
+                    }
+                });
+            }
+
+        });    
 
         $('#contenedor-form').on('beforeSubmit', 'form#form-signup', function () {      
             
@@ -529,7 +555,10 @@ decisión tomada. <br>
 
         });
 
-        AlertaInformativa($('#terminos').val());
+        var hasError = <?= $hasError ?>;
+        if (!hasError) {
+            AlertaInformativa($('#terminos').val());
+        }
 
         $('#signup-button').on("click", function(event) {
             event.preventDefault();
@@ -549,7 +578,8 @@ decisión tomada. <br>
                 }
 
             } else {
-                if ($('#userpqrs-primernombre').val() == '' || $('#userpqrs-primerapellido').val() == '') {                    $('.field-userpqrs-primernombre').removeClass('has-success');
+                if ($('#userpqrs-primernombre').val() == '' || $('#userpqrs-primerapellido').val() == '') {                    
+                    $('.field-userpqrs-primernombre').removeClass('has-success');
                     $('.field-userpqrs-primerapellido').removeClass('has-success');
                     $('.field-userpqrs-segundoapellido').removeClass('has-success');
                     $('.field-userpqrs-primernombre').addClass('has-error');
@@ -576,7 +606,7 @@ decisión tomada. <br>
         var dialog = bootbox.dialog({
             position: 'center',
             title: '<b class="alerta-informativa" > Ley 1581 del 2012 y Decreto 1377 de 2013: Protección de datos personales </b>',
-            message: "<p> "+terminos+"</p><br>",
+            message: "<p> "+terminos+"</p><br><p>Para enviar este formulario, usted debe estar de acuerdo con las políticas de términos y condiciones. Consultar Política: <a href='https://www.computadoresparaeducar.gov.co/loader.php?lServicio=Tools2&lTipo=descargas&lFuncion=descargar&idFile=792&id_comunidad=portal' target='_blank'>AQUÍ</a></p>",
             size: 'large',
             centerVertical: true,
             closeButton: false,
@@ -829,7 +859,16 @@ decisión tomada. <br>
                             }
                         }
                     });
-                } else if (response == 3) {
+                }
+                else if(response == 1){
+                    if($('#email').val().indexOf('@', 0) == -1 || $("#email").val().indexOf('.', 0) == -1) {
+                        $('.field-email').removeClass('has-success');
+                        $('.field-email').addClass('has-error');
+                        $('#messange-error-mail').html('El correo electrónico ingresado no es correcto');
+                        return false;
+                    }
+                } 
+                else if (response == 3) {
                     var dialog = bootbox.dialog({
                         title: '<b class="alerta-informativa" > Correo registrado</b>',
                         message: "<p> El correo electrónico ya se encuentra registrado, ¿Está seguro que desea continuar y así compartir la misma cuenta de correo con otro usuario? </p>",
@@ -903,32 +942,34 @@ decisión tomada. <br>
                     // Persona Natural
                     else{
 
-                        var split = obj.datos.nombreCliente.split(' ');
-
-                        if(split.length === 3) {
-                            primerNombre = split[0];
-                            primerApellido = split[1];
-                            segundoApellido = split[2];
-                        } else if(split.length === 4) {
-                            primerNombre = split[0];
-                            segundoNombre = split[1];
-                            primerApellido = split[2];
-                            segundoApellido = split[3];
-                        }
-
+                        primerNombre = obj.datos.nombreCliente;
+                        segundoNombre = obj.datos.segundoNombreCliente;
+                        primerApellido = obj.datos.primerApellidoCliente;
+                        segundoApellido = obj.datos.segundoApellidoCliente;
                         $('.razonSocial').hide();
                         $('.nombresCompletos').show();
+                    }
+                    
+                    if(obj.datos.genero == 3) {
+                        $('.otherGen').show();
+                    }
+
+                    var condiciones = obj.datos.condicionDiscapacidad;
+                    // console.log(condiciones);
+                    for (var i = 0; i < condiciones.length; i++) {
+                        if (condiciones[i] == 6) {
+                            $('.otherDiscapacidadDiv').show();
+                        }
                     }
 
                     var splitDireccion = obj.datos.direccion.split(' ');
                     // console.log(obj);
                     // console.log(obj.datos.barrio);
 
-
                     $('#actualizar').val(true);  //represntanteLegal
                     $('#idcliente').val(obj.datos.idcliente);
 
-                    $('#userpqrs-primernombre').val(primerNombre);
+                    $('#userpqrs-primernombre').val(primerNombre);                    
                     $('#userpqrs-segundonombre').val(segundoNombre);
                     $('#userpqrs-primerapellido').val(primerApellido);
                     $('#userpqrs-segundoapellido').val(segundoApellido);
@@ -941,10 +982,12 @@ decisión tomada. <br>
                     $('.field-userpqrs-apellidocliente').removeClass('has-error');
                     $('.field-userpqrs-apellidocliente').addClass('has-success');
 
-                    $('#userpqrs-idtipoidentificacion').val(obj.datos.idTipoIdentificacion);
-                    $('.field-userpqrs-idtipoidentificacion').removeClass('has-error');
-                    $('.field-userpqrs-idtipoidentificacion').addClass('has-success');
-                    $('#select2-userpqrs-idtipoidentificacion-container').html(obj.datos.nombreTipoIdentificacion);
+                    if (obj.datos.idTipoIdentificacion) {
+                        $('#userpqrs-idtipoidentificacion').val(obj.datos.idTipoIdentificacion);
+                        $('.field-userpqrs-idtipoidentificacion').removeClass('has-error');
+                        $('.field-userpqrs-idtipoidentificacion').addClass('has-success');
+                        $('#select2-userpqrs-idtipoidentificacion-container').html(obj.datos.nombreTipoIdentificacion);
+                    }
 
                     $('#userpqrs-idtipopersona').val(obj.datos.idTipoPersona);
                     $('.field-userpqrs-idtipopersona').removeClass('has-error');
@@ -958,9 +1001,6 @@ decisión tomada. <br>
                     $('#email').val(obj.datos.correoElectronico);
                     $('.field-email').removeClass('has-error');
                     $('.field-email').addClass('has-success');
-                    $('#confirmEmail').val(obj.datos.correoElectronico);
-                    $('.field-confirm-email').removeClass('has-error');
-                    $('.field-confirm-email').addClass('has-success');
 
                     $('#userpqrs-telefonocliente').val(obj.datos.telefono);
                     $('.field-userpqrs-telefonocliente').removeClass('has-error');
@@ -971,20 +1011,42 @@ decisión tomada. <br>
                     $('.field-userpqrs-grupointeres').addClass('has-success');
                     $('#select2-userpqrs-grupointeres-container').html(obj.datos.nombreGrupoInteres);
 
-                    $('#userpqrs-condiciondiscapacidad').val(obj.datos.condicionDiscapacidad);
-                    $('.field-userpqrs-condiciondiscapacidad').removeClass('has-error');
-                    $('.field-userpqrs-condiciondiscapacidad').addClass('has-success');
-                    $('#select2-userpqrs-condiciondiscapacidad-container').html(obj.datos.nombreCondicionDiscapacidad);
+                    $('#condiciondiscapacidad').val(obj.datos.condicionDiscapacidad);
+                    $('.field-condiciondiscapacidad').removeClass('has-error');
+                    $('.field-condiciondiscapacidad').addClass('has-success');
+                    $('#condiciondiscapacidad').select2().val(obj.datos.condicionDiscapacidad).trigger('change');
+                    $('#select2-condiciondiscapacidad-container').html(obj.datos.nombreCondicionDiscapacidad.join(", "));
 
-                    $('#userpqrs-etnia').val(obj.datos.etnia);
-                    $('.field-userpqrs-etnia').removeClass('has-error');
-                    $('.field-userpqrs-etnia').addClass('has-success');
-                    $('#select2-userpqrs-etnia-container').html(obj.datos.nombreEtnia);
+                    $('#otherDiscapacidad').val(obj.datos.otherDiscapacidad);
+                    $('.field-otherDiscapacidad').removeClass('has-error');
+                    $('.field-otherDiscapacidad').addClass('has-success');
+                    $('#otherDiscapacidad').select2().val(obj.datos.otherDiscapacidad).trigger('change');
+                    $('#select2-otherDiscapacidad-container').html(obj.datos.nombreOtherDiscapacidad.join(", "));
+
+                    $('#etnia').val(obj.datos.etnia);
+                    $('.field-etnia').removeClass('has-error');
+                    $('.field-etnia').addClass('has-success');
+                    $('#etnia').select2().val(obj.datos.etnia).trigger('change');
+                    $('#select2-userpqrs-etnia-container').html(obj.datos.nombreEtnia.join(", "));
 
                     $('#userpqrs-genero').val(obj.datos.genero);
                     $('.field-userpqrs-genero').removeClass('has-error');
                     $('.field-userpqrs-genero').addClass('has-success');
                     $('#select2-userpqrs-genero-container').html(obj.datos.nombreGenero);
+
+                    $('#otherGenero').val(obj.datos.otherGenero);
+                    $('.field-otherGenero').removeClass('has-error');
+                    $('.field-otherGenero').addClass('has-success');
+
+                    $('#victimaDesplazamiento').val(obj.datos.victimaDesplazamiento);
+                    $('.field-victimaDesplazamiento').removeClass('has-error');
+                    $('.field-victimaDesplazamiento').addClass('has-success');
+                    $('#select2-victimaDesplazamiento-container').html(obj.datos.nombrevictimaDesplazamiento);
+
+                    $('#idTipoConflicto').val(obj.datos.idTipoConflicto);
+                    $('.field-idTipoConflicto').removeClass('has-error');
+                    $('.field-idTipoConflicto').addClass('has-success');
+                    $('#select2-idTipoConflicto-container').html(obj.datos.nombreidTipoConflicto);
 
                     $('#userpqrs-rangoedad').val(obj.datos.rangoEdad);
                     $('.field-userpqrs-rangoedad').removeClass('has-error');
@@ -1039,34 +1101,100 @@ decisión tomada. <br>
                     $('#userpqrs-barrioclientesciudadanodetalle').val(obj.datos.barrio);
                     $('#clientesciudadanosdetalles-telefonofijoclienteciudadanodetalle').val(obj.datos.telefonoFijo);
 
+                } else if(obj.isUser) {
+                    bootbox.dialog({
+                        title: '<b class="alerta-informativa" > Usuario no disponible</b>',
+                        message: "<p> El número de identificación se encuentra registrado y asociado a un funcionario, por lo que no se puede registrar </p>",
+                        size: 'large',
+                        closeButton: false,
+                        buttons: {
+                            cancel: {
+                                label: "Reintentar",
+                                className: 'btn-primary-orfeo',
+                                callback: function() {
+                                    $('#numeroDocumentoCliente').val('');
+                                    $('#numeroDocumentoCliente').change();
+                                }
+                            }
+                        }
+                    });
                 } else{
                     $('#username').val($('#numeroDocumentoCliente').val());
                     $('#actualizar').val(false);
                     $('#idcliente').val('');
                     $('#userpqrs-nombrecliente').val('');
                     $('#userpqrs-apellidocliente').val('');
-                    $('#userpqrs-idtipopersona').val('');
-                    $('#select2-userpqrs-idtipopersona-container').html('');
+                    $('#userpqrs-primernombre').val('');
+                    $('#userpqrs-segundonombre').val('');
+                    $('#userpqrs-primerapellido').val('');
+                    $('#userpqrs-segundoapellido').val('');
+                    // $('#userpqrs-idtipopersona').val('');
+                    // $('#select2-userpqrs-idtipopersona-container').html('');
                     $('#email').val('');
-                    $('#confirmEmail').val('');
+                    // $('#confirmEmail').val('');
                     $('#userpqrs-telefonocliente').val('');
+                    $('#clientesciudadanosdetalles-telefonofijoclienteciudadanodetalle').val('');
 
-                    $('#userpqrs-generoclienteciudadanodetalle').val('');
-                    $('#select2-userpqrs-vulnerabilidadclienteciudadanodetalle-container').html('');
-                    $('#userpqrs-rangoedadclienteciudadanodetalle').val('');
-                    $('#select2-userpqrs-rangoedadclienteciudadanodetalle-container').html('');
-                    $('#userpqrs-vulnerabilidadclienteciudadanodetalle').val('');
-                    $('#select2-userpqrs-vulnerabilidadclienteciudadanodetalle-container').html('');
-                    $('#userpqrs-etniaclienteciudadanodetalle').val('');
-                    $('#select2-userpqrs-etniaclienteciudadanodetalle-container').html('');
+                    $('#condiciondiscapacidad').val('');
+                    $('#condiciondiscapacidad').select2().val('').trigger('change');
+                    $('#select2-condiciondiscapacidad-container').html('');
 
-                    $('#nivelGeografico1').val('');
+                    $('#otherDiscapacidad').val('');
+                    $('#otherDiscapacidad').select2().val('').trigger('change');
+                    $('#select2-otherDiscapacidad-container').html('');
+
+                    $('#etnia').val('');
+                    $('#etnia').select2().val('').trigger('change');
+                    $('#select2-etnia-container').html('');
+
+                    $('#userpqrs-genero').val('');
+                    $('#userpqrs-genero').select2().val('').trigger('change');
+                    $('#select2-userpqrs-genero-container').html('');
+                    $('#otherGenero').val('');
+
+                    $('#userpqrs-rangoedad').val('');
+                    $('#userpqrs-rangoedad').select2().val('').trigger('change');
+                    $('#select2-userpqrs-rangoedad-container').html('');
+
+                    $('#victimaDesplazamiento').val('');
+                    $('#victimaDesplazamiento').select2().val('').trigger('change');
+                    $('#select2-victimaDesplazamiento-container').html('');
+
+                    $('#idTipoConflicto').val('');
+                    $('#idTipoConflicto').select2().val('').trigger('change');
+                    $('#select2-idTipoConflicto-container').html('');
+
+                    $('#userpqrs-actividadeconomica').val('');
+                    $('#userpqrs-actividadeconomica').select2().val('').trigger('change');
+                    $('#select2-userpqrs-actividadeconomica-container').html('');
+
+                    $('#userpqrs-estrato').val('');
+                    $('#userpqrs-estrato').select2().val('').trigger('change');
+                    $('#select2-userpqrs-estrato-container').html('');
+
+                    $('#userpqrs-gruposisben').val('');
+                    $('#userpqrs-gruposisben').select2().val('').trigger('change');
+                    $('#select2-userpqrs-gruposisben-container').html('');
+
+                    $('#userpqrs-escolaridad').val('');
+                    $('#userpqrs-escolaridad').select2().val('').trigger('change');
+                    $('#select2-userpqrs-escolaridad-container').html('');
+
+                    $('#nivelGeografico11').val('');
+                    $('#select2-nivelGeografico11-container').html('');
                     $('#Dep_id').val('');
                     $('#select2-Dep_id-container').html('');
                     $('#City_id').val('');
                     $('#select2-City_id-container').html('');
-                    $('#userpqrs-barrioclientesciudadanodetalle').val('');
 
+                    $('#userpqrs-dircam1').val('');
+                    $('#userpqrs-dircam1').change();
+                    $('#userpqrs-dircam2').val('');
+                    $('#userpqrs-dircam4').val('');
+                    $('#userpqrs-dircam5').val('');
+                    $('#userpqrs-dircam6').val('');
+                    $('#userpqrs-dircam6').change();
+                    $('#userpqrs-barrioclientesciudadanodetalle').val('');
                 }
             },
             error: function (error)
@@ -1075,5 +1203,14 @@ decisión tomada. <br>
             }
         });
     }
+
+    var style = document.createElement('style');
+    style.innerHTML = `
+        .alert {
+            position: relative;
+            z-index: 9999;
+        }
+    `;
+    document.head.appendChild(style);
 
 </script>

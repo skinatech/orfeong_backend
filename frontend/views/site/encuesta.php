@@ -33,53 +33,106 @@ $this->params['breadcrumbs'][] = $this->title;
 <div class="wrapper" id="contenedor-form" >
 
     <?php
-    $form = ActiveForm::begin(['id' => 'form-signup']);
+    $form = ActiveForm::begin(['id' => 'form-signup', 'options' => ['onsubmit' => 'return validarSeleccion()']]);
     echo Html::hiddenInput('idClienteEncuesta', $idClienteEncuesta);
-    echo Html::hiddenInput('idCgEncuesta', $idCgEncuesta);
+    echo Html::hiddenInput('idCgEncuesta', $CgEncuesta->idCgEncuesta);
     ?>
 
-    <h2 class="Registro">Encuesta de satisfacción</h2>
+    <h3 class="Registro"><?php echo $CgEncuesta->nombreCgEncuesta; ?></h3>
     <div class="col-12 col-sm-12">
         
-    <p>A continuación responda una pequeña encuesta que nos ayudará a seguir mejorando nuestro servicio. Seleccione una de las opciones presentadas a continuación para cada una de las preguntas.</p>
-       
-    <table class="table table-striped">
-    <thead>
-        <tr class="text-center">
-            <th scope="col"></th>
-            <th scope="col">Deficiente</th>
-            <th scope="col">Regular</th>
-            <th scope="col">Bueno</th>
-            <th scope="col">Excelente</th>      
-        </tr>
-    </thead>
-    <tbody>    
-    
-        <?php foreach($preguntas as $pregunta){ ?>
-            <tr>
-                <td scope="col"><?php echo $pregunta; ?></td>
+    <h6><?php echo $CgEncuesta->descriptionCgEncuesta; ?></h6>
 
-                <fieldset id="<?php echo $pregunta ?>" name="<?php echo $pregunta ?>">
-                    <td scope="col" class="text-center">
-                        <input type="radio" value="1" name="<?php echo $pregunta ?>"></td>
-                    <td scope="col" class="text-center">
-                    <input type="radio" value="2" name="<?php echo $pregunta ?>"></td>
-                    </td>
-                    <td scope="col" class="text-center">
-                        <input type="radio" value="3" name="<?php echo $pregunta ?>"></td>
-                    </td>
-                    <td scope="col" class="text-center">
-                        <input type="radio" value="4" name="<?php echo $pregunta ?>"></td>
-                    </td>                    
-                </fieldset>               
-            </tr>
-        <?php } ?>
+    <?php  for($i=0; $i<count($preguntas); $i++) { $pregunta = $preguntas[$i]?>
+        <div class="card" style="margin-top: 20px;">
+            <div class="card-header">
+                <h5 class="card-title"><?php echo $pregunta->preguntaCgEncuestaPregunta; if($pregunta->PrioridadCgEncuestaPregunta == 10) { ?><span style="color:red;">*</span> <?php } ?></h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <?php if($pregunta->TypeCgEncuestaPregunta == Yii::$app->params['TypeCgEncuestaPreguntaText']['multiple']){
+                        foreach ($calificaciones as $calf) {
+                            if ($calf->idCgEncuestaPregunta == $pregunta->idCgEncuestaPregunta) {?>
+                                <div class="col-lg-4 col-md-4 col-sm-4 col-xs-4">
+                                    <div class="row">
+                                        <input type="checkbox" style="margin-left: 10px;" 
+                                            value="<?php echo $calf->idCgEncuestaCalificacion;?>" 
+                                            name="<?php echo $pregunta->preguntaCgEncuestaPregunta; ?>[]"
+                                            onclick="handleRadioChange(event, '<?php echo $pregunta->idCgEncuestaPregunta; ?>', '<?php echo $pregunta->calCgEncuestaPregunta; ?>')"
+                                            <?php if ($pregunta->PrioridadCgEncuestaPregunta == 10) { ?> data-required="true"<?php } ?>>
+                                        <label for="<?php echo $pregunta->idCgEncuestaPregunta; ?>" class="checkbox-label" style="margin-left: 10px;"> <?php echo $calf->calCgEncuestaCalificacion; ?></label>
+                                    </div>
+                                </div>
+                    <?php }}} else if($pregunta->TypeCgEncuestaPregunta == Yii::$app->params['TypeCgEncuestaPreguntaText']["abierta"]){ ?>
+                        <div class="col-lg-12 col-md-12 col-sm-4 col-xs-4">
+                            <textarea name="<?php echo $pregunta->preguntaCgEncuestaPregunta; ?>" 
+                                placeholder="Asignar calificacion" 
+                                <?php if ($pregunta->PrioridadCgEncuestaPregunta == 10) { ?> data-required="true" <?php } ?>></textarea>
+                        </div>
+                    <?php } else { 
+                        foreach ($calificaciones as $calf) {
+                            if ($calf->idCgEncuestaPregunta == $pregunta->idCgEncuestaPregunta) {?>
+                                <div class="col-lg-4 col-md-4 col-sm-4 col-xs-4">
+                                    <div class="row">
+                                        <input type="radio" style="margin-left: 10px;" 
+                                            value="<?php echo $calf->idCgEncuestaCalificacion;?>" 
+                                            name="<?php echo $pregunta->preguntaCgEncuestaPregunta; ?>" 
+                                            onclick="handleRadioChange(event, '<?php echo $pregunta->idCgEncuestaPregunta; ?>', '<?php echo $pregunta->calCgEncuestaPregunta; ?>')"
+                                            <?php if ($pregunta->PrioridadCgEncuestaPregunta == 10) { ?> data-required="true" <?php } ?>>
+                                        <label for="<?php echo $pregunta->idCgEncuestaPregunta; ?>" class="radio-label" style="margin-left: 10px;"> <?php echo $calf->calCgEncuestaCalificacion; ?></label>
+                                    </div>
+                                </div>
+                    <?php }}} ?>
+                    
+                </div>
+                <?php while($pregunta->sectionCgEncuestaPregunta == Yii::$app->params['estadosTablaControlAccesoNumber']['Activo']) { 
+                    $id = $pregunta->idCgEncuestaPregunta; $i++; $pregunta = $preguntas[$i] ?>
+                    <div class="<?php echo $id;?>" style="display: none; margin-left: 10px; margin-top: 20px;">
+                        <div class="row">
+                            <h5 class="card-title"><?php echo $pregunta->preguntaCgEncuestaPregunta; if($pregunta->PrioridadCgEncuestaPregunta == 10) { ?><span style="color:red;">*</span> <?php } ?></h5>
+                        </div>
+                        <div class="row">
+                            <?php if($pregunta->TypeCgEncuestaPregunta == Yii::$app->params['TypeCgEncuestaPreguntaText']['multiple']){
+                                foreach ($calificaciones as $calf) {
+                                    if ($calf->idCgEncuestaPregunta == $pregunta->idCgEncuestaPregunta) {?>
+                                        <div class="col-lg-4 col-md-4 col-sm-4 col-xs-4">
+                                            <div class="row">
+                                                <input type="checkbox" style="margin-left: 10px;" 
+                                                    value="<?php echo $calf->idCgEncuestaCalificacion;?>" 
+                                                    name="<?php echo $pregunta->preguntaCgEncuestaPregunta; ?>[]" 
+                                                    onclick="handleRadioChange(event, '<?php echo $pregunta->idCgEncuestaPregunta; ?>', '<?php echo $pregunta->calCgEncuestaPregunta; ?>')"
+                                                    <?php if ($pregunta->PrioridadCgEncuestaPregunta == 10) { ?> data-required="true" <?php } ?>>
+                                                <label for="<?php echo $pregunta->idCgEncuestaPregunta; ?>" class="checkbox-label" style="margin-left: 10px;"> <?php echo $calf->calCgEncuestaCalificacion; ?></label>
+                                            </div>
+                                        </div>
+                            <?php }}} else if($pregunta->TypeCgEncuestaPregunta == Yii::$app->params['TypeCgEncuestaPreguntaText']["abierta"]){ ?>
+                                <div class="col-lg-12 col-md-12 col-sm-4 col-xs-4">
+                                    <textarea name="<?php echo $pregunta->preguntaCgEncuestaPregunta; ?>" 
+                                        placeholder="Asignar calificacion"
+                                        <?php if ($pregunta->PrioridadCgEncuestaPregunta == 10) { ?> data-required="true" <?php } ?>></textarea>
+                                </div>
+                            <?php } else { 
+                                foreach ($calificaciones as $calf) { 
+                                    if ($calf->idCgEncuestaPregunta == $pregunta->idCgEncuestaPregunta) {?>
+                                        <div class="col-lg-4 col-md-4 col-sm-4 col-xs-4">
+                                            <div class="row">
+                                                <input type="radio" style="margin-left: 10px;" 
+                                                    value="<?php echo $calf->idCgEncuestaCalificacion;?>" 
+                                                    name="<?php echo $pregunta->preguntaCgEncuestaPregunta; ?>" 
+                                                    onclick="handleRadioChange(event, '<?php echo $pregunta->idCgEncuestaPregunta; ?>', '<?php echo $pregunta->calCgEncuestaPregunta; ?>')"
+                                                    <?php if ($pregunta->PrioridadCgEncuestaPregunta == 10) { ?> data-required="true" <?php } ?>>
+                                                <label for="<?php echo $pregunta->idCgEncuestaPregunta; ?>" class="radio-label" style="margin-left: 10px;"> <?php echo $calf->calCgEncuestaCalificacion; ?></label>
+                                            </div>
+                                        </div>
+                            <?php }}} ?>
+                        </div>
+                    </div>
+                <?php } ?>
+            </div>
+        </div>
+    <?php } ?>
 
-    </tbody>
-    
-    </table>
-
-    <div class="container-login100-form-btn">
+    <div class="container-login100-form-btn" style="margin-top: 20px;">
         <?= Html::submitButton('Enviar encuesta', ['class' => 'btn btn-warning', 'name' => 'login-button']) ?>
     </div>  
     
@@ -87,3 +140,52 @@ $this->params['breadcrumbs'][] = $this->title;
 
     <?php ActiveForm::end(); ?>
 </div>
+
+<script>
+    function toggleInput(preguntaId, show) {
+        const inputField = document.getElementById('input-' + preguntaId);
+        inputField.style.display = show ? 'block' : 'none';
+    }
+        
+    function handleRadioChange(event, preguntaId, action) {
+        const showInput = event.target.value === '0';
+        if (event.target.value === action) {
+            $('.' + preguntaId).show();
+        } else {
+            $('.' + preguntaId).hide();
+        }
+        toggleInput(preguntaId, showInput);
+    }
+
+    function validarSeleccion() {
+        let requiredElements = document.querySelectorAll('[data-required="true"]');
+        let valid = true;
+
+        requiredElements.forEach(element => {
+            if (element.type === 'radio' || element.type === 'checkbox') {
+                let name = element.name;
+                let inputs = document.querySelectorAll(`[name="${name}"]`);
+                let checked = Array.from(inputs).some(input => input.checked);
+                if (!checked) {
+                    valid = false;
+                    element.closest('.card').style.borderColor = 'red';
+                } else {
+                    element.closest('.card').style.borderColor = '';
+                }
+            } else if (element.type === 'textarea') {
+                if (element.value.trim() === '') {
+                    valid = false;
+                    element.style.borderColor = 'red';
+                } else {
+                    element.style.borderColor = '';
+                }
+            }
+        });
+
+        if (!valid) {
+            alert('Por favor, responda todas las preguntas requeridas.');
+        }
+        return valid;
+    }
+</script>
+

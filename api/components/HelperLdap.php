@@ -16,7 +16,7 @@
  * @copyright    2023 Skina Technologies SAS
  */
 namespace api\components;
-
+use api\models\ngConfigs;
 use Yii;
 
 /**
@@ -31,24 +31,35 @@ class HelperLdap {
      */
     public static function loginLdap($username, $password)
     {
+        // validacion de que los campos existan en la tabla
+        $total = ngConfigs::find()->where(['module' =>  'autenticacion'])->count();
+        if ($total < 8){
+            return [
+                'status' => false,
+                'data' => 'Se necesita suministrar los datos para autenticacion LDAP en la seccion Configuracion general',
+            ];
+        }
         // Variables de conexion LDAP
-        $ldapServer = Yii::$app->params['ldapServer'];
-        $cadenaBusqLDAP = Yii::$app->params['cadenaBusqLDAP'];
-        $campoBusqLDAP = Yii::$app->params['campoBusqLDAP'];
-        $adminLDAP = Yii::$app->params['adminLDAP'];
-        $paswLDAP = Yii::$app->params['paswLDAP'];
+        $ldapServer = ngConfigs::findOne(['name' =>  'LdapAuthenticationServer1'])->value;
+        $cadenaBusqLDAP = ngConfigs::findOne(['name' =>  'LdapAuthenticationRama'])->value;
+        $campoBusqLDAP = ngConfigs::findOne(['name' =>  'LdapAuthenticationCampo'])->value;
+        $adminLDAP = ngConfigs::findOne(['name' =>  'LdapAuthenticationLogin'])->value;
+        $paswLDAP = ngConfigs::findOne(['name' =>  'LdapAuthenticationPass'])->value;
+        $tlsLDAP = ngConfigs::findOne(['name' =>  'LdapAuthenticationTls'])->value;
+        $portLDAP = ngConfigs::findOne(['name' =>  'LdapAuthenticationPort'])->value;
+        $Servervalue = $tlsLDAP."://".$ldapServer;
 
         $status = false;
         $error = '';
 
         //Valida la conexión
-        if ($connect = ldap_connect($ldapServer)) {
+        if ($connect = @ldap_connect($Servervalue, $portLDAP)) {
 
             ldap_set_option($connect, LDAP_OPT_PROTOCOL_VERSION, 3);
             ldap_set_option($connect, LDAP_OPT_REFERRALS, 0);
 
             // Realiza la autenticación con un servidor LDAP
-            if ((ldap_bind($connect, $adminLDAP, $paswLDAP)) == true) {
+            if ((@ldap_bind($connect, $adminLDAP, $paswLDAP)) == true) {
 
                 // busca el usuario
                 if (($res_id = ldap_search($connect, "$cadenaBusqLDAP", "($campoBusqLDAP=$username)")) == true) {
@@ -60,22 +71,15 @@ class HelperLdap {
                             //DN del usuario encontrado
                             if (($user_dn = ldap_get_dn($connect, $entry_id)) == true) {
 
-                                //Valida que la contraseña corresponda a la de LDAP y conecta al usuario
-                                try {
-                                    $authenticated = ldap_bind($connect, $user_dn, $password);
-
-                                } catch (ErrorException $e) {
-
+                                $bind = @ldap_bind($connect, $user_dn, $password);
+                                if (!$bind) {
                                     return [
                                         'status' => $status,
                                         'data' => Yii::t('app', 'Incorrect username or password ldap'),
                                     ];
                                 }
-
-                                //if ((ldap_bind($connect, $user_dn, $password) ) == true) {
                                 $status = true;
                                 $error = '';
-                                //}
                             }
                         }
                     }

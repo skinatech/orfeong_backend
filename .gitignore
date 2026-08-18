@@ -11,7 +11,7 @@ nbproject
 
 # visual project files
 .vscode
-
+.vs
 # zend studio for eclipse project files
 .buildpath
 .project
@@ -45,16 +45,17 @@ phpunit.phar
 /backend/web/index.php
 /backend/web/index-test.php
 /backend/web/robots.txt
-
+/frontend/web/vendor/*
 common/config/codeception-local.php
-api/web/user_formats/
-api/web/trd_formats/
-
+api/web/bitacoras/*
 frontend/assets/AppAsset.php
 frontend/runtime/.gitignore
 frontend/web/assets/.gitignore
+frontend/tests/
+api/tests/
+common/tests/
+cron.log
 
-api/web/img/2020100000000112_0001.pdf
 api/web/img/file.pdf
 api/web/trd_formats/
 api/web/tmp_mail/
@@ -62,9 +63,31 @@ api/web/bodega/
 api/web/bar_code_consecutivos/
 api/web/expendientes_paz_y_salvo/
 composer.lock
+api/web/bodega
+/dk1/pruebas/bodega
+api/web/usuarios
+api/web/tmp_docs/
+api/web/expor_expedientes/
+api/web/cuadro_documental/
+api/web/tmp_masiva/
+api/web/plantillas/
+api/web/actas/
+api/web/usuarios/img/*
+api/web/auth/
+api/web/downloads/
+api/web/downloads/reportes/*
+api/web/user_formats
 
 # by kasandra
 api/web/index.php
 common/config/main-local.php 
 common/config/params-local.php
 api/config/params-local.php 
+frontend/web/img/logo.png
+frontend/web/img/logoEntidad.png
+api/web/img/logo.png
+api/web/img/logoEncabezado.png
+api/web/img/logoEntidad.png
+api/config/params.php
+frontend/web/tmp
+api/cron.php

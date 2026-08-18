@@ -68,6 +68,7 @@ class GdTrdTiposDocumentales extends \yii\db\ActiveRecord
             'diasTramiteTipoDocumental' => 'Días Trámite tipo documental',
             'estadoTipoDocumental' => 'Estado tipo documental',
             'creacionTipoDocumental' => 'Creación tipo documental',
+            'homologacionGdTrdTiposDocumentales' => 'Homologación Orfeo Anterior',
         ];
     }
 
@@ -78,7 +79,7 @@ class GdTrdTiposDocumentales extends \yii\db\ActiveRecord
      */
     public function getGdTrds()
     {
-        return $this->hasMany(GdTrd::className(), ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
+        return $this->hasMany(GdTrd::class, ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
     }
 
     /**
@@ -88,7 +89,7 @@ class GdTrdTiposDocumentales extends \yii\db\ActiveRecord
      */
     public function getRadiRadicados()
     {
-        return $this->hasMany(RadiRadicados::className(), ['idTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
+        return $this->hasMany(RadiRadicados::class, ['idTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
     }
 
     /**
@@ -98,7 +99,7 @@ class GdTrdTiposDocumentales extends \yii\db\ActiveRecord
      */
     public function getCgTipoRadicadoDocumental()
     {
-        return $this->hasMany(CgTipoRadicadoDocumental::className(), ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
+        return $this->hasMany(CgTipoRadicadoDocumental::class, ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
     }
 
     /**
@@ -108,6 +109,6 @@ class GdTrdTiposDocumentales extends \yii\db\ActiveRecord
      */
     public function getRolesTipoDocumentals()
     {
-        return $this->hasMany(RolesTipoDocumental::className(), ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
+        return $this->hasMany(RolesTipoDocumental::class, ['idGdTrdTipoDocumental' => 'idGdTrdTipoDocumental']);
     }
 }

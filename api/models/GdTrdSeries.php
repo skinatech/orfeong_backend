@@ -76,6 +76,6 @@ class GdTrdSeries extends \yii\db\ActiveRecord
      */
     public function getGdTrds()
     {
-        return $this->hasMany(GdTrd::className(), ['idGdTrdSerie' => 'idGdTrdSerie']);
+        return $this->hasMany(GdTrd::class, ['idGdTrdSerie' => 'idGdTrdSerie']);
     }
 }
